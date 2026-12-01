@@ -1,0 +1,58 @@
+# Variáveis de ambiente e segredos (nunca commitar arquivos .env reais)
+.env
+.env.*
+!.env.example
+
+# Chaves, certificados e arquivos locais sensíveis
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+
+# Logs
+logs/
+*.log
+
+# Java / Maven (backend)
+backend/target/
+*.class
+*.jar
+*.war
+*.ear
+hs_err_pid*
+replay_pid*
+.mvn/timing.properties
+
+# Node / Vite / TypeScript (frontend)
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+*.local
+.eslintcache
+*.tsbuildinfo
+
+# Cobertura e relatórios de testes
+coverage/
+jacoco/
+
+# IDEs e editores
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+.vscode/*
+!.vscode/extensions.json
+.classpath
+.project
+.settings/
+.factorypath
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Specs e tickets locais dos agentes
+.scratch/

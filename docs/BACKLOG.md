@@ -1,0 +1,246 @@
+# FitManager \| Backlog do Produto
+
+## Como ler
+
+-   **P0:** necessário para o MVP funcional e seguro.
+-   **P1:** importante, mas pode entrar após o fluxo principal.
+-   **P2:** evolução futura.
+
+O backlog é uma lista viva. Antes de cada implementação, confirmar
+critérios de aceite e dependências. Não implementar todos os itens de
+uma vez.
+
+## 1. Fundação e infraestrutura (INF)
+
+-   [x] INF-01 (P0) Criar estrutura monorepo com `backend/`, `frontend/`
+    e `docs/`. *(Concluído em 2026-12-01 — estrutura base do monorepo
+    com `backend/`, `frontend/` e `docs/`, alinhamento para `docs/adr/`
+    + `GLOSSARY.md` e `.scratch/` no `.gitignore`.)*
+-   [ ] INF-02 (P0) Criar projeto Spring Boot com Maven.
+-   [ ] INF-03 (P0) Criar projeto React + TypeScript.
+-   [ ] INF-04 (P0) Configurar PostgreSQL para desenvolvimento.
+-   [ ] INF-05 (P0) Configurar variáveis de ambiente e exemplos seguros.
+-   [ ] INF-06 (P0) Configurar Flyway e primeira migration.
+-   [ ] INF-07 (P0) Configurar tratamento global de exceções.
+-   [ ] INF-08 (P0) Configurar documentação OpenAPI/Swagger.
+-   [ ] INF-09 (P0) Configurar Docker Compose para serviços locais.
+-   [ ] INF-10 (P0) Criar README com instruções de execução.
+-   [ ] INF-11 (P1) Configurar logs estruturados sem dados sensíveis.
+-   [ ] INF-12 (P1) Configurar pipeline básico de CI.
+-   [ ] INF-13 (P0) Configurar testes backend e frontend.
+
+## 2. Autenticação e autorização (AUT)
+
+-   [ ] AUT-01 (P0) Modelar usuário, credenciais, perfis e vínculos com
+    academia.
+-   [ ] AUT-02 (P0) Implementar cadastro/ativação de acesso conforme
+    fluxo definido.
+-   [ ] AUT-03 (P0) Implementar login e emissão de JWT.
+-   [ ] AUT-04 (P0) Criptografar senhas com BCrypt ou algoritmo
+    apropriado do Spring Security.
+-   [ ] AUT-05 (P0) Implementar autorização por papel/permissão no
+    backend.
+-   [ ] AUT-06 (P0) Proteger rotas do frontend.
+-   [ ] AUT-07 (P0) Garantir que aluno acesse somente seus próprios
+    dados.
+-   [ ] AUT-08 (P0) Garantir que profissional acesse somente dados das
+    academias às quais está vinculado.
+-   [ ] AUT-09 (P0) Implementar ativação/desativação de contas.
+-   [ ] AUT-10 (P1) Implementar recuperação e troca de senha.
+-   [ ] AUT-11 (P1) Definir estratégia de logout e revogação/expiração
+    de tokens.
+
+## 3. Academias e profissionais (ACA)
+
+-   [ ] ACA-01 (P0) Criar cadastro de academia.
+-   [ ] ACA-02 (P0) Criar vínculo entre profissional e academia.
+-   [ ] ACA-03 (P0) Criar gestão básica de profissionais.
+-   [ ] ACA-04 (P0) Permitir desativar profissional sem apagar
+    histórico.
+-   [ ] ACA-05 (P1) Criar visão administrativa da academia.
+-   [ ] ACA-06 (P1) Registrar ações administrativas relevantes.
+
+## 4. Alunos (ALU)
+
+-   [ ] ALU-01 (P0) Cadastrar aluno.
+-   [ ] ALU-02 (P0) Editar dados cadastrais.
+-   [ ] ALU-03 (P0) Listar e consultar alunos.
+-   [ ] ALU-04 (P1) Pesquisar e filtrar alunos.
+-   [ ] ALU-05 (P0) Ativar/desativar aluno sem apagar histórico.
+-   [ ] ALU-06 (P0) Registrar objetivo de treino.
+-   [ ] ALU-07 (P1) Registrar nível de experiência, disponibilidade e
+    observações relevantes.
+-   [ ] ALU-08 (P1) Disponibilizar perfil do aluno.
+-   [ ] ALU-09 (P0) Permitir que o aluno consulte seus próprios dados
+    básicos.
+
+## 5. Avaliação inicial (AVA)
+
+-   [ ] AVA-01 (P1) Modelar avaliação inicial.
+-   [ ] AVA-02 (P1) Registrar peso e altura quando necessários.
+-   [ ] AVA-03 (P1) Permitir medidas e observações opcionais.
+-   [ ] AVA-04 (P1) Consultar histórico de avaliações.
+-   [ ] AVA-05 (P2) Comparar avaliações e exibir gráficos.
+
+## 6. Biblioteca de exercícios (EXE)
+
+-   [ ] EXE-01 (P0) Modelar exercício.
+-   [ ] EXE-02 (P0) Criar biblioteca padrão de exercícios.
+-   [ ] EXE-03 (P0) Cadastrar nome, grupo muscular, equipamento e
+    descrição.
+-   [ ] EXE-04 (P0) Armazenar URL opcional de vídeo demonstrativo.
+-   [ ] EXE-05 (P0) Listar e pesquisar exercícios.
+-   [ ] EXE-06 (P1) Permitir exercícios personalizados por academia.
+-   [ ] EXE-07 (P1) Desativar exercício sem quebrar fichas antigas.
+-   [ ] EXE-08 (P2) Implementar upload/gestão de vídeos em serviço
+    externo.
+
+## 7. Planejamento e fichas de treino (TRE)
+
+-   [ ] TRE-01 (P0) Modelar ficha de treino, treinos/dias e exercícios
+    prescritos.
+-   [ ] TRE-02 (P0) Criar ficha vinculada a um aluno.
+-   [ ] TRE-03 (P0) Definir objetivo, período/validade e observações da
+    ficha.
+-   [ ] TRE-04 (P0) Organizar treinos por dia ou divisão (A, B, C etc.).
+-   [ ] TRE-05 (P0) Adicionar exercícios à sessão.
+-   [ ] TRE-06 (P0) Definir ordem, séries, repetições, carga sugerida,
+    descanso e observações.
+-   [ ] TRE-07 (P0) Editar e reorganizar exercícios.
+-   [ ] TRE-08 (P0) Salvar rascunho e liberar ficha ao aluno.
+-   [ ] TRE-09 (P0) Manter fichas anteriores no histórico.
+-   [ ] TRE-10 (P1) Duplicar ficha ou usar modelos.
+-   [ ] TRE-11 (P0) Validar que somente ficha liberada seja apresentada
+    como atual.
+
+## 8. Área do aluno (ALP)
+
+-   [ ] ALP-01 (P0) Criar painel inicial do aluno.
+-   [ ] ALP-02 (P0) Exibir ficha atual e treinos disponíveis.
+-   [ ] ALP-03 (P0) Exibir exercícios, séries, repetições, descanso e
+    observações.
+-   [ ] ALP-04 (P0) Exibir vídeo quando houver URL válida.
+-   [ ] ALP-05 (P0) Permitir iniciar um treino.
+-   [ ] ALP-06 (P0) Permitir registrar séries, repetições e carga
+    executadas.
+-   [ ] ALP-07 (P0) Permitir concluir exercício e finalizar sessão.
+-   [ ] ALP-08 (P0) Consultar histórico próprio de treinos.
+-   [ ] ALP-09 (P1) Exibir calendário/frequência.
+-   [ ] ALP-10 (P0) Garantir experiência responsiva em celular.
+
+## 9. Registros e evolução (EVO)
+
+-   [ ] EVO-01 (P0) Modelar registro de execução de treino.
+-   [ ] EVO-02 (P0) Registrar início e conclusão de sessão.
+-   [ ] EVO-03 (P0) Registrar exercícios e séries realmente executados.
+-   [ ] EVO-04 (P0) Diferenciar prescrição da execução real.
+-   [ ] EVO-05 (P0) Exibir histórico ao aluno e ao profissional
+    autorizado.
+-   [ ] EVO-06 (P1) Exibir frequência e evolução de cargas.
+-   [ ] EVO-07 (P1) Identificar alunos sem registros recentes.
+-   [ ] EVO-08 (P1) Sinalizar fichas que podem precisar de revisão, sem
+    alterar automaticamente.
+
+## 10. Painel do profissional (DSH)
+
+-   [ ] DSH-01 (P0) Exibir quantidade de alunos ativos.
+-   [ ] DSH-02 (P0) Exibir alunos e fichas de forma organizada.
+-   [ ] DSH-03 (P1) Exibir fichas pendentes de revisão.
+-   [ ] DSH-04 (P1) Exibir atividade recente dos alunos.
+-   [ ] DSH-05 (P1) Criar atalhos para tarefas frequentes.
+
+## 11. Notificações (NOT)
+
+-   [ ] NOT-01 (P1) Notificar aluno quando ficha for
+    liberada/atualizada.
+-   [ ] NOT-02 (P1) Criar notificações internas.
+-   [ ] NOT-03 (P2) Implementar notificações por e-mail.
+-   [ ] NOT-04 (P2) Criar lembretes configuráveis.
+
+## 12. Inteligência artificial (IA)
+
+-   [ ] IA-01 (P2) Definir casos de uso e limites do assistente.
+-   [ ] IA-02 (P2) Resumir histórico para análise do profissional.
+-   [ ] IA-03 (P2) Apontar tendências nos registros.
+-   [ ] IA-04 (P2) Sugerir pontos para avaliação humana.
+-   [ ] IA-05 (P2) Exigir aprovação explícita do profissional para
+    qualquer mudança.
+-   [ ] IA-06 (P2) Registrar sugestões e decisões.
+
+## 13. SaaS e multi-academia (SAAS)
+
+-   [ ] SAAS-01 (P0) Definir estratégia de isolamento entre academias
+    antes de permitir múltiplas organizações.
+-   [ ] SAAS-02 (P0) Aplicar vínculo/escopo de academia em todos os
+    dados pertencentes à academia.
+-   [ ] SAAS-03 (P0) Testar que uma academia não consiga consultar dados
+    de outra.
+-   [ ] SAAS-04 (P2) Criar administração global da plataforma.
+-   [ ] SAAS-05 (P2) Criar planos e limites.
+-   [ ] SAAS-06 (P2) Integrar gateway de pagamento e assinaturas.
+-   [ ] SAAS-07 (P2) Tratar inadimplência, cancelamento e relatórios
+    comerciais.
+
+## 14. Segurança e privacidade (SEG)
+
+-   [ ] SEG-01 (P0) Validar permissões no backend, nunca somente no
+    frontend.
+-   [ ] SEG-02 (P0) Validar propriedade de cada recurso acessado.
+-   [ ] SEG-03 (P0) Validar entradas e limitar dados recebidos.
+-   [ ] SEG-04 (P0) Não expor segredos no repositório.
+-   [ ] SEG-05 (P0) Configurar CORS para origens necessárias.
+-   [ ] SEG-06 (P0) Evitar dados pessoais/sensíveis em logs.
+-   [ ] SEG-07 (P1) Definir política de privacidade e tratamento de
+    dados.
+-   [ ] SEG-08 (P1) Definir retenção, correção e exclusão de dados.
+-   [ ] SEG-09 (P1) Planejar backups e restauração.
+-   [ ] SEG-10 (P1) Auditar alterações relevantes em fichas e
+    permissões.
+
+## 15. Experiência e interface (UX)
+
+-   [ ] UX-01 (P0) Criar identidade visual simples e consistente.
+-   [ ] UX-02 (P0) Criar layouts separados por perfil.
+-   [ ] UX-03 (P0) Criar navegação clara.
+-   [ ] UX-04 (P0) Criar formulários com validação e mensagens úteis.
+-   [ ] UX-05 (P0) Implementar estados de carregamento, erro e vazio.
+-   [ ] UX-06 (P0) Garantir responsividade.
+-   [ ] UX-07 (P1) Melhorar acessibilidade e navegação por teclado.
+
+## 16. Testes e qualidade (QUA)
+
+-   [ ] QUA-01 (P0) Testar regras de negócio dos services.
+-   [ ] QUA-02 (P0) Testar autenticação e autorização.
+-   [ ] QUA-03 (P0) Testar isolamento entre academias.
+-   [ ] QUA-04 (P0) Testar acesso do aluno aos próprios dados.
+-   [ ] QUA-05 (P0) Testar criação/liberação de fichas.
+-   [ ] QUA-06 (P0) Testar registro de execução.
+-   [ ] QUA-07 (P1) Testar integração com PostgreSQL.
+-   [ ] QUA-08 (P1) Testar componentes e fluxos frontend.
+-   [ ] QUA-09 (P2) Implementar testes end-to-end.
+
+## 17. Deploy e operação (DEP)
+
+-   [ ] DEP-01 (P1) Definir ambiente de produção.
+-   [ ] DEP-02 (P1) Publicar frontend e backend.
+-   [ ] DEP-03 (P1) Configurar PostgreSQL de produção.
+-   [ ] DEP-04 (P1) Configurar domínio e HTTPS.
+-   [ ] DEP-05 (P1) Configurar monitoramento e logs.
+-   [ ] DEP-06 (P1) Validar fluxo completo em produção.
+
+## Ordem sugerida para o MVP
+
+1.  Fundação, banco, migrations e documentação.
+2.  Usuários, autenticação, papéis e escopo de academia.
+3.  Cadastro de alunos.
+4.  Biblioteca de exercícios.
+5.  Criação e liberação de fichas.
+6.  Área do aluno e registro de execução.
+7.  Histórico e painel básico do profissional.
+8.  Testes de segurança, validação com usuários e deploy.
+
+## Critério geral de conclusão
+
+Um item só deve ser marcado como concluído quando estiver implementado,
+validado, testado de acordo com seu risco, documentado e integrado sem
+quebrar os fluxos existentes.
