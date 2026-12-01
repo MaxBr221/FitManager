@@ -42,14 +42,15 @@ fitmanager/
 
 ## Estado atual
 
-Projetos base inicializados em `backend/` (`INF-02` e `INF-04`) e
-`frontend/` (`INF-03`), com PostgreSQL 16 de desenvolvimento ativo na
-porta `5435` (detalhes de cada módulo em `backend/README.md` e
-`frontend/README.md`). Próxima etapa prevista: `INF-05` (variáveis de
-ambiente e `.env.example`).
+Projetos base inicializados em `backend/` (`INF-02`, `INF-04`, `INF-05`) e
+`frontend/` (`INF-03`, `INF-05`), com PostgreSQL 16 de desenvolvimento
+ativo na porta `5435`, templates seguros em `.env.example` e
+`frontend/.env.example`, e configuração base *fail-closed* no backend
+(perfil `dev` para defaults locais). Próxima etapa prevista: `INF-06`
+(Flyway e primeira migration).
 
 ## Configuração
 
-As instruções completas de instalação, variáveis de ambiente e execução
-serão preenchidas nos itens `INF-05`, `INF-09` e `INF-10` do backlog.
-Nunca commitar credenciais ou arquivos `.env` reais.
+-   **Variáveis de ambiente (`INF-05`):** use [.env.example](.env.example) na raiz (backend e PostgreSQL local, com `SPRING_PROFILES_ACTIVE=dev` para defaults de desenvolvimento e placeholders comentados para variáveis futuras) e [frontend/.env.example](frontend/.env.example) no frontend (apenas variáveis públicas `VITE_*`). Detalhes por módulo em [backend/README.md](backend/README.md) e [frontend/README.md](frontend/README.md).
+-   As instruções completas de serviços locais (`INF-09`) e execução passo a passo (`INF-10`) serão preenchidas nos respectivos itens do backlog.
+-   Nunca commitar credenciais ou arquivos `.env` reais.

@@ -10,11 +10,16 @@ API REST do FitManager (monólito modular em Java 21 LTS + Spring Boot 3.5.7 + M
 - Maven: `3.9.12` (Maven Wrapper `3.3.4` em `./mvnw` e `.\mvnw.cmd`)
 - Testes de integração: Testcontainers `1.21.4` (`postgresql`, requer Docker em execução)
 
+## Configuração de ambiente
+
+- A configuração base (`application.yml`) é *fail-closed* e exige `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`, com suporte opcional a `.env` local (`spring.config.import`).
+- O perfil `dev` (`application-dev.yml`) define os defaults locais para desenvolvimento; o template seguro das variáveis está em [../.env.example](../.env.example).
+
 ## Estado atual
 
-Projeto base configurado em `INF-02` e `INF-04` com persistência Spring Data JPA conectada ao PostgreSQL (`ddl-auto: validate`, `open-in-view: false`), placeholders JDBC para desenvolvimento (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`) e suíte validada via Testcontainers contra `postgres:16-alpine`.
+Projeto base configurado (`INF-02`, `INF-04`, `INF-05`) com persistência Spring Data JPA (`ddl-auto: validate`, `open-in-view: false`), perfil `dev` isolado e suíte validada via Testcontainers contra `postgres:16-alpine`.
 
-Arquivos `.env.example` (e endurecimento de credenciais para produção em `INF-05`), migrations Flyway (`INF-06`), tratamento global de exceções (`INF-07`), OpenAPI (`INF-08`), `docker-compose.yml` (`INF-09`), guia completo de execução (`INF-10`) e segurança (`AUT`) entrarão nos próximos tickets.
+Migrations Flyway (`INF-06`), tratamento global de exceções (`INF-07`), OpenAPI (`INF-08`), `docker-compose.yml` (`INF-09`), guia completo de execução (`INF-10`) e segurança (`AUT`) entrarão nos próximos tickets.
 
 ## Referências
 

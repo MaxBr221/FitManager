@@ -29,7 +29,11 @@ uma vez.
     `postgres:16-alpine` na porta `5435`, Spring Data JPA + driver
     PostgreSQL, `ddl-auto: validate`, `open-in-view: false` e testes de
     integração com Testcontainers `1.21.4`.)*
--   [ ] INF-05 (P0) Configurar variáveis de ambiente e exemplos seguros.
+-   [x] INF-05 (P0) Configurar variáveis de ambiente e exemplos seguros.
+    *(Concluído em 2026-12-01 — `application.yml` fail-closed com import
+    opcional de `.env`, `application-dev.yml`, templates `.env.example`
+    na raiz e em `frontend/`, tipagem e validação de
+    `VITE_API_BASE_URL`.)*
 -   [ ] INF-06 (P0) Configurar Flyway e primeira migration.
 -   [ ] INF-07 (P0) Configurar tratamento global de exceções.
 -   [ ] INF-08 (P0) Configurar documentação OpenAPI/Swagger.

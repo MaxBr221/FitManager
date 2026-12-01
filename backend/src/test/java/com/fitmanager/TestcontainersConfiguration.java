@@ -9,9 +9,19 @@ import org.testcontainers.utility.DockerImageName;
 @TestConfiguration(proxyBeanMethods = false)
 class TestcontainersConfiguration {
 
-    @Bean
+    static final PostgreSQLContainer<?> POSTGRES =
+            new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"))
+                    .withDatabaseName("fitmanager")
+                    .withUsername("fitmanager")
+                    .withPassword("fitmanager");
+
+    static {
+        POSTGRES.start();
+    }
+
+    @Bean(destroyMethod = "")
     @ServiceConnection
     PostgreSQLContainer<?> postgresContainer() {
-        return new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"));
+        return POSTGRES;
     }
 }

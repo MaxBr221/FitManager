@@ -1,0 +1,5 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5435/fitmanager}
+    username: ${DB_USERNAME:fitmanager}
+    password: ${DB_PASSWORD:fitmanager}

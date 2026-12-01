@@ -11,11 +11,15 @@ Aplicação web do FitManager (React 19.3.1 + TypeScript 6.0.3 + Vite 8.4.0 + Ta
 - Tailwind CSS: `4.3.5` (`@tailwindcss/vite` `4.3.5`)
 - Testes de componente: Vitest `5.1.2` + React Testing Library `16.3.3` + `jest-dom` `8.0.0` + `jsdom` `31.0.1`
 
+## Configuração de ambiente
+
+- Variáveis públicas expostas ao cliente Vite devem usar prefixo `VITE_`; o template está em [.env.example](./.env.example) (`VITE_API_BASE_URL`, validada em `src/config/env.ts` com fallback local `http://localhost:8080`).
+
 ## Estado atual
 
-Projeto base inicializado em `INF-03` com núcleo mínimo compilável, Tailwind CSS v4 aprovado e teste inicial em `<App />`.
+Projeto base inicializado (`INF-03`, `INF-05`) com núcleo mínimo compilável, Tailwind CSS v4 aprovado, leitura tipada de `VITE_API_BASE_URL` e suíte Vitest inicial.
 
-Variáveis de ambiente (`INF-05`), guia completo de execução (`INF-10`), ampliação da suíte de testes (`INF-13` / `QUA-08`), roteamento protegido (`AUT-06`), cliente HTTP, formulários (React Hook Form + Zod) e identidade visual (`UX-01`) entrarão nos próximos tickets.
+Guia completo de execução (`INF-10`), ampliação da suíte de testes (`INF-13` / `QUA-08`), roteamento protegido (`AUT-06`), cliente HTTP, formulários (React Hook Form + Zod) e identidade visual (`UX-01`) entrarão nos próximos tickets.
 
 ## Referências
 
