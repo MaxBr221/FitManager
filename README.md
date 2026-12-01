@@ -11,7 +11,7 @@ execução e evolução.
 
 ## Tecnologias
 
--   Backend: Java 21 LTS + Spring Boot 3.5.7 + Maven 3.9.12 (Maven Wrapper `3.3.4`)
+-   Backend: Java 21 LTS + Spring Boot 3.5.7 + Flyway 11.7.2 + Maven 3.9.12 (Maven Wrapper `3.3.4`)
 -   Frontend: React 19.3.1 + TypeScript 6.0.3 + Vite 8.4.0 + Tailwind CSS 4.3.5 + Vitest 5.1.2
 -   Banco de dados: PostgreSQL 16 (`postgres:16-alpine` em desenvolvimento, porta `5435`)
 -   Arquitetura: monorepo, monólito modular e API REST
@@ -42,12 +42,13 @@ fitmanager/
 
 ## Estado atual
 
-Projetos base inicializados em `backend/` (`INF-02`, `INF-04`, `INF-05`) e
-`frontend/` (`INF-03`, `INF-05`), com PostgreSQL 16 de desenvolvimento
-ativo na porta `5435`, templates seguros em `.env.example` e
-`frontend/.env.example`, e configuração base *fail-closed* no backend
-(perfil `dev` para defaults locais). Próxima etapa prevista: `INF-06`
-(Flyway e primeira migration).
+Projetos base inicializados em `backend/` (`INF-02`, `INF-04`, `INF-05`,
+`INF-06`) e `frontend/` (`INF-03`, `INF-05`), com PostgreSQL 16 de
+desenvolvimento na porta `5435`, Flyway `11.7.2` configurado com
+`V1__init.sql` (baseline idempotente sem tabelas de domínio antes de
+`AUT-01`/`ACA-01`), timestamps em `UTC` e configuração base *fail-closed*
+no backend. Próxima etapa prevista: `INF-07` (tratamento global de
+exceções).
 
 ## Configuração
 

@@ -34,7 +34,11 @@ uma vez.
     opcional de `.env`, `application-dev.yml`, templates `.env.example`
     na raiz e em `frontend/`, tipagem e validação de
     `VITE_API_BASE_URL`.)*
--   [ ] INF-06 (P0) Configurar Flyway e primeira migration.
+-   [x] INF-06 (P0) Configurar Flyway e primeira migration. *(Concluído em
+    2026-12-01 — Flyway `11.7.2` (`flyway-core` +
+    `flyway-database-postgresql`), `V1__init.sql` baseline idempotente,
+    `validate-on-migrate: true`, `baseline-on-migrate: false` e
+    timestamps padronizados em `UTC`/`TIMESTAMPTZ`.)*
 -   [ ] INF-07 (P0) Configurar tratamento global de exceções.
 -   [ ] INF-08 (P0) Configurar documentação OpenAPI/Swagger.
 -   [ ] INF-09 (P0) Configurar Docker Compose para serviços locais.

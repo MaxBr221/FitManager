@@ -96,8 +96,9 @@ criar classes vazias para cumprir um padrão.
     critério.
 5.  Usar `BigDecimal` para valores decimais que exijam precisão;
     escolher tipos adequados para medidas e cargas.
-6.  Definir timestamps e estratégia de fuso horário de forma
-    consistente.
+6.  Definir timestamps e estratégia de fuso horário em UTC
+    (`TIMESTAMPTZ` no PostgreSQL e `hibernate.jdbc.time_zone: UTC` no
+    Spring/JPA).
 7.  Não editar migrations já aplicadas em ambientes compartilhados;
     criar nova migration corretiva.
 
