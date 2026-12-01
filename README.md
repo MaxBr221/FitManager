@@ -11,19 +11,19 @@ execução e evolução.
 
 ## Tecnologias
 
--   Backend: Java + Spring Boot
+-   Backend: Java 21 LTS + Spring Boot 3.5.7 + Maven 3.9.12 (Maven Wrapper `3.3.4`)
 -   Frontend: React + TypeScript
 -   Banco de dados: PostgreSQL
 -   Arquitetura: monorepo, monólito modular e API REST
 
-As versões e comandos definitivos devem ser registrados após a criação
-dos projetos.
+As versões do frontend e os comandos completos de execução serão
+registrados conforme `INF-03` e `INF-10` forem concluídos.
 
 ## Estrutura
 
 ``` text
 fitmanager/
-  backend/             # API REST Java + Spring Boot (a inicializar em INF-02)
+  backend/             # API REST Java 21 + Spring Boot 3.5.7 (Maven)
   frontend/            # Aplicação web React + TypeScript (a inicializar em INF-03)
   docs/                # Documentação de produto, regras e backlog
   docker-compose.yml   # Serviços locais (previsto em INF-09)
@@ -42,12 +42,12 @@ fitmanager/
 
 ## Estado atual
 
-Estrutura base do monorepo criada (`INF-01`), com diretórios `backend/`,
-`frontend/` e `docs/` prontos para as próximas etapas de fundação
-(`INF-02` para Spring Boot/Maven e `INF-03` para React/TypeScript).
+Projeto backend inicializado em `backend/` (`INF-02`) com Java 21 LTS,
+Spring Boot 3.5.7 e Maven Wrapper. O diretório `frontend/` segue como
+estrutura base aguardando `INF-03`.
 
 ## Configuração
 
-As instruções de instalação, variáveis de ambiente e execução serão
-preenchidas conforme backend, frontend e Docker Compose forem criados.
+As instruções completas de instalação, variáveis de ambiente e execução
+serão preenchidas nos itens `INF-05`, `INF-09` e `INF-10` do backlog.
 Nunca commitar credenciais ou arquivos `.env` reais.
