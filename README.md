@@ -12,19 +12,19 @@ execução e evolução.
 ## Tecnologias
 
 -   Backend: Java 21 LTS + Spring Boot 3.5.7 + Maven 3.9.12 (Maven Wrapper `3.3.4`)
--   Frontend: React + TypeScript
+-   Frontend: React 19.3.1 + TypeScript 6.0.3 + Vite 8.4.0 + Tailwind CSS 4.3.5 + Vitest 5.1.2
 -   Banco de dados: PostgreSQL
 -   Arquitetura: monorepo, monólito modular e API REST
 
-As versões do frontend e os comandos completos de execução serão
-registrados conforme `INF-03` e `INF-10` forem concluídos.
+Os comandos completos de execução conjunta serão registrados conforme
+`INF-09` e `INF-10` forem concluídos.
 
 ## Estrutura
 
 ``` text
 fitmanager/
   backend/             # API REST Java 21 + Spring Boot 3.5.7 (Maven)
-  frontend/            # Aplicação web React + TypeScript (a inicializar em INF-03)
+  frontend/            # Aplicação web React 19 + TypeScript 6 + Vite 8
   docs/                # Documentação de produto, regras e backlog
   docker-compose.yml   # Serviços locais (previsto em INF-09)
   README.md
@@ -42,9 +42,11 @@ fitmanager/
 
 ## Estado atual
 
-Projeto backend inicializado em `backend/` (`INF-02`) com Java 21 LTS,
-Spring Boot 3.5.7 e Maven Wrapper. O diretório `frontend/` segue como
-estrutura base aguardando `INF-03`.
+Projetos base inicializados em `backend/` (`INF-02`: Java 21 LTS,
+Spring Boot 3.5.7, Maven Wrapper) e `frontend/` (`INF-03`: React 19,
+TypeScript 6.0.3, Vite 8, Tailwind CSS v4 e Vitest). Próximas etapas da
+fundação cobrem PostgreSQL (`INF-04`), variáveis de ambiente (`INF-05`),
+Flyway (`INF-06`) e guia completo de execução (`INF-10`).
 
 ## Configuração
 

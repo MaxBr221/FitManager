@@ -39,7 +39,8 @@
 -   React Router.
 -   Axios ou cliente HTTP equivalente centralizado.
 -   React Hook Form e Zod (ou solução equivalente consistente).
--   Tailwind CSS (se aprovado na configuração visual).
+-   Tailwind CSS (v4 aprovado na configuração visual).
+-   Vitest e React Testing Library.
 
 ### Infraestrutura
 

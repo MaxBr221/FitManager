@@ -20,7 +20,10 @@ uma vez.
     2026-12-01 — Java 21 LTS, Spring Boot 3.5.7, Maven Wrapper 3.3.4 /
     Maven 3.9.12, starters Web/Validation/Actuator/Test e validação
     HTTP em `/actuator/health`.)*
--   [ ] INF-03 (P0) Criar projeto React + TypeScript.
+-   [x] INF-03 (P0) Criar projeto React + TypeScript. *(Concluído em
+    2026-12-01 — React 19.3.1, TypeScript 6.0.3 `strict`, Vite 8.4.0,
+    Tailwind CSS 4.3.5 aprovado e smoke test com Vitest 5.1.2 + React
+    Testing Library em `<App />`.)*
 -   [ ] INF-04 (P0) Configurar PostgreSQL para desenvolvimento.
 -   [ ] INF-05 (P0) Configurar variáveis de ambiente e exemplos seguros.
 -   [ ] INF-06 (P0) Configurar Flyway e primeira migration.

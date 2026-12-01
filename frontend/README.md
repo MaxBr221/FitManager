@@ -1,10 +1,21 @@
 # FitManager Frontend
 
-Diretório destinado à aplicação web do FitManager (React + TypeScript + Vite).
+Aplicação web do FitManager (React 19.3.1 + TypeScript 6.0.3 + Vite 8.4.0 + Tailwind CSS 4.3.5).
+
+## Versões adotadas
+
+- Node: `v24.14.1` / npm: `11.11.0`
+- React / ReactDOM: `19.3.1`
+- TypeScript: `6.0.3` (`strict: true`)
+- Vite: `8.4.0` (`@vitejs/plugin-react` `6.3.0`)
+- Tailwind CSS: `4.3.5` (`@tailwindcss/vite` `4.3.5`)
+- Testes de componente: Vitest `5.1.2` + React Testing Library `16.3.3` + `jest-dom` `8.0.0` + `jsdom` `31.0.1`
 
 ## Estado atual
 
-Estrutura base criada em `INF-01`. O projeto React + TypeScript será inicializado no item `INF-03` de [../docs/BACKLOG.md](../docs/BACKLOG.md).
+Projeto base inicializado em `INF-03` com núcleo mínimo compilável, Tailwind CSS v4 aprovado e teste inicial em `<App />`.
+
+Variáveis de ambiente (`INF-05`), guia completo de execução (`INF-10`), ampliação da suíte de testes (`INF-13` / `QUA-08`), roteamento protegido (`AUT-06`), cliente HTTP, formulários (React Hook Form + Zod) e identidade visual (`UX-01`) entrarão nos próximos tickets.
 
 ## Referências
 
