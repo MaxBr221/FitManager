@@ -24,7 +24,11 @@ uma vez.
     2026-12-01 — React 19.3.1, TypeScript 6.0.3 `strict`, Vite 8.4.0,
     Tailwind CSS 4.3.5 aprovado e smoke test com Vitest 5.1.2 + React
     Testing Library em `<App />`.)*
--   [ ] INF-04 (P0) Configurar PostgreSQL para desenvolvimento.
+-   [x] INF-04 (P0) Configurar PostgreSQL para desenvolvimento.
+    *(Concluído em 2026-12-01 — container dedicado `fitmanager-postgres`
+    `postgres:16-alpine` na porta `5435`, Spring Data JPA + driver
+    PostgreSQL, `ddl-auto: validate`, `open-in-view: false` e testes de
+    integração com Testcontainers `1.21.4`.)*
 -   [ ] INF-05 (P0) Configurar variáveis de ambiente e exemplos seguros.
 -   [ ] INF-06 (P0) Configurar Flyway e primeira migration.
 -   [ ] INF-07 (P0) Configurar tratamento global de exceções.

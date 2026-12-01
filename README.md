@@ -13,7 +13,7 @@ execução e evolução.
 
 -   Backend: Java 21 LTS + Spring Boot 3.5.7 + Maven 3.9.12 (Maven Wrapper `3.3.4`)
 -   Frontend: React 19.3.1 + TypeScript 6.0.3 + Vite 8.4.0 + Tailwind CSS 4.3.5 + Vitest 5.1.2
--   Banco de dados: PostgreSQL
+-   Banco de dados: PostgreSQL 16 (`postgres:16-alpine` em desenvolvimento, porta `5435`)
 -   Arquitetura: monorepo, monólito modular e API REST
 
 Os comandos completos de execução conjunta serão registrados conforme
@@ -42,11 +42,11 @@ fitmanager/
 
 ## Estado atual
 
-Projetos base inicializados em `backend/` (`INF-02`: Java 21 LTS,
-Spring Boot 3.5.7, Maven Wrapper) e `frontend/` (`INF-03`: React 19,
-TypeScript 6.0.3, Vite 8, Tailwind CSS v4 e Vitest). Próximas etapas da
-fundação cobrem PostgreSQL (`INF-04`), variáveis de ambiente (`INF-05`),
-Flyway (`INF-06`) e guia completo de execução (`INF-10`).
+Projetos base inicializados em `backend/` (`INF-02` e `INF-04`) e
+`frontend/` (`INF-03`), com PostgreSQL 16 de desenvolvimento ativo na
+porta `5435` (detalhes de cada módulo em `backend/README.md` e
+`frontend/README.md`). Próxima etapa prevista: `INF-05` (variáveis de
+ambiente e `.env.example`).
 
 ## Configuração
 
