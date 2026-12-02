@@ -14,10 +14,11 @@ Aplicação web do FitManager (React 19.3.1 + TypeScript 6.0.3 + Vite 8.4.0 + Ta
 ## Configuração de ambiente
 
 - Variáveis públicas expostas ao cliente Vite devem usar prefixo `VITE_`; o template está em [.env.example](./.env.example) (`VITE_API_BASE_URL`, validada em `src/config/env.ts` com fallback local `http://localhost:8080`).
+- Containerização local (`INF-09`): [Dockerfile](./Dockerfile) multi-estágio (`node:24-alpine` + `nginx:1.31.6-alpine` sem `root` com [nginx.conf](./nginx.conf) para fallback SPA) integrado ao perfil opcional `fullstack` do [../docker-compose.yml](../docker-compose.yml) (porta padrão `5173`, recebendo `VITE_API_BASE_URL` no build).
 
 ## Estado atual
 
-Projeto base inicializado (`INF-03`, `INF-05`) com núcleo mínimo compilável, Tailwind CSS v4 aprovado, leitura tipada de `VITE_API_BASE_URL` e suíte Vitest inicial.
+Projeto base inicializado (`INF-03`, `INF-05`, `INF-09`) com núcleo mínimo compilável, Tailwind CSS v4 aprovado, leitura tipada de `VITE_API_BASE_URL`, `Dockerfile` + `nginx.conf` para perfil `fullstack` no Docker Compose e suíte Vitest inicial.
 
 Guia completo de execução (`INF-10`), ampliação da suíte de testes (`INF-13` / `QUA-08`), roteamento protegido (`AUT-06`), cliente HTTP, formulários (React Hook Form + Zod) e identidade visual (`UX-01`) entrarão nos próximos tickets.
 

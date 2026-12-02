@@ -51,7 +51,13 @@ uma vez.
     `bearerAuth` HTTP Bearer JWT, exposição *fail-closed* desabilitada por
     padrão via `OPENAPI_ENABLED` e habilitada no perfil `dev`, e testes
     de integração `/v3/api-docs` e Swagger UI.)*
--   [ ] INF-09 (P0) Configurar Docker Compose para serviços locais.
+-   [x] INF-09 (P0) Configurar Docker Compose para serviços locais.
+    *(Concluído em 2026-12-02 — `docker-compose.yml` com `postgres:16-alpine`
+    padrão na porta `5435` e política *fail-closed* exigindo
+    `POSTGRES_PASSWORD`, além do perfil opcional `fullstack` com builds
+    multi-estágio sem `root` em `backend/Dockerfile` (`./mvnw` + Temurin 21
+    JRE) e `frontend/Dockerfile` (`node:24-alpine` + `nginx:1.31.6-alpine`
+    com fallback SPA).)*
 -   [ ] INF-10 (P0) Criar README com instruções de execução.
 -   [ ] INF-11 (P1) Configurar logs estruturados sem dados sensíveis.
 -   [ ] INF-12 (P1) Configurar pipeline básico de CI.
