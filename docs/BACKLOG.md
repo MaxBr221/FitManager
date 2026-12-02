@@ -45,7 +45,12 @@ uma vez.
     (`ResourceNotFoundException`, `ConflictException`,
     `BusinessRuleException`), validação sem `rejectedValue` e
     ocultação de detalhes/stacktraces em erros 500.)*
--   [ ] INF-08 (P0) Configurar documentação OpenAPI/Swagger.
+-   [x] INF-08 (P0) Configurar documentação OpenAPI/Swagger. *(Concluído em
+    2026-12-02 — `springdoc-openapi-starter-webmvc-ui` `2.8.14`,
+    `OpenApiConfig` com metadados da `FitManager API` (`v1`) e esquema
+    `bearerAuth` HTTP Bearer JWT, exposição *fail-closed* desabilitada por
+    padrão via `OPENAPI_ENABLED` e habilitada no perfil `dev`, e testes
+    de integração `/v3/api-docs` e Swagger UI.)*
 -   [ ] INF-09 (P0) Configurar Docker Compose para serviços locais.
 -   [ ] INF-10 (P0) Criar README com instruções de execução.
 -   [ ] INF-11 (P1) Configurar logs estruturados sem dados sensíveis.

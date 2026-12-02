@@ -3,3 +3,9 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5435/fitmanager}
     username: ${DB_USERNAME:fitmanager}
     password: ${DB_PASSWORD:fitmanager}
+
+springdoc:
+  api-docs:
+    enabled: ${OPENAPI_ENABLED:true}
+  swagger-ui:
+    enabled: ${OPENAPI_ENABLED:true}
