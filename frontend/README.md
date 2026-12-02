@@ -16,11 +16,40 @@ Aplicação web do FitManager (React 19.3.1 + TypeScript 6.0.3 + Vite 8.4.0 + Ta
 - Variáveis públicas expostas ao cliente Vite devem usar prefixo `VITE_`; o template está em [.env.example](./.env.example) (`VITE_API_BASE_URL`, validada em `src/config/env.ts` com fallback local `http://localhost:8080`).
 - Containerização local (`INF-09`): [Dockerfile](./Dockerfile) multi-estágio (`node:24-alpine` + `nginx:1.31.6-alpine` sem `root` com [nginx.conf](./nginx.conf) para fallback SPA) integrado ao perfil opcional `fullstack` do [../docker-compose.yml](../docker-compose.yml) (porta padrão `5173`, recebendo `VITE_API_BASE_URL` no build).
 
+## Execução local
+
+Dentro de `frontend/`, com Node.js `v24+` e `npm` instalados (consulte [../README.md](../README.md) para o roteiro conjunto com PostgreSQL e backend):
+
+1. Instalar dependências:
+
+   ```bash
+   npm install
+   ```
+
+2. *(Opcional)* Copiar o arquivo de variáveis públicas para ajustar `VITE_API_BASE_URL`:
+   - Linux / macOS / Git Bash: `cp .env.example .env`
+   - Windows PowerShell: `Copy-Item .env.example .env`
+
+3. Subir o servidor de desenvolvimento Vite (padrão `http://localhost:5173`):
+
+   ```bash
+   npm run dev
+   ```
+
+## Qualidade, testes e build
+
+Dentro de `frontend/`:
+
+- **Checagem de tipos TypeScript:** `npm run typecheck`
+- **Testes automatizados (Vitest + Testing Library):** `npm test` (modo observação: `npm run test:watch`)
+- **Build de produção (`dist/`):** `npm run build`
+- **Pré-visualização do build de produção local:** `npm run preview`
+
 ## Estado atual
 
-Projeto base inicializado (`INF-03`, `INF-05`, `INF-09`) com núcleo mínimo compilável, Tailwind CSS v4 aprovado, leitura tipada de `VITE_API_BASE_URL`, `Dockerfile` + `nginx.conf` para perfil `fullstack` no Docker Compose e suíte Vitest inicial.
+Projeto base inicializado (`INF-03`, `INF-05`, `INF-09`, `INF-10`) com núcleo mínimo compilável, Tailwind CSS v4 aprovado, leitura tipada de `VITE_API_BASE_URL`, `Dockerfile` + `nginx.conf` para perfil `fullstack` no Docker Compose, instruções de execução local e suíte Vitest inicial.
 
-Guia completo de execução (`INF-10`), ampliação da suíte de testes (`INF-13` / `QUA-08`), roteamento protegido (`AUT-06`), cliente HTTP, formulários (React Hook Form + Zod) e identidade visual (`UX-01`) entrarão nos próximos tickets.
+Pipeline de CI (`INF-12`), ampliação da suíte de testes (`INF-13` / `QUA-08`), roteamento protegido (`AUT-06`), cliente HTTP, formulários (React Hook Form + Zod) e identidade visual (`UX-01`) entrarão nos próximos tickets.
 
 ## Referências
 

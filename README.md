@@ -1,24 +1,18 @@
 # FitManager
 
-Plataforma web para planejamento e acompanhamento de treinos em
-academias.
+Plataforma web para planejamento e acompanhamento de treinos em academias.
 
 ## Objetivo
 
-Apoiar profissionais na criação de fichas individualizadas e permitir
-que alunos consultem e registrem seus treinos, mantendo histórico de
-execução e evolução.
+Apoiar profissionais na criação de fichas individualizadas e permitir que alunos consultem e registrem seus treinos, mantendo histórico de execução e evolução.
 
 ## Tecnologias
 
--   Backend: Java 21 LTS + Spring Boot 3.5.7 + Flyway 11.7.2 + springdoc-openapi 2.8.14 + Maven 3.9.12 (Maven Wrapper `3.3.4`)
--   Frontend: React 19.3.1 + TypeScript 6.0.3 + Vite 8.4.0 + Tailwind CSS 4.3.5 + Vitest 5.1.2
--   Banco de dados: PostgreSQL 16 (`postgres:16-alpine` em desenvolvimento, porta `5435`)
--   Containers locais: Docker Compose (`postgres:16-alpine` padrão na porta `5435` e perfil opcional `fullstack` com `backend` Java 21 + `frontend` Nginx `1.31.6`)
--   Arquitetura: monorepo, monólito modular e API REST
-
-Os comandos completos de execução conjunta passo a passo serão registrados em
-`INF-10`.
+-   **Backend:** Java 21 LTS + Spring Boot 3.5.7 + Flyway 11.7.2 + springdoc-openapi 2.8.14 + Maven 3.9.12 (Maven Wrapper `3.3.4`)
+-   **Frontend:** React 19.3.1 + TypeScript 6.0.3 + Vite 8.4.0 + Tailwind CSS 4.3.5 + Vitest 5.1.2
+-   **Banco de dados:** PostgreSQL 16 (`postgres:16-alpine` em desenvolvimento, porta `5435`)
+-   **Containers locais:** Docker Compose (`postgres:16-alpine` padrão na porta `5435` e perfil opcional `fullstack` com `eclipse-temurin:21-jre-alpine` e `nginx:1.31.6-alpine`)
+-   **Arquitetura:** monorepo, monólito modular e API REST
 
 ## Estrutura
 
@@ -28,33 +22,144 @@ fitmanager/
   frontend/            # Aplicação web React 19 + TypeScript 6 + Vite 8
   docs/                # Documentação de produto, regras e backlog
   docker-compose.yml   # Serviços locais (postgres padrão e perfil fullstack)
+  .env.example         # Template seguro de variáveis para backend e Compose
   README.md
 ```
 
+## Pré-requisitos
+
+-   **Java 21 LTS (JDK)** disponível no `PATH` (`java -version`).
+-   **Node.js `v24+` e `npm`** para o frontend (`node -v`, `npm -v`).
+-   **Docker e Docker Compose v2+** em execução para o PostgreSQL local, perfil `fullstack` e testes de integração do backend (Testcontainers).
+
+## Configuração de ambiente
+
+O projeto adota política *fail-closed*: não há credenciais padrão de produção nem exposição aberta do Swagger UI fora do perfil `dev`. Nunca versione arquivos `.env` reais.
+
+1.  Crie o arquivo `.env` na raiz do repositório a partir de [.env.example](.env.example):
+
+    -   **Linux / macOS / Git Bash:**
+
+        ```bash
+        cp .env.example .env
+        ```
+
+    -   **Windows PowerShell:**
+
+        ```powershell
+        Copy-Item .env.example .env
+        ```
+
+2.  Defina uma senha local no `.env` mantendo `POSTGRES_PASSWORD` e `DB_PASSWORD` com o mesmo valor (necessário para o backend nativo conectar ao PostgreSQL do Docker Compose). Na primeira inicialização do volume `postgres_data`, essa senha fica gravada no banco.
+
+3.  *(Opcional)* Caso queira alterar a URL da API no cliente Vite (`VITE_API_BASE_URL`, fallback padrão `http://localhost:8080`), crie também [frontend/.env.example](frontend/.env.example) como `frontend/.env`:
+
+    -   **Linux / macOS / Git Bash:** `cp frontend/.env.example frontend/.env`
+    -   **Windows PowerShell:** `Copy-Item frontend/.env.example frontend/.env`
+
+## Como executar localmente
+
+### Modo recomendado (PostgreSQL no Docker Compose + backend e frontend nativos)
+
+Ideal para desenvolvimento diário com *hot reload*.
+
+1.  **Subir o PostgreSQL** (na raiz do repositório):
+
+    ```bash
+    docker compose up -d --wait
+    ```
+
+2.  **Subir o backend** (em outro terminal, dentro de `backend/`):
+
+    -   **Linux / macOS / Git Bash:**
+
+        ```bash
+        cd backend
+        ./mvnw spring-boot:run
+        ```
+
+    -   **Windows PowerShell:**
+
+        ```powershell
+        cd backend
+        .\mvnw.cmd spring-boot:run
+        ```
+
+    > O `application.yml` importa `../.env` automaticamente. Caso execute sem `.env` contra um banco local inicializado com usuário/senha padrão `fitmanager` na porta `5435`, ative o perfil `dev`: `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` (PowerShell: `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"`).
+
+3.  **Instalar dependências e subir o frontend** (em outro terminal, dentro de `frontend/`):
+
+    ```bash
+    cd frontend
+    npm install
+    npm run dev
+    ```
+
+### Modo containerizado completo (`--profile fullstack`)
+
+Para subir PostgreSQL, backend e frontend juntos em containers na raiz do repositório (requer `.env` com `POSTGRES_PASSWORD` definida):
+
+```bash
+docker compose --profile fullstack up -d --build --wait
+```
+
+Comandos úteis do Compose:
+
+-   **Parar e remover todos os containers mantendo os dados do banco:**
+
+    ```bash
+    docker compose --profile fullstack down
+    ```
+
+-   **Parar containers e apagar também o volume local `postgres_data`:**
+
+    ```bash
+    docker compose --profile fullstack down -v
+    ```
+
+-   **Voltar ao modo híbrido mantendo apenas o `postgres` ativo e liberando as portas `8080` e `5173`:**
+    -   **Linux / macOS / Git Bash:** `docker compose --profile fullstack stop backend frontend && docker compose --profile fullstack rm -f backend frontend`
+    -   **Windows PowerShell:** `docker compose --profile fullstack stop backend frontend; docker compose --profile fullstack rm -f backend frontend`
+
+## URLs locais e API
+
+| Serviço / Recurso | Endereço padrão | Observação |
+| :--- | :--- | :--- |
+| Frontend Web | `http://localhost:5173` | Vite (`npm run dev`) ou Nginx (`fullstack`) |
+| Backend API | `http://localhost:8080` | Spring Boot REST |
+| Healthcheck | `http://localhost:8080/actuator/health` | Retorna `{"status":"UP"}` sem detalhes internos |
+| Swagger UI | `http://localhost:8080/swagger-ui.html` | Ativo no perfil `dev` ou com `OPENAPI_ENABLED=true` |
+| OpenAPI 3 JSON | `http://localhost:8080/v3/api-docs` | Ativo no perfil `dev` ou com `OPENAPI_ENABLED=true` |
+
+## Testes e validações
+
+Detalhes adicionais por módulo estão em [backend/README.md](backend/README.md) e [frontend/README.md](frontend/README.md).
+
+-   **Backend** (dentro de `backend/`, com Docker em execução para Testcontainers):
+    -   Linux / macOS / Git Bash: `./mvnw test`
+    -   Windows PowerShell: `.\mvnw.cmd test`
+-   **Frontend** (dentro de `frontend/`):
+    -   Checagem de tipos: `npm run typecheck`
+    -   Testes Vitest: `npm test`
+    -   Build de produção (`dist/`): `npm run build`
+
+## Solução de problemas comuns
+
+-   **`required variable POSTGRES_PASSWORD is missing`:** garanta que o arquivo `.env` exista na raiz (copiado de [.env.example](.env.example)) ou exporte `POSTGRES_PASSWORD` na sessão antes de chamar `docker compose`.
+-   **Erro de autenticação no PostgreSQL após alterar a senha no `.env`:** o volume `postgres_data` preserva a senha usada na primeira inicialização. Para recriar o banco local limpo com a nova senha, rode `docker compose down -v` e suba novamente com `docker compose up -d --wait` (atenção: apaga dados locais do volume).
+-   **Porta `5435`, `8080` ou `5173` ocupada:** encerre o processo/container em uso ou ajuste as portas conforme o modo de execução:
+    -   **Backend e PostgreSQL / `--profile fullstack`:** ajuste `POSTGRES_PORT`, `SERVER_PORT` ou `FRONTEND_PORT` (esta última aplicada apenas ao Nginx do perfil `fullstack`) no `.env` da raiz, atualizando também `DB_URL` para execução nativa (`VITE_API_BASE_URL` no Compose já deriva de `SERVER_PORT` se omitida).
+    -   **Frontend nativo (`npm run dev`):** execute `npm run dev -- --port <porta>` e, se alterar a porta do backend, defina `VITE_API_BASE_URL` em `frontend/.env`.
+
 ## Documentação
 
--   `docs/CONTEXTO_PROJETO.md`: visão, problema, usuários e escopo.
--   `docs/BACKLOG.md`: épicos, funcionalidades e prioridades.
--   `docs/REGRAS_DE_NEGOCIO.md`: comportamento esperado do produto.
--   `docs/REGRAS_DE_DESENVOLVIMENTO.md`: arquitetura, padrões e fluxo de
-    implementação.
--   `AGENTS.md` e `docs/agents/`: fluxo de engenharia, specs locais e
-    documentação de domínio (`GLOSSARY.md` e `docs/adr/` sob demanda).
+-   [docs/CONTEXTO_PROJETO.md](docs/CONTEXTO_PROJETO.md): visão, problema, usuários e escopo.
+-   [docs/BACKLOG.md](docs/BACKLOG.md): épicos, funcionalidades e prioridades.
+-   [docs/REGRAS_DE_NEGOCIO.md](docs/REGRAS_DE_NEGOCIO.md): comportamento esperado do produto.
+-   [docs/REGRAS_DE_DESENVOLVIMENTO.md](docs/REGRAS_DE_DESENVOLVIMENTO.md): arquitetura, padrões e fluxo de implementação.
+-   [AGENTS.md](AGENTS.md) e `docs/agents/`: fluxo de engenharia, specs locais e documentação de domínio (`GLOSSARY.md` e `docs/adr/` sob demanda).
+-   [backend/README.md](backend/README.md) e [frontend/README.md](frontend/README.md): guias específicos de cada módulo.
 
 ## Estado atual
 
-Projetos base inicializados em `backend/` (`INF-02`, `INF-04`, `INF-05`,
-`INF-06`, `INF-07`, `INF-08`, `INF-09`) e `frontend/` (`INF-03`, `INF-05`,
-`INF-09`), com PostgreSQL 16 (`postgres:16-alpine`) orquestrado via
-`docker-compose.yml` na porta `5435`, perfil opcional `fullstack` (`backend`
-Java 21 na `:8080` e `frontend` Vite/Nginx `1.31.6` na `:5173`), Flyway `11.7.2` com
-`V1__init.sql`, timestamps em `UTC`, `ProblemDetail` (`RFC 9457`),
-OpenAPI 3 / Swagger UI (`springdoc-openapi 2.8.14`) e configuração base
-*fail-closed*. Próxima etapa prevista: `INF-10` (README com instruções de
-execução).
-
-## Configuração
-
--   **Variáveis de ambiente (`INF-05`):** use [.env.example](.env.example) na raiz (backend e PostgreSQL local, com `SPRING_PROFILES_ACTIVE=dev` para defaults de desenvolvimento e placeholders comentados para variáveis futuras) e [frontend/.env.example](frontend/.env.example) no frontend (apenas variáveis públicas `VITE_*`). Detalhes por módulo em [backend/README.md](backend/README.md) e [frontend/README.md](frontend/README.md).
--   **Serviços locais (`INF-09`):** o [docker-compose.yml](docker-compose.yml) sobe `postgres` (`postgres:16-alpine`, porta `5435`) por padrão exigindo `POSTGRES_PASSWORD` (política *fail-closed* via `.env` ou ambiente), e disponibiliza `--profile fullstack` (`backend/Dockerfile` + `frontend/Dockerfile`) para executar toda a stack containerizada. O guia passo a passo de execução será consolidado em `INF-10`.
--   Nunca commitar credenciais ou arquivos `.env` reais.
+Base técnica inicializada (`INF-01` a `INF-10`), cobrindo estrutura monorepo, backend Spring Boot 3.5.7 + Flyway 11.7.2 (`V1__init.sql`), tratamento global de exceções (`ProblemDetail` RFC 9457), OpenAPI/Swagger *fail-closed*, frontend React 19 + TypeScript 6 + Vite 8 + Tailwind CSS v4, orquestração Docker Compose (`postgres` padrão e `--profile fullstack`) e documentação de execução local. Próximos passos planejados na fundação (`INF-11` a `INF-13`): logs estruturados, pipeline de CI e ampliação de testes, seguidos pelos módulos funcionais (`AUT`+).

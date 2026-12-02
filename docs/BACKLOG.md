@@ -58,7 +58,12 @@ uma vez.
     multi-estágio sem `root` em `backend/Dockerfile` (`./mvnw` + Temurin 21
     JRE) e `frontend/Dockerfile` (`node:24-alpine` + `nginx:1.31.6-alpine`
     com fallback SPA).)*
--   [ ] INF-10 (P0) Criar README com instruções de execução.
+-   [x] INF-10 (P0) Criar README com instruções de execução. *(Concluído em
+    2026-12-02 — guia passo a passo consolidado em `README.md` com
+    pré-requisitos, setup `.env` para Bash e PowerShell, execução híbrida
+    e `--profile fullstack`, URLs/Swagger, testes e troubleshooting,
+    complementado por `backend/README.md` e `frontend/README.md`, todos
+    validados em execução real.)*
 -   [ ] INF-11 (P1) Configurar logs estruturados sem dados sensíveis.
 -   [ ] INF-12 (P1) Configurar pipeline básico de CI.
 -   [ ] INF-13 (P0) Configurar testes backend e frontend.
