@@ -43,12 +43,12 @@ fitmanager/
 ## Estado atual
 
 Projetos base inicializados em `backend/` (`INF-02`, `INF-04`, `INF-05`,
-`INF-06`) e `frontend/` (`INF-03`, `INF-05`), com PostgreSQL 16 de
-desenvolvimento na porta `5435`, Flyway `11.7.2` configurado com
+`INF-06`, `INF-07`) e `frontend/` (`INF-03`, `INF-05`), com PostgreSQL
+16 de desenvolvimento na porta `5435`, Flyway `11.7.2` configurado com
 `V1__init.sql` (baseline idempotente sem tabelas de domínio antes de
-`AUT-01`/`ACA-01`), timestamps em `UTC` e configuração base *fail-closed*
-no backend. Próxima etapa prevista: `INF-07` (tratamento global de
-exceções).
+`AUT-01`/`ACA-01`), timestamps em `UTC`, tratamento global de exceções no
+padrão `ProblemDetail` (`RFC 9457`) e configuração base *fail-closed* no
+backend. Próxima etapa prevista: `INF-08` (documentação OpenAPI/Swagger).
 
 ## Configuração
 

@@ -16,12 +16,13 @@ API REST do FitManager (monólito modular em Java 21 LTS + Spring Boot 3.5.7 + M
 - A configuração base (`application.yml`) é *fail-closed* e exige `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`, com suporte opcional a `.env` local (`spring.config.import`).
 - O perfil `dev` (`application-dev.yml`) define os defaults locais para desenvolvimento; o template seguro das variáveis está em [../.env.example](../.env.example).
 - Migrations SQL ficam em `src/main/resources/db/migration/` com `validate-on-migrate: true`, `baseline-on-migrate: false` e `ddl-auto: validate`. A `V1__init.sql` estabelece apenas uma baseline idempotente (`SELECT 1;`) sem tabelas de domínio antes de `AUT-01` e `ACA-01`. Timestamps seguem padrão `UTC` (`TIMESTAMPTZ` no PostgreSQL e `hibernate.jdbc.time_zone: UTC`).
+- Tratamento de erros HTTP padronizado em RFC 9457 (`ProblemDetail` com `timestamp` em UTC e sem exposição de stacktraces ou `rejectedValue`) via `GlobalExceptionHandler` e exceções base em `com.fitmanager.common.exception` (`ResourceNotFoundException`, `ConflictException`, `BusinessRuleException`).
 
 ## Estado atual
 
-Projeto base configurado (`INF-02`, `INF-04`, `INF-05`, `INF-06`) com persistência Spring Data JPA, Flyway `11.7.2` validado com `V1__init.sql`, perfil `dev` isolado e suíte validada via Testcontainers contra `postgres:16-alpine`.
+Projeto base configurado (`INF-02`, `INF-04`, `INF-05`, `INF-06`, `INF-07`) com persistência Spring Data JPA, Flyway `11.7.2` validado com `V1__init.sql`, perfil `dev` isolado, tratamento global de exceções (`ProblemDetail`) e suíte validada via Testcontainers contra `postgres:16-alpine`.
 
-Tratamento global de exceções (`INF-07`), OpenAPI (`INF-08`), `docker-compose.yml` (`INF-09`), guia completo de execução (`INF-10`) e segurança (`AUT`) entrarão nos próximos tickets.
+OpenAPI/Swagger (`INF-08`), `docker-compose.yml` (`INF-09`), guia completo de execução (`INF-10`) e segurança (`AUT`) entrarão nos próximos tickets.
 
 ## Referências
 

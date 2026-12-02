@@ -39,7 +39,12 @@ uma vez.
     `flyway-database-postgresql`), `V1__init.sql` baseline idempotente,
     `validate-on-migrate: true`, `baseline-on-migrate: false` e
     timestamps padronizados em `UTC`/`TIMESTAMPTZ`.)*
--   [ ] INF-07 (P0) Configurar tratamento global de exceções.
+-   [x] INF-07 (P0) Configurar tratamento global de exceções. *(Concluído
+    em 2026-12-02 — `ProblemDetail` RFC 9457 com `timestamp` UTC,
+    `GlobalExceptionHandler`, hierarquia `DomainException`
+    (`ResourceNotFoundException`, `ConflictException`,
+    `BusinessRuleException`), validação sem `rejectedValue` e
+    ocultação de detalhes/stacktraces em erros 500.)*
 -   [ ] INF-08 (P0) Configurar documentação OpenAPI/Swagger.
 -   [ ] INF-09 (P0) Configurar Docker Compose para serviços locais.
 -   [ ] INF-10 (P0) Criar README com instruções de execução.

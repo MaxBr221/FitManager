@@ -30,7 +30,8 @@ class EnvironmentConfigurationTest {
     void applicationFailsClosedWithoutDevProfileOrDatabaseCredentials() {
         assertThatThrownBy(() -> {
             try (ConfigurableApplicationContext ignored =
-                    baseBuilder(WebApplicationType.NONE, "spring.config.import=").run()) {
+                    baseBuilder(WebApplicationType.NONE)
+                            .run("--spring.config.import=")) {
                 // Expected to fail before context finishes starting
             }
         }).isInstanceOf(Exception.class);
@@ -41,13 +42,9 @@ class EnvironmentConfigurationTest {
         String jdbcUrl = TestcontainersConfiguration.POSTGRES.getJdbcUrl();
 
         try (ConfigurableApplicationContext context =
-                baseBuilder(
-                                WebApplicationType.SERVLET,
-                                "spring.config.import=",
-                                "server.port=0",
-                                "DB_URL=" + jdbcUrl)
+                baseBuilder(WebApplicationType.SERVLET, "DB_URL=" + jdbcUrl)
                         .profiles("dev")
-                        .run()) {
+                        .run("--spring.config.import=", "--server.port=0")) {
             assertThat(context.getEnvironment().getActiveProfiles()).contains("dev");
             assertThat(context.getBean(DataSource.class)).isNotNull();
 
