@@ -187,19 +187,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private ProblemDetail createProblemDetail(
             HttpStatusCode status, String title, String detail, WebRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
-        problem.setTitle(title);
-        enrichProblemDetail(problem, request);
-        return problem;
+        return ProblemDetailSupport.create(
+                status, title, detail, extractRequestUri(request), Instant.now());
     }
 
     private void enrichProblemDetail(ProblemDetail problem, WebRequest request) {
-        if (problem.getProperties() == null || !problem.getProperties().containsKey("timestamp")) {
-            problem.setProperty("timestamp", Instant.now());
+        ProblemDetailSupport.enrich(problem, extractRequestUri(request), Instant.now());
+    }
+
+    private URI extractRequestUri(WebRequest request) {
+        if (request instanceof ServletWebRequest servletWebRequest) {
+            return URI.create(servletWebRequest.getRequest().getRequestURI());
         }
-        if (problem.getInstance() == null && request instanceof ServletWebRequest servletWebRequest) {
-            problem.setInstance(URI.create(servletWebRequest.getRequest().getRequestURI()));
-        }
+        return null;
     }
 
     private String extractLeafField(Path propertyPath) {

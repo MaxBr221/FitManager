@@ -19,6 +19,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -33,7 +35,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 @Tag("unit")
 @WebMvcTest(
-        properties = "FITMANAGER_DOTENV_IMPORT=",
+        properties = {
+            "FITMANAGER_DOTENV_IMPORT=",
+            "JWT_SECRET=fitmanager-test-jwt-secret-key-min-32-bytes-long"
+        },
         controllers = {
             GlobalExceptionHandlerTest.TestController.class,
             GlobalExceptionHandlerTest.MethodValidationController.class
@@ -48,6 +53,12 @@ class GlobalExceptionHandlerTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
+    @MockitoBean
+    private com.fitmanager.security.JwtToAuthenticatedUserConverter jwtToAuthenticatedUserConverter;
 
     record SamplePayload(
             @NotBlank(message = "Nome é obrigatório.") String nome,
@@ -78,6 +89,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/forbidden")
         void forbidden() {
             throw new ForbiddenException("Vínculo ativo com a academia é obrigatório.");
+        }
+
+        @GetMapping("/unauthorized")
+        void unauthorized() {
+            throw new UnauthorizedException("Credenciais inválidas", "E-mail ou senha inválidos.");
         }
 
         @PostMapping("/validation")
@@ -164,6 +180,16 @@ class GlobalExceptionHandlerTest {
                 "Acesso negado",
                 "Vínculo ativo com a academia é obrigatório.",
                 "/test-errors/forbidden");
+    }
+
+    @Test
+    void mapsUnauthorizedExceptionToProblemDetail401() throws Exception {
+        expectProblemDetail(
+                mockMvc.perform(get("/test-errors/unauthorized")),
+                401,
+                "Credenciais inválidas",
+                "E-mail ou senha inválidos.",
+                "/test-errors/unauthorized");
     }
 
     @Test

@@ -5,7 +5,7 @@ API REST do FitManager (monólito modular em Java 21 LTS + Spring Boot 3.5.7 + M
 ## Versões adotadas
 
 - Java: `21` LTS (ambiente verificado com `21.0.9`)
-- Spring Boot: `3.5.7` (Web, Security `6.5.6`, Validation, Data JPA, Actuator, Test)
+- Spring Boot: `3.5.7` (Web, Security `6.5.6`, OAuth2 Resource Server / Nimbus JWT, Validation, Data JPA, Actuator, Test)
 - Banco de dados: PostgreSQL `16` (`postgres:16-alpine` em desenvolvimento, porta `5435`, banco `fitmanager`)
 - Migrations: Flyway `11.7.2` (`flyway-core` + `flyway-database-postgresql` gerenciados pelo Spring Boot `3.5.7`)
 - Maven: `3.9.12` (Maven Wrapper `3.3.4` em `./mvnw` e `.\mvnw.cmd`)
@@ -14,10 +14,10 @@ API REST do FitManager (monólito modular em Java 21 LTS + Spring Boot 3.5.7 + M
 
 ## Configuração de ambiente e banco
 
-- A configuração base (`application.yml`) é *fail-closed* e exige `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`, com suporte opcional a `.env` local (`spring.config.import` a partir da pasta atual ou da raiz `../.env`).
+- A configuração base (`application.yml`) é *fail-closed* e exige `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` e `JWT_SECRET` (mínimo de 32 bytes UTF-8 para HS256, com `JWT_EXPIRATION` padrão `1h` e `JWT_ISSUER` padrão `fitmanager-api`), com suporte opcional a `.env` local (`spring.config.import` a partir da pasta atual ou da raiz `../.env`).
 - O perfil `dev` (`application-dev.yml`) define os defaults locais para desenvolvimento; o template seguro das variáveis está em [../.env.example](../.env.example).
 - Migrations SQL ficam em `src/main/resources/db/migration/` com `validate-on-migrate: true`, `baseline-on-migrate: false` e `ddl-auto: validate`. Após `V1__init.sql` (baseline) e `V2__create_identity_schema.sql` (`AUT-01`), a `V3__create_activation_tokens_schema.sql` (`AUT-02`) persiste convites de ativação por hash SHA-256 (`ACTIVATION_TOKEN_TTL` padrão `48h`). Timestamps seguem padrão `UTC` (`TIMESTAMPTZ` no PostgreSQL e `hibernate.jdbc.time_zone: UTC`).
-- Tratamento de erros HTTP padronizado em RFC 9457 (`ProblemDetail` com `timestamp` em UTC e sem exposição de stacktraces ou `rejectedValue`) via `GlobalExceptionHandler` e exceções base em `com.fitmanager.common.exception` (`ResourceNotFoundException`, `ConflictException`, `BusinessRuleException`, `ForbiddenException`).
+- Tratamento de erros HTTP padronizado em RFC 9457 (`ProblemDetail` com `timestamp` em UTC e sem exposição de stacktraces ou `rejectedValue`) via `GlobalExceptionHandler` e exceções base em `com.fitmanager.common.exception` (`ResourceNotFoundException`, `ConflictException`, `BusinessRuleException`, `ForbiddenException`, `UnauthorizedException`).
 - Documentação OpenAPI 3 / Swagger UI (`OpenApiConfig` em `com.fitmanager.common.config`): metadados da `FitManager API` (`v1`) e esquema de segurança `bearerAuth` (`HTTP` `bearer` `JWT`). Os endpoints `/v3/api-docs` e `/swagger-ui.html` (`/swagger-ui/index.html`) ficam desabilitados por padrão (*fail-closed*, sobrescrita via `OPENAPI_ENABLED`) e habilitados automaticamente no perfil `dev`.
 - Containerização local (`INF-09`): [Dockerfile](./Dockerfile) multi-estágio (`eclipse-temurin:21-jdk-alpine` compilando via `./mvnw` + `eclipse-temurin:21-jre-alpine`, usuário não-root `fitmanager`) orquestrado pelo perfil opcional `fullstack` do [../docker-compose.yml](../docker-compose.yml), conectando ao serviço `postgres:5432` na rede Compose com healthcheck em `/actuator/health`.
 - Logs estruturados sem dados sensíveis (`INF-11`): [logback-spring.xml](./src/main/resources/logback-spring.xml) + `com.fitmanager.common.logging` emitem JSON estruturado nativo do Spring Boot `3.5` (`FitManagerStructuredLogFormatter`) fora do perfil `dev` e formato legível com `requestId` em `dev` (alternável via `LOG_FORMAT`). `SensitiveDataMasker` mascara tokens (`Bearer`/`Basic`), credenciais (`password`/`senha`/`secret`/`token`/`jwt`/`apiKey`/`cookie`), CPF e e-mails em mensagens, stacktraces e MDC/chaves; `RequestLoggingFilter` valida/propaga `X-Request-Id` e registra metadados seguros por requisição (`/actuator/health` em `DEBUG`).
@@ -60,9 +60,9 @@ Os testes de integração com banco usam a meta-anotação `@IntegrationTest` (`
 
 ## Estado atual
 
-Projeto base configurado (`INF-02` a `INF-13`), estratégia multi-academia definida (`SAAS-01` em [../GLOSSARY.md](../GLOSSARY.md), [../docs/adr/0001-estrategia-isolamento-multi-academia.md](../docs/adr/0001-estrategia-isolamento-multi-academia.md) e `com.fitmanager.common.tenancy`), modelagem de identidade (`AUT-01`) e ativação de acesso por convite (`AUT-02`) implementados: Spring Data JPA, Flyway `11.7.2` (`V1`–`V3`), `Spring Security 6.5.6` (`BCryptPasswordEncoder`, `AuthenticatedUser`, `FitManagerUserDetailsService`, endpoint público `POST /api/v1/auth/activate` e bloqueio padrão para `/api/v1/**`), `GlobalExceptionHandler`, OpenAPI/Swagger, logs estruturados com mascaramento, Docker Compose e suíte validada via Testcontainers contra `postgres:16-alpine` + JaCoCo `0.8.14`.
+Projeto base configurado (`INF-02` a `INF-13`), estratégia multi-academia definida (`SAAS-01` em [../GLOSSARY.md](../GLOSSARY.md), [../docs/adr/0001-estrategia-isolamento-multi-academia.md](../docs/adr/0001-estrategia-isolamento-multi-academia.md) e `com.fitmanager.common.tenancy`), modelagem de identidade (`AUT-01`), ativação por convite (`AUT-02`) e login/JWT HS256 (`AUT-03` e [../docs/adr/0002-autenticacao-jwt-hs256-e-carga-ativa.md](../docs/adr/0002-autenticacao-jwt-hs256-e-carga-ativa.md)): Spring Data JPA, Flyway `11.7.2` (`V1`–`V3`), `Spring Security 6.5.6` + Nimbus OAuth2 Resource Server (`BCryptPasswordEncoder`, `JwtTokenService`, `JwtToAuthenticatedUserConverter`, endpoints `POST /api/v1/auth/activate`, `POST /api/v1/auth/login` e `GET /api/v1/auth/me` com `401` `ProblemDetail` em `/api/v1/**`), `GlobalExceptionHandler`, OpenAPI/Swagger, logs estruturados com mascaramento, Docker Compose e suíte validada via Testcontainers contra `postgres:16-alpine` + JaCoCo `0.8.14`.
 
-Login JWT (`AUT-03`), autorização por papel (`AUT-05`) e CRUD de academias (`ACA-01`) entram nos próximos tickets.
+Autorização granular por papel (`AUT-05`), validação formal de política de senha (`AUT-04`) e CRUD de academias (`ACA-01`) entram nos próximos tickets.
 
 ## Referências
 

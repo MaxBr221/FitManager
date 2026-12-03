@@ -51,7 +51,11 @@ class AccessProvisioningServiceTest {
                     academyRepository,
                     membershipRepository,
                     activationTokenRepository,
-                    new AuthProperties(TTL),
+                    new AuthProperties(
+                            TTL,
+                            "fitmanager-test-jwt-secret-key-min-32-bytes-long",
+                            Duration.ofHours(1),
+                            "fitmanager-api"),
                     clock);
 
     @Test

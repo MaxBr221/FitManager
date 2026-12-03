@@ -117,7 +117,23 @@ uma vez.
     uniforme `422`), endpoint público `POST /api/v1/auth/activate` com
     bloqueio padrão de `/api/v1/**` em `SecurityConfig` e cobertura TDD
     unitária e Testcontainers.)*
--   [ ] AUT-03 (P0) Implementar login e emissão de JWT.
+-   [x] AUT-03 (P0) Implementar login e emissão de JWT. *(Concluído em
+    2026-12-03 — configurado `spring-boot-starter-oauth2-resource-server`
+    (`NimbusJwtEncoder`/`NimbusJwtDecoder` `HS256`) em `JwtConfig` com
+    `JWT_SECRET` *fail-closed* (`>= 32` bytes UTF-8 fora de `dev`),
+    `JWT_EXPIRATION` (`1h`, mínimo `1s`) e `JWT_ISSUER`
+    (`fitmanager-api`) em `AuthProperties`, exigindo `exp` não nulo,
+    tolerância zero em `JwtTimestampValidator` (`Clock` injetável) e
+    `JwtIssuerValidator`; expostos `POST /api/v1/auth/login` público
+    (`AuthLoginService` via `AuthenticationManager` com `401` uniforme e
+    `UnauthorizedException`) e `GET /api/v1/auth/me` autenticado
+    (`AuthenticatedUser.ActiveMembershipSummary` /
+    `AuthenticatedUserResponse` apenas com vínculos e academias ativos);
+    `JwtToAuthenticatedUserConverter` e `FitManagerUserDetailsService`
+    recarregam usuário e vínculos ativos do servidor por requisição com
+    bloqueio imediato `401` (`ProblemDetail` via `ProblemDetailSupport`
+    e `WWW-Authenticate: Bearer`) para contas ou vínculos desativados,
+    documentação `ADR-0002` e suíte unitária e Testcontainers validada.)*
 -   [ ] AUT-04 (P0) Criptografar senhas com BCrypt ou algoritmo
     apropriado do Spring Security.
 -   [ ] AUT-05 (P0) Implementar autorização por papel/permissão no

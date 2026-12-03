@@ -14,3 +14,7 @@ logging:
   structured:
     format:
       console: ${LOG_FORMAT:console}
+
+fitmanager:
+  auth:
+    jwt-secret: ${JWT_SECRET:fitmanager-dev-local-jwt-secret-key-at-least-32-bytes}

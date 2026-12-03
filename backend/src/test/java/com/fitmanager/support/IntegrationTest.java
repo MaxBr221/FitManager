@@ -21,7 +21,12 @@ import org.springframework.context.annotation.Import;
 @Documented
 @Inherited
 @Tag("integration")
-@SpringBootTest(properties = {"FITMANAGER_DOTENV_IMPORT=", "spring.profiles.active="})
+@SpringBootTest(
+        properties = {
+            "FITMANAGER_DOTENV_IMPORT=",
+            "spring.profiles.active=",
+            "JWT_SECRET=fitmanager-test-jwt-secret-key-min-32-bytes-long"
+        })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 public @interface IntegrationTest {}

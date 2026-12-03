@@ -253,6 +253,6 @@ class AccessActivationIntegrationTest {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.detail").value("Token de ativação inválido ou expirado."));
 
-        mockMvc.perform(get("/api/v1/protected-probe")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/protected-probe")).andExpect(status().isUnauthorized());
     }
 }

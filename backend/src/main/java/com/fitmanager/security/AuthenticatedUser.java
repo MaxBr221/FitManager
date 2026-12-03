@@ -3,8 +3,10 @@ package com.fitmanager.security;
 import com.fitmanager.common.tenancy.AcademyMembership;
 import com.fitmanager.common.tenancy.AcademyScope;
 import com.fitmanager.common.tenancy.AcademyScopeResolver;
+import com.fitmanager.common.tenancy.MembershipRole;
 import com.fitmanager.identity.User;
 import com.fitmanager.identity.UserAcademyMembership;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -21,29 +23,45 @@ import org.springframework.security.core.userdetails.UserDetails;
  */
 public final class AuthenticatedUser implements UserDetails {
 
+    public record ActiveMembershipSummary(
+            UUID academyId, String academyName, MembershipRole role) {}
+
     private final UUID userId;
+    private final String name;
     private final String email;
     private final String passwordHash;
     private final boolean enabled;
     private final boolean platformAdmin;
     private final List<AcademyMembership> memberships;
+    private final List<ActiveMembershipSummary> activeMemberships;
     private final Set<GrantedAuthority> authorities;
 
     private AuthenticatedUser(
             UUID userId,
+            String name,
             String email,
             String passwordHash,
             boolean enabled,
             boolean platformAdmin,
             List<AcademyMembership> memberships,
+            List<ActiveMembershipSummary> activeMemberships,
             Set<GrantedAuthority> authorities) {
         this.userId = userId;
+        this.name = name;
         this.email = email;
         this.passwordHash = passwordHash;
         this.enabled = enabled;
         this.platformAdmin = platformAdmin;
         this.memberships = memberships;
+        this.activeMemberships = activeMemberships;
         this.authorities = authorities;
+    }
+
+    public static boolean isAccountEnabled(User user) {
+        Objects.requireNonNull(user, "user não pode ser nulo.");
+        return user.isActive()
+                && user.getPasswordHash() != null
+                && !user.getPasswordHash().isBlank();
     }
 
     public static AuthenticatedUser from(
@@ -51,34 +69,34 @@ public final class AuthenticatedUser implements UserDetails {
         Objects.requireNonNull(user, "user não pode ser nulo.");
         Objects.requireNonNull(persistedMemberships, "persistedMemberships não pode ser nulo.");
 
-        List<AcademyMembership> tenancyMemberships =
-                persistedMemberships.stream()
-                        .map(UserAcademyMembership::toTenancyMembership)
-                        .toList();
-
+        List<AcademyMembership> tenancyMemberships = new ArrayList<>(persistedMemberships.size());
+        List<ActiveMembershipSummary> activeSummaries = new ArrayList<>();
         Set<GrantedAuthority> resolvedAuthorities = new LinkedHashSet<>();
         if (user.isPlatformAdmin()) {
             resolvedAuthorities.add(new SimpleGrantedAuthority("ROLE_PLATFORM_ADMIN"));
         }
-        for (AcademyMembership membership : tenancyMemberships) {
-            if (membership.active()) {
+
+        for (UserAcademyMembership persisted : persistedMemberships) {
+            AcademyMembership tenancy = persisted.toTenancyMembership();
+            tenancyMemberships.add(tenancy);
+            if (tenancy.active()) {
                 resolvedAuthorities.add(
-                        new SimpleGrantedAuthority("ROLE_" + membership.role().name()));
+                        new SimpleGrantedAuthority("ROLE_" + tenancy.role().name()));
+                activeSummaries.add(
+                        new ActiveMembershipSummary(
+                                tenancy.academyId(), persisted.getAcademyName(), tenancy.role()));
             }
         }
 
-        boolean accountEnabled =
-                user.isActive()
-                        && user.getPasswordHash() != null
-                        && !user.getPasswordHash().isBlank();
-
         return new AuthenticatedUser(
                 user.getId(),
+                user.getName(),
                 user.getEmail(),
                 user.getPasswordHash(),
-                accountEnabled,
+                isAccountEnabled(user),
                 user.isPlatformAdmin(),
                 List.copyOf(tenancyMemberships),
+                List.copyOf(activeSummaries),
                 Set.copyOf(resolvedAuthorities));
     }
 
@@ -90,8 +108,16 @@ public final class AuthenticatedUser implements UserDetails {
         return userId;
     }
 
+    public String getName() {
+        return name;
+    }
+
     public boolean isPlatformAdmin() {
         return platformAdmin;
+    }
+
+    public List<ActiveMembershipSummary> getActiveMemberships() {
+        return activeMemberships;
     }
 
     @Override

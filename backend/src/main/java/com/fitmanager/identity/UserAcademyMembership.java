@@ -87,9 +87,18 @@ public class UserAcademyMembership {
         }
     }
 
+    /** Informa se vínculo e academia estão simultaneamente ativos. */
+    public boolean isEffectivelyActive() {
+        return active && academy.isActive();
+    }
+
+    public String getAcademyName() {
+        return academy.getName();
+    }
+
     /** Converte para o contrato de tenancy considerando vínculo e academia ativos. */
     public AcademyMembership toTenancyMembership() {
-        return new AcademyMembership(academy.getId(), role, active && academy.isActive());
+        return new AcademyMembership(academy.getId(), role, isEffectivelyActive());
     }
 
     public UUID getId() {

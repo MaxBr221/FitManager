@@ -54,7 +54,8 @@ class LoggingProfileIntegrationTest {
                         "FITMANAGER_DOTENV_IMPORT=",
                         "DB_URL=" + postgres.getJdbcUrl(),
                         "DB_USERNAME=" + postgres.getUsername(),
-                        "DB_PASSWORD=" + postgres.getPassword())
+                        "DB_PASSWORD=" + postgres.getPassword(),
+                        "JWT_SECRET=fitmanager-test-jwt-secret-key-min-32-bytes-long")
                 .properties(properties);
     }
 

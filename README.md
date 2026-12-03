@@ -8,7 +8,7 @@ Apoiar profissionais na criação de fichas individualizadas e permitir que alun
 
 ## Tecnologias
 
--   **Backend:** Java 21 LTS + Spring Boot 3.5.7 (Spring Security 6.5.6) + Flyway 11.7.2 + springdoc-openapi 2.8.14 + Maven 3.9.12 (Maven Wrapper `3.3.4`)
+-   **Backend:** Java 21 LTS + Spring Boot 3.5.7 (Spring Security `6.5.6` + OAuth2 Resource Server / JWT) + Flyway 11.7.2 + springdoc-openapi 2.8.14 + Maven 3.9.12 (Maven Wrapper `3.3.4`)
 -   **Frontend:** React 19.3.1 + TypeScript 6.0.3 + Vite 8.4.0 + Tailwind CSS 4.3.5 + Vitest 5.1.2
 -   **Banco de dados:** PostgreSQL 16 (`postgres:16-alpine` em desenvolvimento, porta `5435`)
 -   **Containers locais:** Docker Compose (`postgres:16-alpine` padrão na porta `5435` e perfil opcional `fullstack` com `eclipse-temurin:21-jre-alpine` e `nginx:1.31.6-alpine`)
@@ -165,4 +165,4 @@ Detalhes adicionais por módulo estão em [backend/README.md](backend/README.md)
 
 ## Estado atual
 
-Base técnica inicializada (`INF-01` a `INF-13`), fundação multi-academia (`SAAS-01` em [GLOSSARY.md](GLOSSARY.md), [ADR-0001](docs/adr/0001-estrategia-isolamento-multi-academia.md) e `com.fitmanager.common.tenancy`), modelagem de identidade (`AUT-01` com `V2__create_identity_schema.sql` e base `Spring Security 6.5.6`) e ativação de acesso por convite (`AUT-02` com `V3__create_activation_tokens_schema.sql` e endpoint público `POST /api/v1/auth/activate`). Próximas entregas seguem por `AUT-03`+ e `ACA-01`+.
+Base técnica inicializada (`INF-01` a `INF-13`), fundação multi-academia (`SAAS-01` em [GLOSSARY.md](GLOSSARY.md), [ADR-0001](docs/adr/0001-estrategia-isolamento-multi-academia.md) e `com.fitmanager.common.tenancy`), modelagem de identidade (`AUT-01`), ativação por convite (`AUT-02`) e login/JWT HS256 (`AUT-03` em [ADR-0002](docs/adr/0002-autenticacao-jwt-hs256-e-carga-ativa.md) com `POST /api/v1/auth/login` e `GET /api/v1/auth/me` protegidos via Bearer). Próximas entregas seguem por `AUT-04`/`AUT-05` e `ACA-01`+.

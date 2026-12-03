@@ -48,14 +48,32 @@ class FitManagerUserDetailsServiceTest {
         assertThat(loaded).isInstanceOf(AuthenticatedUser.class);
         AuthenticatedUser authenticated = (AuthenticatedUser) loaded;
         assertThat(authenticated.getUserId()).isEqualTo(user.getId());
+        assertThat(authenticated.getName()).isEqualTo("Joao");
         assertThat(authenticated.getUsername()).isEqualTo("joao@fitmanager.com");
         assertThat(authenticated.getPassword()).isEqualTo("$2a$10$secrethash");
         assertThat(authenticated.isEnabled()).isTrue();
         assertThat(authenticated.isPlatformAdmin()).isTrue();
+        assertThat(authenticated.getActiveMemberships())
+                .singleElement()
+                .satisfies(
+                        summary -> {
+                            assertThat(summary.academyId()).isEqualTo(academy.getId());
+                            assertThat(summary.academyName()).isEqualTo("FitManager Matriz");
+                            assertThat(summary.role()).isEqualTo(MembershipRole.PROFESSIONAL);
+                        });
         assertThat(authenticated.getAuthorities())
                 .extracting(GrantedAuthority::getAuthority)
                 .containsExactlyInAnyOrder("ROLE_PLATFORM_ADMIN", "ROLE_PROFESSIONAL");
         assertThat(authenticated.toString()).doesNotContain("$2a$10$secrethash");
+
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        AuthenticatedUser reloadedById = userDetailsService.loadActiveUserById(user.getId());
+        assertThat(reloadedById.getUserId()).isEqualTo(user.getId());
+        assertThat(reloadedById.isEnabled()).isTrue();
+
+        user.deactivate();
+        assertThatThrownBy(() -> userDetailsService.loadActiveUserById(user.getId()))
+                .isInstanceOf(UsernameNotFoundException.class);
 
         AcademyScope scope = authenticated.resolveAcademyScope(null);
         assertThat(scope.academyId()).isEqualTo(academy.getId());
@@ -91,6 +109,23 @@ class FitManagerUserDetailsServiceTest {
         assertThatThrownBy(() -> userDetailsService.loadUserByUsername("ausente@fitmanager.com"))
                 .isInstanceOf(UsernameNotFoundException.class);
         assertThatThrownBy(() -> userDetailsService.loadUserByUsername("   "))
+                .isInstanceOf(UsernameNotFoundException.class);
+
+        verifyNoInteractions(membershipRepository);
+    }
+
+    @Test
+    void rejectsInactiveOrPendingUserByIdWithoutQueryingMemberships() {
+        User inactive = User.createActive("Inativa", "inativa@fitmanager.com", "$2a$10$hash", false);
+        inactive.deactivate();
+        User pending = User.createPendingActivation("Pendente", "pendente@fitmanager.com", false);
+
+        when(userRepository.findById(inactive.getId())).thenReturn(Optional.of(inactive));
+        when(userRepository.findById(pending.getId())).thenReturn(Optional.of(pending));
+
+        assertThatThrownBy(() -> userDetailsService.loadActiveUserById(inactive.getId()))
+                .isInstanceOf(UsernameNotFoundException.class);
+        assertThatThrownBy(() -> userDetailsService.loadActiveUserById(pending.getId()))
                 .isInstanceOf(UsernameNotFoundException.class);
 
         verifyNoInteractions(membershipRepository);

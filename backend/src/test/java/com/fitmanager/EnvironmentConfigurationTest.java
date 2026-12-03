@@ -40,6 +40,36 @@ class EnvironmentConfigurationTest {
     }
 
     @Test
+    void applicationFailsClosedOutsideDevWhenJwtSecretIsMissingOrTooShort() {
+        var postgres = TestcontainersConfiguration.POSTGRES;
+
+        assertThatThrownBy(() -> {
+            try (ConfigurableApplicationContext ignored =
+                    baseBuilder(
+                                    WebApplicationType.NONE,
+                                    "DB_URL=" + postgres.getJdbcUrl(),
+                                    "DB_USERNAME=" + postgres.getUsername(),
+                                    "DB_PASSWORD=" + postgres.getPassword())
+                            .run("--FITMANAGER_DOTENV_IMPORT=")) {
+                // Missing JWT_SECRET outside dev must fail startup
+            }
+        }).isInstanceOf(Exception.class);
+
+        assertThatThrownBy(() -> {
+            try (ConfigurableApplicationContext ignored =
+                    baseBuilder(
+                                    WebApplicationType.NONE,
+                                    "DB_URL=" + postgres.getJdbcUrl(),
+                                    "DB_USERNAME=" + postgres.getUsername(),
+                                    "DB_PASSWORD=" + postgres.getPassword(),
+                                    "JWT_SECRET=too-short-secret")
+                            .run("--FITMANAGER_DOTENV_IMPORT=")) {
+                // Weak JWT_SECRET (< 32 bytes) must fail startup
+            }
+        }).isInstanceOf(Exception.class);
+    }
+
+    @Test
     void devProfileStartsServletAppWithHealthUpUsingLocalDefaults() throws Exception {
         String jdbcUrl = TestcontainersConfiguration.POSTGRES.getJdbcUrl();
 
