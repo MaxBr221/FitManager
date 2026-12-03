@@ -1,0 +1,37 @@
+# FitManager
+
+Domínio de planejamento, prescrição e acompanhamento de treinos em academias com operação preparada para múltiplas **Academias** isoladas.
+
+## Language
+
+**Academia**:
+Organização contratante que reúne seus **Profissionais**, **Alunos**, fichas de treino e registros privados dentro do FitManager.
+_Avoid_: Organização, tenant, empresa, cliente
+
+**Administrador da Plataforma**:
+Papel de governança global responsável por gerenciar **Academias**, configurações globais e **Recursos Globais Compartilhados**, sem acesso padrão a **Recursos Privados de Academia**.
+_Avoid_: Superadmin, admin global, dono do sistema
+
+**Aluno**:
+Pessoa associada a uma **Academia** que consulta suas fichas liberadas e registra a execução real dos treinos.
+_Avoid_: Cliente, estudante, atleta
+
+**Escopo de Academia**:
+Contexto organizacional ativo determinado exclusivamente pelo sistema a partir da identidade autenticada e de um **Vínculo** ativo com uma **Academia**.
+_Avoid_: Filtro de tenant, academia enviada pelo cliente, contexto livre
+
+**Profissional**:
+Dono de academia, personal trainer ou instrutor com **Vínculo** ativo em uma ou mais **Academias** para prescrever e acompanhar treinos dentro do respectivo **Escopo de Academia**.
+_Avoid_: Professor, coach, personal, treinador
+
+**Recurso Global Compartilhado**:
+Elemento disponibilizado para todas as **Academias** (como itens da biblioteca padrão de exercícios), acessível para leitura compartilhada e protegido contra alterações pelas **Academias**.
+_Avoid_: Dado público, template do sistema
+
+**Recurso Privado de Academia**:
+Dado pertencente exclusivamente a uma **Academia** (como cadastros de **Alunos**, fichas, avaliações e execuções), inacessível e invisível para outras **Academias**.
+_Avoid_: Dado local, registro interno
+
+**Vínculo**:
+Associação autenticada que liga um usuário a uma **Academia** sob um papel operacional (**Profissional** ou **Aluno**) e estado ativo ou inativo.
+_Avoid_: Permissão avulsa, relação implícita, conta

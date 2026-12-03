@@ -229,8 +229,17 @@ uma vez.
 
 ## 13. SaaS e multi-academia (SAAS)
 
--   [ ] SAAS-01 (P0) Definir estratégia de isolamento entre academias
-    antes de permitir múltiplas organizações.
+-   [x] SAAS-01 (P0) Definir estratégia de isolamento entre academias
+    antes de permitir múltiplas organizações. *(Concluído em
+    2026-12-02 — estratégia formalizada no `ADR-0001` (banco/schema
+    compartilhados no PostgreSQL com `academia_id` `UUID`, resolução
+    explícita do escopo no servidor sem `ThreadLocal` e `Administrador da
+    Plataforma` separado dos dados privados), vocabulário em
+    `GLOSSARY.md`, `ForbiddenException` (`403` no `GlobalExceptionHandler`)
+    e núcleo `com.fitmanager.common.tenancy` (`AcademyScope`,
+    `AcademyMembership`, `MembershipRole`, `AcademyScopeResolver` e
+    `AcademyIsolationPolicy` com `404` anti-enumeração e proteção de
+    recursos globais compartilhados), validado em `@Tag("unit")`.)*
 -   [ ] SAAS-02 (P0) Aplicar vínculo/escopo de academia em todos os
     dados pertencentes à academia.
 -   [ ] SAAS-03 (P0) Testar que uma academia não consiga consultar dados

@@ -73,6 +73,11 @@ class GlobalExceptionHandlerTest {
             throw new BusinessRuleException("Somente ficha liberada pode ser exibida como atual.");
         }
 
+        @GetMapping("/forbidden")
+        void forbidden() {
+            throw new ForbiddenException("Vínculo ativo com a academia é obrigatório.");
+        }
+
         @PostMapping("/validation")
         void validateBody(@Valid @RequestBody SamplePayload payload) {
             // Exercita Bean Validation no corpo JSON
@@ -147,6 +152,16 @@ class GlobalExceptionHandlerTest {
                 "Regra de negócio violada",
                 "Somente ficha liberada pode ser exibida como atual.",
                 "/test-errors/business-rule");
+    }
+
+    @Test
+    void mapsForbiddenExceptionToProblemDetail403() throws Exception {
+        expectProblemDetail(
+                mockMvc.perform(get("/test-errors/forbidden")),
+                403,
+                "Acesso negado",
+                "Vínculo ativo com a academia é obrigatório.",
+                "/test-errors/forbidden");
     }
 
     @Test
