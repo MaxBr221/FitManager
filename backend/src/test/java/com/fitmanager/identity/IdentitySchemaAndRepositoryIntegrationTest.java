@@ -41,6 +41,9 @@ class IdentitySchemaAndRepositoryIntegrationTest {
     private UserAcademyMembershipRepository membershipRepository;
 
     @Autowired
+    private ActivationTokenRepository activationTokenRepository;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
@@ -51,6 +54,7 @@ class IdentitySchemaAndRepositoryIntegrationTest {
 
     @BeforeEach
     void cleanDatabase() {
+        activationTokenRepository.deleteAllInBatch();
         membershipRepository.deleteAllInBatch();
         userRepository.deleteAllInBatch();
         academyRepository.deleteAllInBatch();

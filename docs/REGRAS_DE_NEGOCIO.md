@@ -27,8 +27,11 @@ implementação.
 4.  O backend valida permissões em cada operação.
 5.  Desativar uma conta impede novos acessos, mas não apaga
     automaticamente registros históricos.
-6.  **A definir:** se o aluno terá auto cadastro ou receberá
-    convite/criação de acesso pelo profissional.
+6.  O ingresso inicial ocorre por pré-cadastro e **Convite de Ativação**
+    com token temporário de uso único gerado por profissional autorizado
+    ou administrador da plataforma (sem autocadastro aberto em academias);
+    a pessoa convidada define sua senha pelo token para ativar o acesso,
+    e usuários já ativos recebem apenas o novo vínculo sem redefinir senha.
 
 ## 3. Alunos
 

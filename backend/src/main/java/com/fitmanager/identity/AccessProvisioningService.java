@@ -1,0 +1,182 @@
+package com.fitmanager.identity;
+
+import com.fitmanager.academy.Academy;
+import com.fitmanager.academy.AcademyRepository;
+import com.fitmanager.common.exception.BusinessRuleException;
+import com.fitmanager.common.exception.ConflictException;
+import com.fitmanager.common.exception.ForbiddenException;
+import com.fitmanager.common.exception.ResourceNotFoundException;
+import com.fitmanager.common.tenancy.AcademyScope;
+import com.fitmanager.common.tenancy.MembershipRole;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Provisiona acessos e emite ou renova convites de ativação sob escopo validado de academia ou
+ * governança global da plataforma.
+ */
+@Service
+@Transactional
+public class AccessProvisioningService {
+
+    private final UserRepository userRepository;
+    private final AcademyRepository academyRepository;
+    private final UserAcademyMembershipRepository membershipRepository;
+    private final ActivationTokenRepository activationTokenRepository;
+    private final AuthProperties authProperties;
+    private final Clock clock;
+
+    public AccessProvisioningService(
+            UserRepository userRepository,
+            AcademyRepository academyRepository,
+            UserAcademyMembershipRepository membershipRepository,
+            ActivationTokenRepository activationTokenRepository,
+            AuthProperties authProperties,
+            Clock clock) {
+        this.userRepository = userRepository;
+        this.academyRepository = academyRepository;
+        this.membershipRepository = membershipRepository;
+        this.activationTokenRepository = activationTokenRepository;
+        this.authProperties = authProperties;
+        this.clock = clock;
+    }
+
+    public ProvisionAccessResult provisionInAcademy(
+            AcademyScope scope, ProvisionAcademyAccessCommand command) {
+        Objects.requireNonNull(scope, "scope não pode ser nulo.");
+        Objects.requireNonNull(command, "command não pode ser nulo.");
+        requireProfessionalRole(scope);
+        Academy academy = requireActiveAcademy(scope.academyId());
+        return provisionForAcademy(academy, command);
+    }
+
+    public ProvisionAccessResult provisionByPlatformAdmin(
+            boolean platformAdmin, UUID academyId, ProvisionAcademyAccessCommand command) {
+        Objects.requireNonNull(academyId, "academyId não pode ser nulo.");
+        Objects.requireNonNull(command, "command não pode ser nulo.");
+        if (!platformAdmin) {
+            throw new ForbiddenException(
+                    "Apenas administrador da plataforma pode provisionar acesso inicial.");
+        }
+        Academy academy = requireActiveAcademy(academyId);
+        return provisionForAcademy(academy, command);
+    }
+
+    public ReissueActivationResult reissueActivationInvite(AcademyScope scope, String rawEmail) {
+        Objects.requireNonNull(scope, "scope não pode ser nulo.");
+        requireProfessionalRole(scope);
+        Academy academy = requireActiveAcademy(scope.academyId());
+
+        String normalizedEmail = User.normalizeEmail(rawEmail);
+        User user =
+                userRepository
+                        .findByEmailIgnoreCase(normalizedEmail)
+                        .filter(
+                                found ->
+                                        membershipRepository
+                                                .existsByUserIdAndAcademyIdAndActiveTrue(
+                                                        found.getId(), academy.getId()))
+                        .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
+
+        if (user.getStatus() != UserStatus.PENDING_ACTIVATION) {
+            throw new BusinessRuleException(
+                    "Convite só pode ser reemitido para conta pendente de ativação.");
+        }
+
+        IssuedToken issued = issueFreshActivationToken(user);
+        return new ReissueActivationResult(
+                user.getId(), academy.getId(), issued.rawToken(), issued.expiresAt());
+    }
+
+    private ProvisionAccessResult provisionForAcademy(
+            Academy academy, ProvisionAcademyAccessCommand command) {
+        User user = findOrCreatePendingUser(command);
+        ensureActiveMembership(user, academy, command.role());
+
+        if (user.getStatus() == UserStatus.ACTIVE) {
+            return new ProvisionAccessResult(
+                    user.getId(),
+                    academy.getId(),
+                    command.role(),
+                    UserStatus.ACTIVE,
+                    false,
+                    null,
+                    null);
+        }
+
+        IssuedToken issued = issueFreshActivationToken(user);
+        return new ProvisionAccessResult(
+                user.getId(),
+                academy.getId(),
+                command.role(),
+                UserStatus.PENDING_ACTIVATION,
+                true,
+                issued.rawToken(),
+                issued.expiresAt());
+    }
+
+    private User findOrCreatePendingUser(ProvisionAcademyAccessCommand command) {
+        Optional<User> existing = userRepository.findByEmailIgnoreCase(command.email());
+        if (existing.isEmpty()) {
+            return userRepository.save(
+                    User.createPendingActivation(command.name(), command.email(), false));
+        }
+        User user = existing.get();
+        if (user.getStatus() == UserStatus.INACTIVE) {
+            throw new BusinessRuleException("Conta desativada não pode receber novos acessos.");
+        }
+        return user;
+    }
+
+    private void ensureActiveMembership(User user, Academy academy, MembershipRole role) {
+        Optional<UserAcademyMembership> existing =
+                membershipRepository.findByUserIdAndAcademyIdAndRole(
+                        user.getId(), academy.getId(), role);
+        if (existing.isEmpty()) {
+            membershipRepository.save(UserAcademyMembership.grant(user, academy, role));
+            return;
+        }
+        UserAcademyMembership membership = existing.get();
+        if (membership.isActive()) {
+            throw new ConflictException("Vínculo ativo já existe para este usuário na academia.");
+        }
+        membership.reactivate();
+    }
+
+    private IssuedToken issueFreshActivationToken(User user) {
+        Instant now = Instant.now(clock);
+        activationTokenRepository.revokeOpenTokensByUserId(user.getId(), now);
+
+        String rawToken = ActivationTokenCrypto.generateRawToken();
+        String tokenHash = ActivationTokenCrypto.sha256Hex(rawToken);
+        Instant expiresAt = now.plus(authProperties.activationTokenTtl());
+
+        activationTokenRepository.save(ActivationToken.issue(user, tokenHash, expiresAt, now));
+        return new IssuedToken(rawToken, expiresAt);
+    }
+
+    private void requireProfessionalRole(AcademyScope scope) {
+        if (!scope.hasRole(MembershipRole.PROFESSIONAL)) {
+            throw new ForbiddenException(
+                    "Apenas profissionais da academia podem provisionar acessos.");
+        }
+    }
+
+    private Academy requireActiveAcademy(UUID academyId) {
+        Academy academy =
+                academyRepository
+                        .findById(academyId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Academia não encontrada."));
+        if (!academy.isActive()) {
+            throw new BusinessRuleException("Academia inativa não pode receber novos acessos.");
+        }
+        return academy;
+    }
+
+    private record IssuedToken(String rawToken, Instant expiresAt) {}
+}

@@ -104,8 +104,19 @@ uma vez.
     `AuthenticatedUser` desacoplado de JPA e
     `FitManagerUserDetailsService`), glossário atualizado (`Usuário`) e
     testes unitários e Testcontainers validados.)*
--   [ ] AUT-02 (P0) Implementar cadastro/ativação de acesso conforme
-    fluxo definido.
+-   [x] AUT-02 (P0) Implementar cadastro/ativação de acesso conforme
+    fluxo definido. *(Concluído em 2026-12-03 — definido em
+    `docs/REGRAS_DE_NEGOCIO.md` §2.6 o fluxo por pré-cadastro e **Convite
+    de Ativação** (`GLOSSARY.md`) sem autocadastro aberto em academias;
+    migration `V3__create_activation_tokens_schema.sql` (`SHA-256`,
+    expiração `48h` configurável via `ACTIVATION_TOKEN_TTL` e `Clock`
+    UTC), `AccessProvisioningService` (com `AcademyScope`, reuso de
+    usuários `ACTIVE` sem resetar senha e reemissão revogando tokens
+    anteriores apenas para vínculo ativo), `AccessActivationService`
+    (lock pessimista, validação 8 chars a 72 bytes UTF-8, `BCrypt` e erro
+    uniforme `422`), endpoint público `POST /api/v1/auth/activate` com
+    bloqueio padrão de `/api/v1/**` em `SecurityConfig` e cobertura TDD
+    unitária e Testcontainers.)*
 -   [ ] AUT-03 (P0) Implementar login e emissão de JWT.
 -   [ ] AUT-04 (P0) Criptografar senhas com BCrypt ou algoritmo
     apropriado do Spring Security.

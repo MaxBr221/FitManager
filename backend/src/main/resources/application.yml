@@ -55,3 +55,7 @@ logging:
   structured:
     format:
       console: ${LOG_FORMAT:com.fitmanager.common.logging.FitManagerStructuredLogFormatter}
+
+fitmanager:
+  auth:
+    activation-token-ttl: ${ACTIVATION_TOKEN_TTL:48h}

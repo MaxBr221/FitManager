@@ -129,7 +129,7 @@ public class User {
         return status == UserStatus.ACTIVE;
     }
 
-    private static String normalizeName(String rawName) {
+    public static String normalizeName(String rawName) {
         return DomainText.requireNonBlankWithMaxLength(
                 rawName,
                 120,

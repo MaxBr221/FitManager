@@ -165,4 +165,4 @@ Detalhes adicionais por módulo estão em [backend/README.md](backend/README.md)
 
 ## Estado atual
 
-Base técnica inicializada (`INF-01` a `INF-13`) e fundação de isolamento multi-academia (`SAAS-01` em [GLOSSARY.md](GLOSSARY.md), [ADR-0001](docs/adr/0001-estrategia-isolamento-multi-academia.md) e `com.fitmanager.common.tenancy`) e identidade/acesso (`AUT-01` com `V2__create_identity_schema.sql`, entidades `Academy`/`User`/`UserAcademyMembership` e base Spring Security `6.5.6` com `BCryptPasswordEncoder` e `FitManagerUserDetailsService`). Próximas entregas seguem por `AUT-02`+ e `ACA-01`+.
+Base técnica inicializada (`INF-01` a `INF-13`), fundação multi-academia (`SAAS-01` em [GLOSSARY.md](GLOSSARY.md), [ADR-0001](docs/adr/0001-estrategia-isolamento-multi-academia.md) e `com.fitmanager.common.tenancy`), modelagem de identidade (`AUT-01` com `V2__create_identity_schema.sql` e base `Spring Security 6.5.6`) e ativação de acesso por convite (`AUT-02` com `V3__create_activation_tokens_schema.sql` e endpoint público `POST /api/v1/auth/activate`). Próximas entregas seguem por `AUT-03`+ e `ACA-01`+.

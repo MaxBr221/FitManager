@@ -1,0 +1,287 @@
+package com.fitmanager.identity;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.fitmanager.academy.Academy;
+import com.fitmanager.academy.AcademyRepository;
+import com.fitmanager.common.exception.BusinessRuleException;
+import com.fitmanager.common.exception.ConflictException;
+import com.fitmanager.common.exception.ForbiddenException;
+import com.fitmanager.common.exception.ResourceNotFoundException;
+import com.fitmanager.common.tenancy.AcademyScope;
+import com.fitmanager.common.tenancy.MembershipRole;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.HexFormat;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+@Tag("unit")
+class AccessProvisioningServiceTest {
+
+    private static final Instant FIXED_NOW = Instant.parse("2026-12-03T15:00:00Z");
+    private static final Duration TTL = Duration.ofHours(48);
+
+    private final UserRepository userRepository = mock(UserRepository.class);
+    private final AcademyRepository academyRepository = mock(AcademyRepository.class);
+    private final UserAcademyMembershipRepository membershipRepository =
+            mock(UserAcademyMembershipRepository.class);
+    private final ActivationTokenRepository activationTokenRepository =
+            mock(ActivationTokenRepository.class);
+    private final Clock clock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
+
+    private final AccessProvisioningService service =
+            new AccessProvisioningService(
+                    userRepository,
+                    academyRepository,
+                    membershipRepository,
+                    activationTokenRepository,
+                    new AuthProperties(TTL),
+                    clock);
+
+    @Test
+    void provisionsNewPendingUserWithHashedActivationTokenWhenCalledByAcademyProfessional()
+            throws Exception {
+        Academy academy = Academy.create("FitManager Centro");
+        AcademyScope professionalScope =
+                new AcademyScope(academy.getId(), Set.of(MembershipRole.PROFESSIONAL));
+
+        when(academyRepository.findById(academy.getId())).thenReturn(Optional.of(academy));
+        when(userRepository.findByEmailIgnoreCase("aluno@fitmanager.com"))
+                .thenReturn(Optional.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(membershipRepository.save(any(UserAcademyMembership.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        when(activationTokenRepository.save(any(ActivationToken.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        ProvisionAccessResult result =
+                service.provisionInAcademy(
+                        professionalScope,
+                        new ProvisionAcademyAccessCommand(
+                                "Aluno Novo", "  ALUNO@FitManager.com ", MembershipRole.STUDENT));
+
+        assertThat(result.academyId()).isEqualTo(academy.getId());
+        assertThat(result.role()).isEqualTo(MembershipRole.STUDENT);
+        assertThat(result.userStatus()).isEqualTo(UserStatus.PENDING_ACTIVATION);
+        assertThat(result.activationRequired()).isTrue();
+        assertThat(result.activationToken()).isNotBlank();
+        assertThat(result.expiresAt()).isEqualTo(FIXED_NOW.plus(TTL));
+
+        ArgumentCaptor<ActivationToken> tokenCaptor = ArgumentCaptor.forClass(ActivationToken.class);
+        verify(activationTokenRepository).save(tokenCaptor.capture());
+        String expectedSha256 =
+                HexFormat.of()
+                        .formatHex(
+                                MessageDigest.getInstance("SHA-256")
+                                        .digest(
+                                                result.activationToken()
+                                                        .getBytes(StandardCharsets.UTF_8)));
+        assertThat(tokenCaptor.getValue().getTokenHash())
+                .isEqualTo(expectedSha256)
+                .isNotEqualTo(result.activationToken());
+    }
+
+    @Test
+    void rejectsProvisioningFromStudentScopeOrNonPlatformAdmin() {
+        UUID academyId = UUID.randomUUID();
+        AcademyScope studentScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
+        ProvisionAcademyAccessCommand command =
+                new ProvisionAcademyAccessCommand(
+                        "Convidado", "convidado@fitmanager.com", MembershipRole.STUDENT);
+
+        assertThatThrownBy(() -> service.provisionInAcademy(studentScope, command))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Apenas profissionais da academia podem provisionar acessos.");
+
+        assertThatThrownBy(() -> service.provisionByPlatformAdmin(false, academyId, command))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Apenas administrador da plataforma pode provisionar acesso inicial.");
+    }
+
+    @Test
+    void allowsPlatformAdminToProvisionInitialProfessionalAccessForActiveAcademy() {
+        Academy academy = Academy.create("FitManager Nova");
+        when(academyRepository.findById(academy.getId())).thenReturn(Optional.of(academy));
+        when(userRepository.findByEmailIgnoreCase("dono@fitmanager.com"))
+                .thenReturn(Optional.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(membershipRepository.save(any(UserAcademyMembership.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        when(activationTokenRepository.save(any(ActivationToken.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        ProvisionAccessResult result =
+                service.provisionByPlatformAdmin(
+                        true,
+                        academy.getId(),
+                        new ProvisionAcademyAccessCommand(
+                                "Dono Academia",
+                                "dono@fitmanager.com",
+                                MembershipRole.PROFESSIONAL));
+
+        assertThat(result.activationRequired()).isTrue();
+        assertThat(result.role()).isEqualTo(MembershipRole.PROFESSIONAL);
+        assertThat(result.activationToken()).isNotBlank();
+    }
+
+    @Test
+    void rejectsProvisioningWhenAcademyIsMissingOrInactive() {
+        UUID missingAcademyId = UUID.randomUUID();
+        AcademyScope missingScope =
+                new AcademyScope(missingAcademyId, Set.of(MembershipRole.PROFESSIONAL));
+        when(academyRepository.findById(missingAcademyId)).thenReturn(Optional.empty());
+
+        ProvisionAcademyAccessCommand command =
+                new ProvisionAcademyAccessCommand(
+                        "Pessoa", "pessoa@fitmanager.com", MembershipRole.STUDENT);
+
+        assertThatThrownBy(() -> service.provisionInAcademy(missingScope, command))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        Academy inactiveAcademy = Academy.create("Academia Encerrada");
+        inactiveAcademy.deactivate();
+        AcademyScope inactiveScope =
+                new AcademyScope(inactiveAcademy.getId(), Set.of(MembershipRole.PROFESSIONAL));
+        when(academyRepository.findById(inactiveAcademy.getId()))
+                .thenReturn(Optional.of(inactiveAcademy));
+
+        assertThatThrownBy(() -> service.provisionInAcademy(inactiveScope, command))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Academia inativa não pode receber novos acessos.");
+    }
+
+    @Test
+    void linksExistingActiveUserWithoutIssuingTokenAndRejectsDuplicateOrInactiveUser() {
+        Academy academyB = Academy.create("FitManager B");
+        AcademyScope scopeB = new AcademyScope(academyB.getId(), Set.of(MembershipRole.PROFESSIONAL));
+        User activeUser =
+                User.createActive("Carlos", "carlos@fitmanager.com", "$2a$10$existinghash", false);
+
+        when(academyRepository.findById(academyB.getId())).thenReturn(Optional.of(academyB));
+        when(userRepository.findByEmailIgnoreCase("carlos@fitmanager.com"))
+                .thenReturn(Optional.of(activeUser));
+        when(membershipRepository.findByUserIdAndAcademyIdAndRole(
+                        activeUser.getId(), academyB.getId(), MembershipRole.PROFESSIONAL))
+                .thenReturn(Optional.empty());
+        when(membershipRepository.save(any(UserAcademyMembership.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        ProvisionAccessResult linked =
+                service.provisionInAcademy(
+                        scopeB,
+                        new ProvisionAcademyAccessCommand(
+                                "Carlos", "carlos@fitmanager.com", MembershipRole.PROFESSIONAL));
+
+        assertThat(linked.userId()).isEqualTo(activeUser.getId());
+        assertThat(linked.userStatus()).isEqualTo(UserStatus.ACTIVE);
+        assertThat(linked.activationRequired()).isFalse();
+        assertThat(linked.activationToken()).isNull();
+        assertThat(linked.expiresAt()).isNull();
+        verify(activationTokenRepository, never()).save(any());
+
+        UserAcademyMembership inactiveMembership =
+                UserAcademyMembership.grant(activeUser, academyB, MembershipRole.STUDENT);
+        inactiveMembership.deactivate();
+        when(membershipRepository.findByUserIdAndAcademyIdAndRole(
+                        activeUser.getId(), academyB.getId(), MembershipRole.STUDENT))
+                .thenReturn(Optional.of(inactiveMembership));
+
+        ProvisionAccessResult reactivatedMembershipResult =
+                service.provisionInAcademy(
+                        scopeB,
+                        new ProvisionAcademyAccessCommand(
+                                "Carlos", "carlos@fitmanager.com", MembershipRole.STUDENT));
+
+        assertThat(reactivatedMembershipResult.activationRequired()).isFalse();
+        assertThat(reactivatedMembershipResult.role()).isEqualTo(MembershipRole.STUDENT);
+        assertThat(inactiveMembership.isActive()).isTrue();
+        assertThat(inactiveMembership.getDeactivatedAt()).isNull();
+
+        UserAcademyMembership duplicate =
+                UserAcademyMembership.grant(activeUser, academyB, MembershipRole.PROFESSIONAL);
+        when(membershipRepository.findByUserIdAndAcademyIdAndRole(
+                        activeUser.getId(), academyB.getId(), MembershipRole.PROFESSIONAL))
+                .thenReturn(Optional.of(duplicate));
+
+        assertThatThrownBy(
+                        () ->
+                                service.provisionInAcademy(
+                                        scopeB,
+                                        new ProvisionAcademyAccessCommand(
+                                                "Carlos",
+                                                "carlos@fitmanager.com",
+                                                MembershipRole.PROFESSIONAL)))
+                .isInstanceOf(ConflictException.class);
+
+        User inactiveUser = User.createActive("Inativo", "inativo@fitmanager.com", "$2a$10$h", false);
+        inactiveUser.deactivate();
+        when(userRepository.findByEmailIgnoreCase("inativo@fitmanager.com"))
+                .thenReturn(Optional.of(inactiveUser));
+
+        assertThatThrownBy(
+                        () ->
+                                service.provisionInAcademy(
+                                        scopeB,
+                                        new ProvisionAcademyAccessCommand(
+                                                "Inativo",
+                                                "inativo@fitmanager.com",
+                                                MembershipRole.STUDENT)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Conta desativada não pode receber novos acessos.");
+    }
+
+    @Test
+    void reissuesActivationInviteRevokingPreviousTokensAndHidingUsersOutsideAcademy() {
+        Academy academyA = Academy.create("Academia A");
+        AcademyScope scopeA = new AcademyScope(academyA.getId(), Set.of(MembershipRole.PROFESSIONAL));
+        User pendingForeign =
+                User.createPendingActivation("Externo", "externo@fitmanager.com", false);
+
+        when(academyRepository.findById(academyA.getId())).thenReturn(Optional.of(academyA));
+        when(userRepository.findByEmailIgnoreCase("externo@fitmanager.com"))
+                .thenReturn(Optional.of(pendingForeign));
+        when(membershipRepository.existsByUserIdAndAcademyIdAndActiveTrue(
+                        pendingForeign.getId(), academyA.getId()))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> service.reissueActivationInvite(scopeA, "externo@fitmanager.com"))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Usuário não encontrado.");
+        verify(activationTokenRepository, never())
+                .revokeOpenTokensByUserId(eq(pendingForeign.getId()), any());
+
+        User pendingLocal = User.createPendingActivation("Local", "local@fitmanager.com", false);
+        when(userRepository.findByEmailIgnoreCase("local@fitmanager.com"))
+                .thenReturn(Optional.of(pendingLocal));
+        when(membershipRepository.existsByUserIdAndAcademyIdAndActiveTrue(
+                        pendingLocal.getId(), academyA.getId()))
+                .thenReturn(true);
+        when(activationTokenRepository.save(any(ActivationToken.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        ReissueActivationResult reissued =
+                service.reissueActivationInvite(scopeA, "LOCAL@fitmanager.com");
+
+        verify(activationTokenRepository)
+                .revokeOpenTokensByUserId(eq(pendingLocal.getId()), eq(FIXED_NOW));
+        assertThat(reissued.userId()).isEqualTo(pendingLocal.getId());
+        assertThat(reissued.activationToken()).isNotBlank();
+        assertThat(reissued.expiresAt()).isEqualTo(FIXED_NOW.plus(TTL));
+    }
+}
