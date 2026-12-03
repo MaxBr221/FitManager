@@ -64,7 +64,14 @@ uma vez.
     e `--profile fullstack`, URLs/Swagger, testes e troubleshooting,
     complementado por `backend/README.md` e `frontend/README.md`, todos
     validados em execução real.)*
--   [ ] INF-11 (P1) Configurar logs estruturados sem dados sensíveis.
+-   [x] INF-11 (P1) Configurar logs estruturados sem dados sensíveis.
+    *(Concluído em 2026-12-02 — JSON estruturado nativo do Spring Boot
+    `3.5` (`FitManagerStructuredLogFormatter`) fora do perfil `dev` e
+    console legível com `requestId` em `dev` alternável via `LOG_FORMAT`,
+    mascaramento centralizado em `SensitiveDataMasker` para tokens,
+    credenciais, CPF, e-mails e exceções/MDC, e filtro
+    `RequestLoggingFilter` com `X-Request-Id` sanitizado e
+    `/actuator/health` em `DEBUG`.)*
 -   [ ] INF-12 (P1) Configurar pipeline básico de CI.
 -   [ ] INF-13 (P0) Configurar testes backend e frontend.
 

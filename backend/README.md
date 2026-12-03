@@ -20,6 +20,7 @@ API REST do FitManager (monólito modular em Java 21 LTS + Spring Boot 3.5.7 + M
 - Tratamento de erros HTTP padronizado em RFC 9457 (`ProblemDetail` com `timestamp` em UTC e sem exposição de stacktraces ou `rejectedValue`) via `GlobalExceptionHandler` e exceções base em `com.fitmanager.common.exception` (`ResourceNotFoundException`, `ConflictException`, `BusinessRuleException`).
 - Documentação OpenAPI 3 / Swagger UI (`OpenApiConfig` em `com.fitmanager.common.config`): metadados da `FitManager API` (`v1`) e esquema de segurança `bearerAuth` (`HTTP` `bearer` `JWT`). Os endpoints `/v3/api-docs` e `/swagger-ui.html` (`/swagger-ui/index.html`) ficam desabilitados por padrão (*fail-closed*, sobrescrita via `OPENAPI_ENABLED`) e habilitados automaticamente no perfil `dev`.
 - Containerização local (`INF-09`): [Dockerfile](./Dockerfile) multi-estágio (`eclipse-temurin:21-jdk-alpine` compilando via `./mvnw` + `eclipse-temurin:21-jre-alpine`, usuário não-root `fitmanager`) orquestrado pelo perfil opcional `fullstack` do [../docker-compose.yml](../docker-compose.yml), conectando ao serviço `postgres:5432` na rede Compose com healthcheck em `/actuator/health`.
+- Logs estruturados sem dados sensíveis (`INF-11`): [logback-spring.xml](./src/main/resources/logback-spring.xml) + `com.fitmanager.common.logging` emitem JSON estruturado nativo do Spring Boot `3.5` (`FitManagerStructuredLogFormatter`) fora do perfil `dev` e formato legível com `requestId` em `dev` (alternável via `LOG_FORMAT`). `SensitiveDataMasker` mascara tokens (`Bearer`/`Basic`), credenciais (`password`/`senha`/`secret`/`token`/`jwt`/`apiKey`/`cookie`), CPF e e-mails em mensagens, stacktraces e MDC/chaves; `RequestLoggingFilter` valida/propaga `X-Request-Id` e registra metadados seguros por requisição (`/actuator/health` em `DEBUG`).
 
 ## Execução local
 
@@ -51,9 +52,9 @@ Os testes de integração usam Testcontainers e exigem Docker em execução. O r
 
 ## Estado atual
 
-Projeto base configurado (`INF-02`, `INF-04`, `INF-05`, `INF-06`, `INF-07`, `INF-08`, `INF-09`, `INF-10`) com persistência Spring Data JPA, Flyway `11.7.2` validado com `V1__init.sql`, perfil `dev` isolado, tratamento global de exceções (`ProblemDetail`), OpenAPI/Swagger (`springdoc-openapi 2.8.14`), `Dockerfile` para perfil `fullstack` do Docker Compose e suíte validada via Testcontainers contra `postgres:16-alpine`.
+Projeto base configurado (`INF-02`, `INF-04`, `INF-05`, `INF-06`, `INF-07`, `INF-08`, `INF-09`, `INF-10`, `INF-11`) com persistência Spring Data JPA, Flyway `11.7.2` validado com `V1__init.sql`, perfil `dev` isolado, tratamento global de exceções (`ProblemDetail`), OpenAPI/Swagger (`springdoc-openapi 2.8.14`), logs estruturados com mascaramento (`INF-11`), `Dockerfile` para perfil `fullstack` do Docker Compose e suíte validada via Testcontainers contra `postgres:16-alpine`.
 
-Logs estruturados (`INF-11`), pipeline de CI (`INF-12`), ampliação de testes (`INF-13`) e segurança (`AUT`) entrarão nos próximos tickets.
+Pipeline de CI (`INF-12`), ampliação de testes (`INF-13`) e segurança (`AUT`) entrarão nos próximos tickets.
 
 ## Referências
 

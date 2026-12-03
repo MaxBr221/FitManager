@@ -50,3 +50,10 @@ springdoc:
     enabled: ${OPENAPI_ENABLED:false}
   swagger-ui:
     enabled: ${OPENAPI_ENABLED:false}
+
+logging:
+  level:
+    root: INFO
+  structured:
+    format:
+      console: ${LOG_FORMAT:com.fitmanager.common.logging.FitManagerStructuredLogFormatter}
