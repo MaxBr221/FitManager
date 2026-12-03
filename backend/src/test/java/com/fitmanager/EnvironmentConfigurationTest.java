@@ -10,6 +10,7 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.WebApplicationType;
@@ -17,6 +18,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 
+@Tag("integration")
 class EnvironmentConfigurationTest {
 
     private SpringApplicationBuilder baseBuilder(WebApplicationType webType, String... properties) {
@@ -31,7 +33,7 @@ class EnvironmentConfigurationTest {
         assertThatThrownBy(() -> {
             try (ConfigurableApplicationContext ignored =
                     baseBuilder(WebApplicationType.NONE)
-                            .run("--spring.config.import=")) {
+                            .run("--FITMANAGER_DOTENV_IMPORT=")) {
                 // Expected to fail before context finishes starting
             }
         }).isInstanceOf(Exception.class);
@@ -44,7 +46,7 @@ class EnvironmentConfigurationTest {
         try (ConfigurableApplicationContext context =
                 baseBuilder(WebApplicationType.SERVLET, "DB_URL=" + jdbcUrl)
                         .profiles("dev")
-                        .run("--spring.config.import=", "--server.port=0")) {
+                        .run("--FITMANAGER_DOTENV_IMPORT=", "--server.port=0")) {
             assertThat(context.getEnvironment().getActiveProfiles()).contains("dev");
             assertThat(context.getBean(DataSource.class)).isNotNull();
 
@@ -79,7 +81,7 @@ class EnvironmentConfigurationTest {
         try (ConfigurableApplicationContext context =
                 baseBuilder(
                                 WebApplicationType.NONE,
-                                "spring.config.import=optional:file:"
+                                "FITMANAGER_DOTENV_IMPORT=optional:file:"
                                         + envFile.toAbsolutePath().toString().replace("\\", "/")
                                         + "[.properties]")
                         .run()) {

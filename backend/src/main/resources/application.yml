@@ -2,9 +2,7 @@ spring:
   application:
     name: fitmanager-backend
   config:
-    import:
-      - optional:file:.env[.properties]
-      - optional:file:../.env[.properties]
+    import: ${FITMANAGER_DOTENV_IMPORT:optional:file:.env[.properties],optional:file:../.env[.properties]}
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:}
   datasource:

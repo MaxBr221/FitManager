@@ -10,10 +10,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.Map;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.slf4j.event.KeyValuePair;
 import org.springframework.mock.env.MockEnvironment;
 
+@Tag("unit")
 class FitManagerStructuredLogFormatterTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper();

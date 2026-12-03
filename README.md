@@ -136,14 +136,15 @@ Comandos úteis do Compose:
 
 Detalhes adicionais por módulo estão em [backend/README.md](backend/README.md) e [frontend/README.md](frontend/README.md).
 
--   **Backend** (dentro de `backend/`, com Docker em execução para Testcontainers):
-    -   Linux / macOS / Git Bash: `./mvnw test`
-    -   Windows PowerShell: `.\mvnw.cmd test`
+-   **Backend** (dentro de `backend/`):
+    -   Suíte completa (requer Docker em execução para Testcontainers): `./mvnw test` (Linux/macOS/Git Bash) ou `.\mvnw.cmd test` (Windows PowerShell)
+    -   Apenas testes unitários/slice sem Docker (`@Tag("unit")`): `./mvnw test -Dgroups=unit` / `.\mvnw.cmd test "-Dgroups=unit"`
+    -   Verificação completa com relatório de cobertura JaCoCo (`backend/target/site/jacoco/`): `./mvnw -B verify` / `.\mvnw.cmd -B verify`
 -   **Frontend** (dentro de `frontend/`):
     -   Checagem de tipos: `npm run typecheck`
-    -   Testes Vitest: `npm test`
+    -   Testes Vitest: `npm test` (com cobertura V8 em `frontend/coverage/`: `npm run test:coverage`)
     -   Build de produção (`dist/`): `npm run build`
--   **Pipeline de CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)):** executa automaticamente em `push`/`pull_request` para `main` (e `workflow_dispatch`) três jobs paralelos (`backend` com `./mvnw -B verify` + Testcontainers em Java 21, `frontend` com Node 24 `npm ci`, `typecheck`, `test` e `build`, e `compose` validando a configuração *fail-closed* e o perfil `fullstack`).
+-   **Pipeline de CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)):** executa automaticamente em `push`/`pull_request` para `main` (e `workflow_dispatch`) três jobs paralelos (`backend` com `./mvnw -B verify` + JaCoCo e Testcontainers em Java 21, `frontend` com Node 24 `npm ci`, `typecheck`, `test:coverage` e `build`, e `compose` validando a configuração *fail-closed* e o perfil `fullstack`).
 
 ## Solução de problemas comuns
 
@@ -164,4 +165,4 @@ Detalhes adicionais por módulo estão em [backend/README.md](backend/README.md)
 
 ## Estado atual
 
-Base técnica inicializada (`INF-01` a `INF-12`), cobrindo estrutura monorepo, backend Spring Boot 3.5.7 + Flyway 11.7.2 (`V1__init.sql`), tratamento global de exceções (`ProblemDetail` RFC 9457), OpenAPI/Swagger *fail-closed*, logs estruturados com correlação `X-Request-Id` e mascaramento de dados sensíveis, frontend React 19 + TypeScript 6 + Vite 8 + Tailwind CSS v4, orquestração Docker Compose (`postgres` padrão e `--profile fullstack`), documentação de execução local e pipeline básico de CI no GitHub Actions. Próximo passo planejado na fundação: `INF-13` (ampliação de testes backend e frontend), seguido pelos módulos funcionais (`AUT`+).
+Base técnica inicializada (`INF-01` a `INF-13`), cobrindo estrutura monorepo, backend Spring Boot 3.5.7 + Flyway 11.7.2 (`V1__init.sql`), tratamento global de exceções (`ProblemDetail` RFC 9457), OpenAPI/Swagger *fail-closed*, logs estruturados com correlação `X-Request-Id` e mascaramento de dados sensíveis, frontend React 19 + TypeScript 6 + Vite 8 + Tailwind CSS v4, orquestração Docker Compose (`postgres` padrão e `--profile fullstack`), documentação de execução local, pipeline básico de CI no GitHub Actions e infraestrutura padronizada de testes com cobertura (JaCoCo no backend e Vitest V8 + `user-event` no frontend). Fundação concluída; próximos módulos funcionais começam por `AUT-01`.

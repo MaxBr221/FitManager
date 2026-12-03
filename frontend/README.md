@@ -9,7 +9,7 @@ Aplicação web do FitManager (React 19.3.1 + TypeScript 6.0.3 + Vite 8.4.0 + Ta
 - TypeScript: `6.0.3` (`strict: true`)
 - Vite: `8.4.0` (`@vitejs/plugin-react` `6.3.0`)
 - Tailwind CSS: `4.3.5` (`@tailwindcss/vite` `4.3.5`)
-- Testes de componente: Vitest `5.1.2` + React Testing Library `16.3.3` + `jest-dom` `8.0.0` + `jsdom` `31.0.1`
+- Testes e cobertura: Vitest `5.1.2` (`@vitest/coverage-v8` `5.1.2`) + React Testing Library `16.3.3` + `@testing-library/user-event` `14.6.14` + `jest-dom` `8.0.0` + `jsdom` `31.0.1`
 
 ## Configuração de ambiente
 
@@ -42,14 +42,15 @@ Dentro de `frontend/`:
 
 - **Checagem de tipos TypeScript:** `npm run typecheck`
 - **Testes automatizados (Vitest + Testing Library):** `npm test` (modo observação: `npm run test:watch`)
+- **Cobertura de testes (`coverage/`):** `npm run test:coverage` (usa `src/test/setup.ts` com `cleanup()` e stub `matchMedia`, além do helper `renderWithUser` em `src/test/render.tsx`)
 - **Build de produção (`dist/`):** `npm run build`
 - **Pré-visualização do build de produção local:** `npm run preview`
 
 ## Estado atual
 
-Projeto base inicializado (`INF-03`, `INF-05`, `INF-09`, `INF-10`, `INF-12`) com núcleo mínimo compilável, Tailwind CSS v4 aprovado, leitura tipada de `VITE_API_BASE_URL`, `Dockerfile` + `nginx.conf` para perfil `fullstack` no Docker Compose, instruções de execução local, validação no CI (`.github/workflows/ci.yml`) e suíte Vitest inicial.
+Projeto base inicializado (`INF-03`, `INF-05`, `INF-09`, `INF-10`, `INF-12`, `INF-13`) com núcleo mínimo compilável, Tailwind CSS v4 aprovado, leitura tipada de `VITE_API_BASE_URL`, `Dockerfile` + `nginx.conf` para perfil `fullstack` no Docker Compose, instruções de execução local, validação no CI (`.github/workflows/ci.yml`) e infraestrutura completa de testes com Vitest, `user-event` e cobertura V8.
 
-Ampliação da suíte de testes (`INF-13` / `QUA-08`), roteamento protegido (`AUT-06`), cliente HTTP, formulários (React Hook Form + Zod) e identidade visual (`UX-01`) entrarão nos próximos tickets.
+Testes funcionais (`QUA-08`), roteamento protegido (`AUT-06`), cliente HTTP, formulários (React Hook Form + Zod) e identidade visual (`UX-01`) entrarão nos próximos tickets.
 
 ## Referências
 

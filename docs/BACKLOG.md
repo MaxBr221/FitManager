@@ -80,7 +80,14 @@ uma vez.
     `frontend` Node 24 `npm ci`, `typecheck`, `test` e `build`, e `compose`
     validando política *fail-closed* e `--profile fullstack`), além da
     permissão `100755` em `backend/mvnw`.)*
--   [ ] INF-13 (P0) Configurar testes backend e frontend.
+-   [x] INF-13 (P0) Configurar testes backend e frontend. *(Concluído em
+    2026-12-02 — meta-anotação `@IntegrationTest` com isolamento de `.env`
+    local via `FITMANAGER_DOTENV_IMPORT`, separação `@Tag("unit")` /
+    `@Tag("integration")` em todas as suítes Java, relatórios JaCoCo
+    `0.8.14` no `verify`, `@testing-library/user-event` +
+    `@vitest/coverage-v8` (`test:coverage`, `cleanup()`, `matchMedia`
+    configurável e `renderWithUser`) no frontend, job `frontend` do CI
+    executando `npm run test:coverage` e documentação nos READMEs.)*
 
 ## 2. Autenticação e autorização (AUT)
 

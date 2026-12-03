@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.Logger;
@@ -27,6 +28,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 
+@Tag("integration")
 @ExtendWith(OutputCaptureExtension.class)
 class LoggingProfileIntegrationTest {
 
@@ -49,7 +51,7 @@ class LoggingProfileIntegrationTest {
                 .web(webType)
                 .properties(
                         "spring.main.banner-mode=off",
-                        "spring.config.import=",
+                        "FITMANAGER_DOTENV_IMPORT=",
                         "DB_URL=" + postgres.getJdbcUrl(),
                         "DB_USERNAME=" + postgres.getUsername(),
                         "DB_PASSWORD=" + postgres.getPassword())

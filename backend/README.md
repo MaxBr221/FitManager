@@ -10,7 +10,7 @@ API REST do FitManager (monólito modular em Java 21 LTS + Spring Boot 3.5.7 + M
 - Migrations: Flyway `11.7.2` (`flyway-core` + `flyway-database-postgresql` gerenciados pelo Spring Boot `3.5.7`)
 - Maven: `3.9.12` (Maven Wrapper `3.3.4` em `./mvnw` e `.\mvnw.cmd`)
 - OpenAPI / Swagger UI: `springdoc-openapi` `2.8.14` (`springdoc-openapi-starter-webmvc-ui`, alinhado ao Spring Boot `3.5.7`)
-- Testes de integração: Testcontainers `1.21.4` (`postgresql`, requer Docker em execução)
+- Testes e cobertura: JUnit 5 + Mockito + Testcontainers `1.21.4` (`postgresql`, requer Docker em execução) + JaCoCo `0.8.14` (`jacoco-maven-plugin`)
 
 ## Configuração de ambiente e banco
 
@@ -46,15 +46,23 @@ Os testes de integração usam Testcontainers e exigem Docker em execução. O r
 - **Executar suíte completa:**
   - Linux / macOS / Git Bash: `./mvnw test` (ou `./mvnw clean test`)
   - Windows PowerShell: `.\mvnw.cmd test` (ou `.\mvnw.cmd clean test`)
+- **Executar somente testes unitários/slice sem Docker (`@Tag("unit")`):**
+  - Linux / macOS / Git Bash: `./mvnw test -Dgroups=unit`
+  - Windows PowerShell: `.\mvnw.cmd test "-Dgroups=unit"`
+- **Executar verificação completa com relatório JaCoCo (`target/site/jacoco/`):**
+  - Linux / macOS / Git Bash: `./mvnw -B verify`
+  - Windows PowerShell: `.\mvnw.cmd -B verify`
 - **Gerar JAR executável (sem executar a suíte de testes):**
   - Linux / macOS / Git Bash: `./mvnw package -DskipTests`
   - Windows PowerShell: `.\mvnw.cmd package -DskipTests`
 
+Os testes de integração com banco usam a meta-anotação `@IntegrationTest` (`com.fitmanager.support`) com `FITMANAGER_DOTENV_IMPORT=""`, evitando interferência de arquivos `.env` locais.
+
 ## Estado atual
 
-Projeto base configurado (`INF-02`, `INF-04`, `INF-05`, `INF-06`, `INF-07`, `INF-08`, `INF-09`, `INF-10`, `INF-11`, `INF-12`) com persistência Spring Data JPA, Flyway `11.7.2` validado com `V1__init.sql`, perfil `dev` isolado, tratamento global de exceções (`ProblemDetail`), OpenAPI/Swagger (`springdoc-openapi 2.8.14`), logs estruturados com mascaramento (`INF-11`), `Dockerfile` para perfil `fullstack` do Docker Compose, pipeline de CI (`.github/workflows/ci.yml`) e suíte validada via Testcontainers contra `postgres:16-alpine`.
+Projeto base configurado (`INF-02`, `INF-04`, `INF-05`, `INF-06`, `INF-07`, `INF-08`, `INF-09`, `INF-10`, `INF-11`, `INF-12`, `INF-13`) com persistência Spring Data JPA, Flyway `11.7.2` validado com `V1__init.sql`, perfil `dev` isolado, tratamento global de exceções (`ProblemDetail`), OpenAPI/Swagger (`springdoc-openapi 2.8.14`), logs estruturados com mascaramento (`INF-11`), `Dockerfile` para perfil `fullstack` do Docker Compose, pipeline de CI (`.github/workflows/ci.yml`), meta-anotação `@IntegrationTest` com tags `unit`/`integration` + JaCoCo `0.8.14` e suíte validada via Testcontainers contra `postgres:16-alpine`.
 
-Ampliação de testes (`INF-13`) e segurança (`AUT`) entrarão nos próximos tickets.
+Segurança e domínio inicial (`AUT-01`+) entrarão nos próximos tickets.
 
 ## Referências
 

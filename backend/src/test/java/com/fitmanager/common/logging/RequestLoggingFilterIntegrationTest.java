@@ -10,7 +10,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fitmanager.TestcontainersConfiguration;
+import com.fitmanager.support.IntegrationTest;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -20,8 +20,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
@@ -34,9 +32,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@SpringBootTest(properties = {"spring.config.import=", "spring.profiles.active="})
-@AutoConfigureMockMvc
-@Import({TestcontainersConfiguration.class, RequestLoggingFilterIntegrationTest.ProbeController.class})
+@IntegrationTest
+@Import(RequestLoggingFilterIntegrationTest.ProbeController.class)
 @ExtendWith(OutputCaptureExtension.class)
 class RequestLoggingFilterIntegrationTest {
 
