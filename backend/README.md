@@ -52,9 +52,9 @@ Os testes de integração usam Testcontainers e exigem Docker em execução. O r
 
 ## Estado atual
 
-Projeto base configurado (`INF-02`, `INF-04`, `INF-05`, `INF-06`, `INF-07`, `INF-08`, `INF-09`, `INF-10`, `INF-11`) com persistência Spring Data JPA, Flyway `11.7.2` validado com `V1__init.sql`, perfil `dev` isolado, tratamento global de exceções (`ProblemDetail`), OpenAPI/Swagger (`springdoc-openapi 2.8.14`), logs estruturados com mascaramento (`INF-11`), `Dockerfile` para perfil `fullstack` do Docker Compose e suíte validada via Testcontainers contra `postgres:16-alpine`.
+Projeto base configurado (`INF-02`, `INF-04`, `INF-05`, `INF-06`, `INF-07`, `INF-08`, `INF-09`, `INF-10`, `INF-11`, `INF-12`) com persistência Spring Data JPA, Flyway `11.7.2` validado com `V1__init.sql`, perfil `dev` isolado, tratamento global de exceções (`ProblemDetail`), OpenAPI/Swagger (`springdoc-openapi 2.8.14`), logs estruturados com mascaramento (`INF-11`), `Dockerfile` para perfil `fullstack` do Docker Compose, pipeline de CI (`.github/workflows/ci.yml`) e suíte validada via Testcontainers contra `postgres:16-alpine`.
 
-Pipeline de CI (`INF-12`), ampliação de testes (`INF-13`) e segurança (`AUT`) entrarão nos próximos tickets.
+Ampliação de testes (`INF-13`) e segurança (`AUT`) entrarão nos próximos tickets.
 
 ## Referências
 

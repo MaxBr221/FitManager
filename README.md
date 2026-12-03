@@ -18,6 +18,7 @@ Apoiar profissionais na criação de fichas individualizadas e permitir que alun
 
 ``` text
 fitmanager/
+  .github/workflows/   # Pipeline de CI no GitHub Actions (INF-12)
   backend/             # API REST Java 21 + Spring Boot 3.5.7 (Maven)
   frontend/            # Aplicação web React 19 + TypeScript 6 + Vite 8
   docs/                # Documentação de produto, regras e backlog
@@ -142,6 +143,7 @@ Detalhes adicionais por módulo estão em [backend/README.md](backend/README.md)
     -   Checagem de tipos: `npm run typecheck`
     -   Testes Vitest: `npm test`
     -   Build de produção (`dist/`): `npm run build`
+-   **Pipeline de CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)):** executa automaticamente em `push`/`pull_request` para `main` (e `workflow_dispatch`) três jobs paralelos (`backend` com `./mvnw -B verify` + Testcontainers em Java 21, `frontend` com Node 24 `npm ci`, `typecheck`, `test` e `build`, e `compose` validando a configuração *fail-closed* e o perfil `fullstack`).
 
 ## Solução de problemas comuns
 
@@ -162,4 +164,4 @@ Detalhes adicionais por módulo estão em [backend/README.md](backend/README.md)
 
 ## Estado atual
 
-Base técnica inicializada (`INF-01` a `INF-11`), cobrindo estrutura monorepo, backend Spring Boot 3.5.7 + Flyway 11.7.2 (`V1__init.sql`), tratamento global de exceções (`ProblemDetail` RFC 9457), OpenAPI/Swagger *fail-closed*, logs estruturados com correlação `X-Request-Id` e mascaramento de dados sensíveis, frontend React 19 + TypeScript 6 + Vite 8 + Tailwind CSS v4, orquestração Docker Compose (`postgres` padrão e `--profile fullstack`) e documentação de execução local. Próximos passos planejados na fundação (`INF-12` e `INF-13`): pipeline de CI e ampliação de testes, seguidos pelos módulos funcionais (`AUT`+).
+Base técnica inicializada (`INF-01` a `INF-12`), cobrindo estrutura monorepo, backend Spring Boot 3.5.7 + Flyway 11.7.2 (`V1__init.sql`), tratamento global de exceções (`ProblemDetail` RFC 9457), OpenAPI/Swagger *fail-closed*, logs estruturados com correlação `X-Request-Id` e mascaramento de dados sensíveis, frontend React 19 + TypeScript 6 + Vite 8 + Tailwind CSS v4, orquestração Docker Compose (`postgres` padrão e `--profile fullstack`), documentação de execução local e pipeline básico de CI no GitHub Actions. Próximo passo planejado na fundação: `INF-13` (ampliação de testes backend e frontend), seguido pelos módulos funcionais (`AUT`+).

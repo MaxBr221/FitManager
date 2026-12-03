@@ -72,7 +72,14 @@ uma vez.
     credenciais, CPF, e-mails e exceções/MDC, e filtro
     `RequestLoggingFilter` com `X-Request-Id` sanitizado e
     `/actuator/health` em `DEBUG`.)*
--   [ ] INF-12 (P1) Configurar pipeline básico de CI.
+-   [x] INF-12 (P1) Configurar pipeline básico de CI. *(Concluído em
+    2026-12-02 — workflow `.github/workflows/ci.yml` com triggers em
+    `main`/`pull_request`/`workflow_dispatch`, menor privilégio
+    (`contents: read`), concorrência em PRs e três jobs paralelos
+    (`backend` `./mvnw -B verify` com Java 21 + Testcontainers,
+    `frontend` Node 24 `npm ci`, `typecheck`, `test` e `build`, e `compose`
+    validando política *fail-closed* e `--profile fullstack`), além da
+    permissão `100755` em `backend/mvnw`.)*
 -   [ ] INF-13 (P0) Configurar testes backend e frontend.
 
 ## 2. Autenticação e autorização (AUT)
