@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fitmanager.security.SecurityConfig;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -39,6 +40,7 @@ import org.springframework.web.bind.annotation.RestController;
         })
 @Import({
     GlobalExceptionHandler.class,
+    SecurityConfig.class,
     GlobalExceptionHandlerTest.TestController.class,
     GlobalExceptionHandlerTest.MethodValidationController.class
 })

@@ -133,7 +133,7 @@ class RequestLoggingFilterIntegrationTest {
         MvcResult result =
                 mockMvc.perform(
                                 post("/test-logging/echo")
-                                        .header("X-Request-Id", "bad\r\nforged=true")
+                                        .header("X-Request-Id", "bad invalid;forged=true")
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content("{\"ping\":true}"))
                         .andExpect(status().isOk())

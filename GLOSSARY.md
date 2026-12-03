@@ -32,6 +32,10 @@ _Avoid_: Dado público, template do sistema
 Dado pertencente exclusivamente a uma **Academia** (como cadastros de **Alunos**, fichas, avaliações e execuções), inacessível e invisível para outras **Academias**.
 _Avoid_: Dado local, registro interno
 
+**Usuário**:
+Identidade única de autenticação de uma pessoa no FitManager, reunindo e-mail único, credencial de acesso, estado da conta e eventual papel de **Administrador da Plataforma**, separada dos **Vínculos** com **Academias**.
+_Avoid_: Conta avulsa, login, perfil operacional
+
 **Vínculo**:
-Associação autenticada que liga um usuário a uma **Academia** sob um papel operacional (**Profissional** ou **Aluno**) e estado ativo ou inativo.
+Associação autenticada que liga um **Usuário** a uma **Academia** sob um papel operacional (**Profissional** ou **Aluno**) e estado ativo ou inativo.
 _Avoid_: Permissão avulsa, relação implícita, conta

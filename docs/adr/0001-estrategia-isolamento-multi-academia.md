@@ -22,6 +22,6 @@ Decidimos adotar o modelo **banco e schema compartilhados no PostgreSQL com colu
 
 ## Consequências
 
-- Todas as futuras tabelas de **Recursos Privados de Academia** (`AUT`, `ACA`, `ALU`, `AVA`, `EXE` personalizados, `TRE`, `ALP`, `EVO`, `SAAS-02`) devem declarar `academia_id UUID NOT NULL` com chaves estrangeiras, índices compostos adequados e consultas sempre parametrizadas por `AcademyScope`.
-- Entidades com suporte a **Recurso Global Compartilhado** (`EXE`) devem modelar explicitamente `academia_id` nulo apenas para itens padrão e proteger escritas/exclusões pela política de isolamento.
+- Todas as futuras tabelas de **Recursos Privados de Academia** (`AUT`, `ACA`, `ALU`, `AVA`, `EXE` personalizados, `TRE`, `ALP`, `EVO`, `SAAS-02`) devem declarar a coluna discriminadora equivalente em inglês técnico adotada no schema PostgreSQL (`academy_id UUID NOT NULL`) com chaves estrangeiras, índices compostos adequados e consultas sempre parametrizadas por `AcademyScope`.
+- Entidades com suporte a **Recurso Global Compartilhado** (`EXE`) devem modelar explicitamente `academy_id` nulo apenas para itens padrão e proteger escritas/exclusões pela política de isolamento.
 - Todo módulo futuro com escopo de academia deve possuir testes negativos de acesso cruzado entre academias (`SAAS-03`, `QUA-03`) verificando retorno uniforme `404` para IDs estrangeiros e `403` para ausência de vínculo/papel ou mutação de item global.

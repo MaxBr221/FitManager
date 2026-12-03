@@ -8,7 +8,7 @@ Apoiar profissionais na criação de fichas individualizadas e permitir que alun
 
 ## Tecnologias
 
--   **Backend:** Java 21 LTS + Spring Boot 3.5.7 + Flyway 11.7.2 + springdoc-openapi 2.8.14 + Maven 3.9.12 (Maven Wrapper `3.3.4`)
+-   **Backend:** Java 21 LTS + Spring Boot 3.5.7 (Spring Security 6.5.6) + Flyway 11.7.2 + springdoc-openapi 2.8.14 + Maven 3.9.12 (Maven Wrapper `3.3.4`)
 -   **Frontend:** React 19.3.1 + TypeScript 6.0.3 + Vite 8.4.0 + Tailwind CSS 4.3.5 + Vitest 5.1.2
 -   **Banco de dados:** PostgreSQL 16 (`postgres:16-alpine` em desenvolvimento, porta `5435`)
 -   **Containers locais:** Docker Compose (`postgres:16-alpine` padrão na porta `5435` e perfil opcional `fullstack` com `eclipse-temurin:21-jre-alpine` e `nginx:1.31.6-alpine`)
@@ -165,4 +165,4 @@ Detalhes adicionais por módulo estão em [backend/README.md](backend/README.md)
 
 ## Estado atual
 
-Base técnica inicializada (`INF-01` a `INF-13`), cobrindo estrutura monorepo, backend Spring Boot 3.5.7 + Flyway 11.7.2 (`V1__init.sql`), tratamento global de exceções (`ProblemDetail` RFC 9457), OpenAPI/Swagger *fail-closed*, logs estruturados com correlação `X-Request-Id` e mascaramento de dados sensíveis, frontend React 19 + TypeScript 6 + Vite 8 + Tailwind CSS v4, orquestração Docker Compose (`postgres` padrão e `--profile fullstack`), documentação de execução local, pipeline básico de CI no GitHub Actions e infraestrutura padronizada de testes com cobertura (JaCoCo no backend e Vitest V8 + `user-event` no frontend). Fundação concluída; próximos módulos funcionais começam por `AUT-01`.
+Base técnica inicializada (`INF-01` a `INF-13`) e fundação de isolamento multi-academia (`SAAS-01` em [GLOSSARY.md](GLOSSARY.md), [ADR-0001](docs/adr/0001-estrategia-isolamento-multi-academia.md) e `com.fitmanager.common.tenancy`) e identidade/acesso (`AUT-01` com `V2__create_identity_schema.sql`, entidades `Academy`/`User`/`UserAcademyMembership` e base Spring Security `6.5.6` com `BCryptPasswordEncoder` e `FitManagerUserDetailsService`). Próximas entregas seguem por `AUT-02`+ e `ACA-01`+.

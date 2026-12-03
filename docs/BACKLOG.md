@@ -91,8 +91,19 @@ uma vez.
 
 ## 2. Autenticação e autorização (AUT)
 
--   [ ] AUT-01 (P0) Modelar usuário, credenciais, perfis e vínculos com
-    academia.
+-   [x] AUT-01 (P0) Modelar usuário, credenciais, perfis e vínculos com
+    academia. *(Concluído em 2026-12-03 — migration
+    `V2__create_identity_schema.sql` (`academies` mínima para FK antes
+    de `ACA-01`, `users` com índice único `LOWER(email)` e `CHECK` de
+    status/hash, e `academy_memberships` com unicidade
+    `(user_id, academy_id, role)`), entidades/repositórios JPA
+    (`Academy`, `User`, `UserStatus`, `UserAcademyMembership`) com
+    `BusinessRuleException` via `DomainText` e integração com
+    `AcademyScopeResolver`, além da base `Spring Security 6.5.6`
+    (`SecurityConfig` stateless transitória com `BCryptPasswordEncoder`,
+    `AuthenticatedUser` desacoplado de JPA e
+    `FitManagerUserDetailsService`), glossário atualizado (`Usuário`) e
+    testes unitários e Testcontainers validados.)*
 -   [ ] AUT-02 (P0) Implementar cadastro/ativação de acesso conforme
     fluxo definido.
 -   [ ] AUT-03 (P0) Implementar login e emissão de JWT.
