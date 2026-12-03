@@ -2,6 +2,7 @@ package com.fitmanager.common.exception;
 
 import java.net.URI;
 import java.time.Instant;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 
@@ -9,6 +10,10 @@ import org.springframework.http.ProblemDetail;
 public final class ProblemDetailSupport {
 
     private ProblemDetailSupport() {}
+
+    public static ProblemDetail accessDenied(URI instance, Instant timestamp) {
+        return create(HttpStatus.FORBIDDEN, "Acesso negado", "Acesso negado.", instance, timestamp);
+    }
 
     public static ProblemDetail create(
             HttpStatusCode status, String title, String detail, URI instance, Instant timestamp) {

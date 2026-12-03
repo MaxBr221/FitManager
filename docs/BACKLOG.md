@@ -148,8 +148,27 @@ uma vez.
     `BCryptPasswordEncoder`) e validados sal aleatório por codificação,
     limites `72`/`73` bytes UTF-8 sem vazamento em logs/respostas e
     custo configurável em suíte unitária e Testcontainers PostgreSQL.)*
--   [ ] AUT-05 (P0) Implementar autorização por papel/permissão no
-    backend.
+-   [x] AUT-05 (P0) Implementar autorização por papel/permissão no
+    backend. *(Concluído em 2026-12-03 — habilitado
+    `@EnableMethodSecurity` em `SecurityConfig` com allowlist explícita
+    (`POST /api/v1/auth/activate`, `POST /api/v1/auth/login`,
+    `GET /actuator/health/**`, `GET /v3/api-docs/**`, `/swagger-ui*`,
+    `/error`), restrição `/actuator/**` e `/api/v1/admin/**` para
+    `ROLE_PLATFORM_ADMIN` e fechamento *fail-closed* via
+    `anyRequest().authenticated()` com `BearerTokenResolver` ativo fora
+    da allowlist; adicionados `BadRequestException` (`400`), tratamento
+    de `AccessDeniedException` em `GlobalExceptionHandler` (`403` RFC
+    9457 `ProblemDetail` via `ProblemDetailSupport.accessDenied` para
+    autenticados e re-throw para anônimos preservando `401`), política
+    centralizada `SecurityAuthorizationService` (`@Service("authz")` com
+    `MembershipRole...` tipado, isolamento do `Administrador da
+    Plataforma` segundo `ADR-0001` §4 e validação de papel dentro do
+    `AcademyScope` via cabeçalho opcional `X-Academy-Id` com `400`/`422`/`403`
+    e guarda `401` para principal inválido/inativo), meta-anotações
+    `@RequirePlatformAdmin`, `@RequireAcademyProfessional` e
+    `@RequireAcademyMember`, `AcademyScopeArgumentResolver` em
+    `SecurityWebConfig` e suíte completa unitária, `@WebMvcTest` e
+    Testcontainers PostgreSQL validada.)*
 -   [ ] AUT-06 (P0) Proteger rotas do frontend.
 -   [ ] AUT-07 (P0) Garantir que aluno acesse somente seus próprios
     dados.

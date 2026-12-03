@@ -22,6 +22,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -34,17 +35,15 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
-import org.springframework.security.web.util.matcher.AndRequestMatcher;
-import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
- * Configuração base de segurança HTTP stateless, codificador BCrypt e autenticação Bearer JWT.
- *
- * <p>Regras granulares por papel/permissão nas rotas de negócio serão aplicadas em AUT-05.
+ * Configuração de segurança HTTP stateless, codificador BCrypt, autenticação Bearer JWT e proteção
+ * declarativa por papel/escopo (AUT-05).
  */
 @Configuration
+@EnableMethodSecurity
 @EnableConfigurationProperties(PasswordProperties.class)
 public class SecurityConfig {
 
@@ -74,13 +73,16 @@ public class SecurityConfig {
         AccessDeniedHandler deniedHandler = forbiddenAccessDeniedHandler(objectMapper, clock);
 
         PathPatternRequestMatcher.Builder matcherBuilder = PathPatternRequestMatcher.withDefaults();
-        RequestMatcher publicAuthEndpoints =
+        RequestMatcher publicEndpoints =
                 new OrRequestMatcher(
                         matcherBuilder.matcher(HttpMethod.POST, "/api/v1/auth/activate"),
-                        matcherBuilder.matcher(HttpMethod.POST, "/api/v1/auth/login"));
-        RequestMatcher apiEndpoints = matcherBuilder.matcher("/api/v1/**");
-        RequestMatcher protectedApiEndpoints =
-                new AndRequestMatcher(apiEndpoints, new NegatedRequestMatcher(publicAuthEndpoints));
+                        matcherBuilder.matcher(HttpMethod.POST, "/api/v1/auth/login"),
+                        matcherBuilder.matcher(HttpMethod.GET, "/actuator/health"),
+                        matcherBuilder.matcher(HttpMethod.GET, "/actuator/health/**"),
+                        matcherBuilder.matcher(HttpMethod.GET, "/v3/api-docs/**"),
+                        matcherBuilder.matcher(HttpMethod.GET, "/swagger-ui.html"),
+                        matcherBuilder.matcher(HttpMethod.GET, "/swagger-ui/**"),
+                        matcherBuilder.matcher("/error"));
 
         http.csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
@@ -92,21 +94,17 @@ public class SecurityConfig {
                         ex -> ex.authenticationEntryPoint(entryPoint).accessDeniedHandler(deniedHandler))
                 .authorizeHttpRequests(
                         auth ->
-                                auth.requestMatchers(publicAuthEndpoints)
+                                auth.requestMatchers(publicEndpoints)
                                         .permitAll()
-                                        .requestMatchers(apiEndpoints)
-                                        .authenticated()
-                                        // Rotas fora de /api/v1/** (/actuator/health, Swagger dev e slices de teste)
-                                        // permanecem liberadas até AUT-05.
+                                        .requestMatchers("/actuator/**", "/api/v1/admin/**")
+                                        .hasRole("PLATFORM_ADMIN")
                                         .anyRequest()
-                                        .permitAll());
+                                        .authenticated());
 
         BearerTokenResolver defaultResolver = new DefaultBearerTokenResolver();
         BearerTokenResolver apiBearerTokenResolver =
                 request ->
-                        protectedApiEndpoints.matches(request)
-                                ? defaultResolver.resolve(request)
-                                : null;
+                        publicEndpoints.matches(request) ? null : defaultResolver.resolve(request);
         http.oauth2ResourceServer(
                 oauth2 ->
                         oauth2.authenticationEntryPoint(entryPoint)
@@ -140,12 +138,9 @@ public class SecurityConfig {
         return (request, response, accessDeniedException) ->
                 writeProblemDetail(
                         response,
-                        request,
-                        HttpStatus.FORBIDDEN,
-                        "Acesso negado",
-                        "Acesso negado.",
-                        objectMapper,
-                        clock);
+                        ProblemDetailSupport.accessDenied(
+                                URI.create(request.getRequestURI()), Instant.now(clock)),
+                        objectMapper);
     }
 
     private static void writeProblemDetail(
@@ -164,8 +159,15 @@ public class SecurityConfig {
                         detail,
                         URI.create(request.getRequestURI()),
                         Instant.now(clock));
+        writeProblemDetail(response, problem, objectMapper);
+    }
 
-        response.setStatus(status.value());
+    private static void writeProblemDetail(
+            HttpServletResponse response,
+            ProblemDetail problem,
+            ObjectMapper objectMapper)
+            throws IOException {
+        response.setStatus(problem.getStatus());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         objectMapper.writeValue(response.getWriter(), problem);

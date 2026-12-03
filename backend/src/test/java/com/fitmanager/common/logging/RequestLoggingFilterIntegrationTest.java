@@ -10,11 +10,19 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fitmanager.academy.AcademyRepository;
+import com.fitmanager.identity.ActivationTokenRepository;
+import com.fitmanager.identity.User;
+import com.fitmanager.identity.UserAcademyMembershipRepository;
+import com.fitmanager.identity.UserRepository;
+import com.fitmanager.security.JwtTokenService;
 import com.fitmanager.support.IntegrationTest;
+import com.fitmanager.support.TestPasswordHashes;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.LoggerFactory;
@@ -42,6 +50,23 @@ class RequestLoggingFilterIntegrationTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private ActivationTokenRepository activationTokenRepository;
+
+    @Autowired
+    private UserAcademyMembershipRepository membershipRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private AcademyRepository academyRepository;
+
+    @Autowired
+    private JwtTokenService jwtTokenService;
+
+    private String bearerJwt;
+
     @RestController
     @RequestMapping("/test-logging")
     static class ProbeController {
@@ -58,10 +83,34 @@ class RequestLoggingFilterIntegrationTest {
         }
     }
 
+    @BeforeEach
+    void prepareAuthenticatedProbeUser() {
+        cleanDatabase();
+        User probeUser =
+                userRepository.saveAndFlush(
+                        User.createActive(
+                                "Probe Logging",
+                                "logging-probe@fitmanager.com",
+                                TestPasswordHashes.VALID_BCRYPT_HASH,
+                                false));
+        this.bearerJwt =
+                jwtTokenService
+                        .issueAccessToken(probeUser.getId(), probeUser.getEmail())
+                        .token();
+    }
+
     @AfterEach
     void clearMdcAndResetFilterLevel() {
         MDC.clear();
         requestLoggingFilterLogger().setLevel(null);
+        cleanDatabase();
+    }
+
+    private void cleanDatabase() {
+        activationTokenRepository.deleteAllInBatch();
+        membershipRepository.deleteAllInBatch();
+        userRepository.deleteAllInBatch();
+        academyRepository.deleteAllInBatch();
     }
 
     private Logger requestLoggingFilterLogger() {
@@ -92,7 +141,7 @@ class RequestLoggingFilterIntegrationTest {
         mockMvc.perform(
                         post("/test-logging/echo?token=secret-query-token")
                                 .header("X-Request-Id", "req-valid_01.abc")
-                                .header("Authorization", "Bearer super-secret-jwt")
+                                .header("Authorization", "Bearer " + bearerJwt)
                                 .header("Cookie", "SESSION=top-secret-cookie")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"senha\":\"MinhaSenha123\",\"cpf\":\"123.456.789-00\"}"))
@@ -104,7 +153,7 @@ class RequestLoggingFilterIntegrationTest {
 
         String newLogs = output.getOut().substring(baselineOffset);
         assertThat(newLogs)
-                .doesNotContain("super-secret-jwt")
+                .doesNotContain(bearerJwt)
                 .doesNotContain("secret-query-token")
                 .doesNotContain("top-secret-cookie")
                 .doesNotContain("MinhaSenha123")
@@ -133,6 +182,7 @@ class RequestLoggingFilterIntegrationTest {
         MvcResult result =
                 mockMvc.perform(
                                 post("/test-logging/echo")
+                                        .header("Authorization", "Bearer " + bearerJwt)
                                         .header("X-Request-Id", "bad invalid;forged=true")
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content("{\"ping\":true}"))
@@ -180,6 +230,7 @@ class RequestLoggingFilterIntegrationTest {
 
         mockMvc.perform(
                         post("/test-logging/unexpected")
+                                .header("Authorization", "Bearer " + bearerJwt)
                                 .header("X-Request-Id", "req-err-500"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(header().string("X-Request-Id", "req-err-500"));
