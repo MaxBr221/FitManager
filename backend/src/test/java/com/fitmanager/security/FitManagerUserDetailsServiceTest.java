@@ -9,10 +9,12 @@ import static org.mockito.Mockito.when;
 import com.fitmanager.academy.Academy;
 import com.fitmanager.common.tenancy.AcademyScope;
 import com.fitmanager.common.tenancy.MembershipRole;
+import com.fitmanager.identity.PasswordProperties;
 import com.fitmanager.identity.User;
 import com.fitmanager.identity.UserAcademyMembership;
 import com.fitmanager.identity.UserAcademyMembershipRepository;
 import com.fitmanager.identity.UserRepository;
+import com.fitmanager.support.TestPasswordHashes;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Tag;
@@ -34,7 +36,12 @@ class FitManagerUserDetailsServiceTest {
     @Test
     void loadsActiveUserWithAuthoritiesAndTenancyMembershipsWithoutExposingPasswordInToString() {
         Academy academy = Academy.create("FitManager Matriz");
-        User user = User.createActive("Joao", "joao@fitmanager.com", "$2a$10$secrethash", true);
+        User user =
+                User.createActive(
+                        "Joao",
+                        "joao@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        true);
         UserAcademyMembership activeMembership =
                 UserAcademyMembership.grant(user, academy, MembershipRole.PROFESSIONAL);
 
@@ -50,7 +57,7 @@ class FitManagerUserDetailsServiceTest {
         assertThat(authenticated.getUserId()).isEqualTo(user.getId());
         assertThat(authenticated.getName()).isEqualTo("Joao");
         assertThat(authenticated.getUsername()).isEqualTo("joao@fitmanager.com");
-        assertThat(authenticated.getPassword()).isEqualTo("$2a$10$secrethash");
+        assertThat(authenticated.getPassword()).isEqualTo(TestPasswordHashes.VALID_BCRYPT_HASH);
         assertThat(authenticated.isEnabled()).isTrue();
         assertThat(authenticated.isPlatformAdmin()).isTrue();
         assertThat(authenticated.getActiveMemberships())
@@ -64,7 +71,7 @@ class FitManagerUserDetailsServiceTest {
         assertThat(authenticated.getAuthorities())
                 .extracting(GrantedAuthority::getAuthority)
                 .containsExactlyInAnyOrder("ROLE_PLATFORM_ADMIN", "ROLE_PROFESSIONAL");
-        assertThat(authenticated.toString()).doesNotContain("$2a$10$secrethash");
+        assertThat(authenticated.toString()).doesNotContain(TestPasswordHashes.VALID_BCRYPT_HASH);
 
         when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
         AuthenticatedUser reloadedById = userDetailsService.loadActiveUserById(user.getId());
@@ -82,7 +89,12 @@ class FitManagerUserDetailsServiceTest {
     @Test
     void disablesInactiveOrPendingUsersWhenLoadingUserDetails() {
         User pending = User.createPendingActivation("Pendente", "pendente@fitmanager.com", false);
-        User inactive = User.createActive("Inativa", "inativa@fitmanager.com", "$2a$10$hash", false);
+        User inactive =
+                User.createActive(
+                        "Inativa",
+                        "inativa@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
         inactive.deactivate();
 
         when(userRepository.findByEmailIgnoreCase("pendente@fitmanager.com"))
@@ -116,7 +128,12 @@ class FitManagerUserDetailsServiceTest {
 
     @Test
     void rejectsInactiveOrPendingUserByIdWithoutQueryingMemberships() {
-        User inactive = User.createActive("Inativa", "inativa@fitmanager.com", "$2a$10$hash", false);
+        User inactive =
+                User.createActive(
+                        "Inativa",
+                        "inativa@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
         inactive.deactivate();
         User pending = User.createPendingActivation("Pendente", "pendente@fitmanager.com", false);
 
@@ -133,13 +150,26 @@ class FitManagerUserDetailsServiceTest {
 
     @Test
     void configuresBcryptPasswordEncoder() {
-        PasswordEncoder encoder = new SecurityConfig().passwordEncoder();
+        PasswordEncoder defaultEncoder =
+                new SecurityConfig()
+                        .passwordEncoder(
+                                new PasswordProperties(
+                                        PasswordProperties.DEFAULT_BCRYPT_STRENGTH));
 
-        String hash = encoder.encode("SenhaForte123!");
+        String hashA = defaultEncoder.encode("SenhaForte123!");
+        String hashB = defaultEncoder.encode("SenhaForte123!");
 
-        assertThat(hash).isNotEqualTo("SenhaForte123!");
-        assertThat(hash).startsWith("$2");
-        assertThat(encoder.matches("SenhaForte123!", hash)).isTrue();
-        assertThat(encoder.matches("OutraSenha!", hash)).isFalse();
+        assertThat(hashA).isNotEqualTo("SenhaForte123!").isNotEqualTo(hashB);
+        assertThat(hashA).startsWith("$2a$10$");
+        assertThat(defaultEncoder.matches("SenhaForte123!", hashA)).isTrue();
+        assertThat(defaultEncoder.matches("SenhaForte123!", hashB)).isTrue();
+        assertThat(defaultEncoder.matches("OutraSenha!", hashA)).isFalse();
+
+        PasswordEncoder strengthenedEncoder =
+                new SecurityConfig().passwordEncoder(new PasswordProperties(11));
+
+        String customHash = strengthenedEncoder.encode("SenhaForte123!");
+        assertThat(customHash).startsWith("$2a$11$");
+        assertThat(strengthenedEncoder.matches("SenhaForte123!", customHash)).isTrue();
     }
 }

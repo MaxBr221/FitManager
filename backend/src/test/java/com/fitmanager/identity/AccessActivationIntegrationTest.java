@@ -27,8 +27,11 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
@@ -40,6 +43,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 @IntegrationTest
 @Import(AccessActivationIntegrationTest.MutableClockConfig.class)
+@ExtendWith(OutputCaptureExtension.class)
 class AccessActivationIntegrationTest {
 
     private static final Instant BASE_INSTANT = Instant.parse("2026-12-03T15:00:00Z");
@@ -254,5 +258,112 @@ class AccessActivationIntegrationTest {
                 .andExpect(jsonPath("$.detail").value("Token de ativação inválido ou expirado."));
 
         mockMvc.perform(get("/api/v1/protected-probe")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void enforcesUtf872ByteBoundaryAndUniqueBcryptSaltsAcrossPostgresAndHttp(
+            CapturedOutput output) throws Exception {
+        int logBaseline = output.getOut().length();
+        Academy academy = academyRepository.saveAndFlush(Academy.create("FitManager Cripto"));
+        AcademyScope scope = new AcademyScope(academy.getId(), Set.of(MembershipRole.PROFESSIONAL));
+
+        ProvisionAccessResult inviteOne =
+                provisioningService.provisionInAcademy(
+                        scope,
+                        new ProvisionAcademyAccessCommand(
+                                "Paulo", "paulo@fit.com", MembershipRole.STUDENT));
+        ProvisionAccessResult inviteTwo =
+                provisioningService.provisionInAcademy(
+                        scope,
+                        new ProvisionAcademyAccessCommand(
+                                "Carla", "carla@fit.com", MembershipRole.STUDENT));
+        ProvisionAccessResult inviteOverLimit =
+                provisioningService.provisionInAcademy(
+                        scope,
+                        new ProvisionAcademyAccessCommand(
+                                "Rafael", "rafael@fit.com", MembershipRole.STUDENT));
+
+        String exact72Utf8Password = "á".repeat(36);
+        String over72Utf8Password = "á".repeat(36) + "a";
+        String over72AsciiPassword = "a".repeat(73);
+
+        mockMvc.perform(
+                        post("/api/v1/auth/activate")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"token\":\""
+                                                + inviteOne.activationToken()
+                                                + "\",\"password\":\""
+                                                + exact72Utf8Password
+                                                + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+
+        activationService.activate(inviteTwo.activationToken(), exact72Utf8Password);
+
+        String hashOne = userRepository.findByEmailIgnoreCase("paulo@fit.com").orElseThrow().getPasswordHash();
+        String hashTwo = userRepository.findByEmailIgnoreCase("carla@fit.com").orElseThrow().getPasswordHash();
+        assertThat(hashOne)
+                .startsWith("$2a$10$")
+                .isNotEqualTo(hashTwo)
+                .doesNotContain(exact72Utf8Password);
+        assertThat(passwordEncoder.matches(exact72Utf8Password, hashOne)).isTrue();
+        assertThat(passwordEncoder.matches(exact72Utf8Password, hashTwo)).isTrue();
+
+        mockMvc.perform(
+                        post("/api/v1/auth/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"email\":\"paulo@fit.com\",\"password\":\""
+                                                + exact72Utf8Password
+                                                + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tokenType").value("Bearer"));
+
+        MvcResult overUtf8Result =
+                mockMvc.perform(
+                                post("/api/v1/auth/activate")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"token\":\""
+                                                        + inviteOverLimit.activationToken()
+                                                        + "\",\"password\":\""
+                                                        + over72Utf8Password
+                                                        + "\"}"))
+                        .andExpect(status().isUnprocessableEntity())
+                        .andExpect(
+                                jsonPath("$.detail")
+                                        .value("Senha deve ter entre 8 caracteres e 72 bytes em UTF-8."))
+                        .andReturn();
+
+        MvcResult overAsciiResult =
+                mockMvc.perform(
+                                post("/api/v1/auth/activate")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"token\":\""
+                                                        + inviteOverLimit.activationToken()
+                                                        + "\",\"password\":\""
+                                                        + over72AsciiPassword
+                                                        + "\"}"))
+                        .andExpect(status().isUnprocessableEntity())
+                        .andExpect(
+                                jsonPath("$.detail")
+                                        .value("Senha deve ter entre 8 caracteres e 72 bytes em UTF-8."))
+                        .andReturn();
+
+        assertThat(overUtf8Result.getResponse().getContentAsString())
+                .doesNotContain(over72Utf8Password);
+        assertThat(overAsciiResult.getResponse().getContentAsString())
+                .doesNotContain(over72AsciiPassword);
+
+        String logs = output.getOut().substring(logBaseline);
+        assertThat(logs)
+                .doesNotContain(exact72Utf8Password)
+                .doesNotContain(over72Utf8Password)
+                .doesNotContain(over72AsciiPassword)
+                .doesNotContain(inviteOne.activationToken())
+                .doesNotContain(hashOne)
+                .doesNotContain(hashTwo);
     }
 }

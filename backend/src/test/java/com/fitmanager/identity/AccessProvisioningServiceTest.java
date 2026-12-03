@@ -17,6 +17,7 @@ import com.fitmanager.common.exception.ForbiddenException;
 import com.fitmanager.common.exception.ResourceNotFoundException;
 import com.fitmanager.common.tenancy.AcademyScope;
 import com.fitmanager.common.tenancy.MembershipRole;
+import com.fitmanager.support.TestPasswordHashes;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
@@ -175,7 +176,11 @@ class AccessProvisioningServiceTest {
         Academy academyB = Academy.create("FitManager B");
         AcademyScope scopeB = new AcademyScope(academyB.getId(), Set.of(MembershipRole.PROFESSIONAL));
         User activeUser =
-                User.createActive("Carlos", "carlos@fitmanager.com", "$2a$10$existinghash", false);
+                User.createActive(
+                        "Carlos",
+                        "carlos@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
 
         when(academyRepository.findById(academyB.getId())).thenReturn(Optional.of(academyB));
         when(userRepository.findByEmailIgnoreCase("carlos@fitmanager.com"))
@@ -233,7 +238,12 @@ class AccessProvisioningServiceTest {
                                                 MembershipRole.PROFESSIONAL)))
                 .isInstanceOf(ConflictException.class);
 
-        User inactiveUser = User.createActive("Inativo", "inativo@fitmanager.com", "$2a$10$h", false);
+        User inactiveUser =
+                User.createActive(
+                        "Inativo",
+                        "inativo@fitmanager.com",
+                        TestPasswordHashes.ALTERNATE_BCRYPT_HASH,
+                        false);
         inactiveUser.deactivate();
         when(userRepository.findByEmailIgnoreCase("inativo@fitmanager.com"))
                 .thenReturn(Optional.of(inactiveUser));

@@ -12,6 +12,7 @@ import com.fitmanager.common.exception.UnauthorizedException;
 import com.fitmanager.security.AuthenticatedUser;
 import com.fitmanager.security.IssuedAccessToken;
 import com.fitmanager.security.JwtTokenService;
+import com.fitmanager.support.TestPasswordHashes;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -30,7 +31,12 @@ class AuthLoginServiceTest {
 
     @Test
     void authenticatesCredentialsViaManagerAndIssuesJwtForCanonicalEmail() {
-        User user = User.createActive("Ana", "ana@fitmanager.com", "$2a$10$hash", false);
+        User user =
+                User.createActive(
+                        "Ana",
+                        "ana@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
         AuthenticatedUser principal = AuthenticatedUser.from(user, List.of());
         IssuedAccessToken issued = new IssuedAccessToken("jwt-token", "Bearer", 3600L);
 

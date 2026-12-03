@@ -10,6 +10,7 @@ import com.fitmanager.common.tenancy.AcademyMembership;
 import com.fitmanager.common.tenancy.AcademyScope;
 import com.fitmanager.common.tenancy.AcademyScopeResolver;
 import com.fitmanager.common.tenancy.MembershipRole;
+import com.fitmanager.support.TestPasswordHashes;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -40,14 +41,24 @@ class UserIdentityTest {
                         () -> User.createActive("Carlos", "carlos@fitmanager.com", "   ", false))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("Hash de senha é obrigatório para conta ativa.");
+        assertThatThrownBy(
+                        () ->
+                                User.createActive(
+                                        "Carlos", "carlos@fitmanager.com", "SenhaTextoPuro!", false))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Hash de senha deve estar codificado em BCrypt válido.");
 
         User user =
-                User.createActive("Carlos Silva", "carlos@fitmanager.com", "$2a$10$hash", true);
+                User.createActive(
+                        "Carlos Silva",
+                        "carlos@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        true);
 
         assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
         assertThat(user.isActive()).isTrue();
         assertThat(user.isPlatformAdmin()).isTrue();
-        assertThat(user.getPasswordHash()).isEqualTo("$2a$10$hash");
+        assertThat(user.getPasswordHash()).isEqualTo(TestPasswordHashes.VALID_BCRYPT_HASH);
     }
 
     @Test
@@ -61,8 +72,11 @@ class UserIdentityTest {
         assertThatThrownBy(() -> pending.activateWithPasswordHash(" "))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("Hash de senha é obrigatório para ativar a conta.");
+        assertThatThrownBy(() -> pending.activateWithPasswordHash("SenhaEmTextoPuro!"))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Hash de senha deve estar codificado em BCrypt válido.");
 
-        pending.activateWithPasswordHash("$2a$10$encoded");
+        pending.activateWithPasswordHash(TestPasswordHashes.ALTERNATE_BCRYPT_HASH);
         assertThat(pending.getStatus()).isEqualTo(UserStatus.ACTIVE);
         assertThat(pending.isActive()).isTrue();
 
@@ -70,7 +84,7 @@ class UserIdentityTest {
         assertThat(pending.getStatus()).isEqualTo(UserStatus.INACTIVE);
         assertThat(pending.isActive()).isFalse();
         assertThat(pending.getEmail()).isEqualTo("bia@fitmanager.com");
-        assertThat(pending.getPasswordHash()).isEqualTo("$2a$10$encoded");
+        assertThat(pending.getPasswordHash()).isEqualTo(TestPasswordHashes.ALTERNATE_BCRYPT_HASH);
 
         pending.reactivate();
         assertThat(pending.getStatus()).isEqualTo(UserStatus.ACTIVE);
@@ -79,7 +93,12 @@ class UserIdentityTest {
 
     @Test
     void tracksMembershipActivationLifecycleAndIntegratesWithAcademyScopeResolver() {
-        User user = User.createActive("Rafael", "rafael@fitmanager.com", "$2a$10$hash", false);
+        User user =
+                User.createActive(
+                        "Rafael",
+                        "rafael@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
         Academy academyA = Academy.create("Academia Centro");
         Academy academyB = Academy.create("Academia Bairro");
 

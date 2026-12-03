@@ -62,3 +62,5 @@ fitmanager:
     jwt-secret: ${JWT_SECRET}
     jwt-expiration: ${JWT_EXPIRATION:1h}
     jwt-issuer: ${JWT_ISSUER:fitmanager-api}
+    password:
+      bcrypt-strength: ${AUTH_BCRYPT_STRENGTH:10}

@@ -10,6 +10,7 @@ import com.fitmanager.academy.Academy;
 import com.fitmanager.common.tenancy.MembershipRole;
 import com.fitmanager.identity.User;
 import com.fitmanager.identity.UserAcademyMembership;
+import com.fitmanager.support.TestPasswordHashes;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -44,7 +45,12 @@ class JwtToAuthenticatedUserConverterTest {
     @Test
     void convertsValidJwtSubjectIntoAuthenticatedUserTokenWithServerAuthorities() {
         Academy academy = Academy.create("FitManager Matriz");
-        User user = User.createActive("Ana", "ana@fitmanager.com", "$2a$10$hash", false);
+        User user =
+                User.createActive(
+                        "Ana",
+                        "ana@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
         UserAcademyMembership membership =
                 UserAcademyMembership.grant(user, academy, MembershipRole.PROFESSIONAL);
         AuthenticatedUser principal = AuthenticatedUser.from(user, List.of(membership));
@@ -75,7 +81,12 @@ class JwtToAuthenticatedUserConverterTest {
 
     @Test
     void rejectsInactiveOrMissingUserLoadedBySubject() {
-        User user = User.createActive("Ana", "ana@fitmanager.com", "$2a$10$hash", false);
+        User user =
+                User.createActive(
+                        "Ana",
+                        "ana@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
         when(userDetailsService.loadActiveUserById(user.getId()))
                 .thenThrow(new UsernameNotFoundException("Usuário inativo."));
 

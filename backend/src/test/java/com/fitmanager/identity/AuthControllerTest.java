@@ -21,6 +21,7 @@ import com.fitmanager.security.AuthenticatedUser;
 import com.fitmanager.security.IssuedAccessToken;
 import com.fitmanager.security.JwtToAuthenticatedUserConverter;
 import com.fitmanager.security.SecurityConfig;
+import com.fitmanager.support.TestPasswordHashes;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -166,7 +167,12 @@ class AuthControllerTest {
         Academy activeAcademy = Academy.create("FitManager Centro");
         Academy inactiveAcademy = Academy.create("FitManager Fechada");
         inactiveAcademy.deactivate();
-        User user = User.createActive("Ana Paula", "ana@fitmanager.com", "$2a$10$hash", false);
+        User user =
+                User.createActive(
+                        "Ana Paula",
+                        "ana@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
         UserAcademyMembership activeMembership =
                 UserAcademyMembership.grant(user, activeAcademy, MembershipRole.PROFESSIONAL);
         UserAcademyMembership inactiveMembership =
@@ -257,7 +263,12 @@ class AuthControllerTest {
     @Test
     void returnsAuthenticatedUserSummaryOnMeEndpointWhenAuthenticated() throws Exception {
         Academy academy = Academy.create("FitManager Centro");
-        User user = User.createActive("Ana Paula", "ana@fitmanager.com", "$2a$10$hash", true);
+        User user =
+                User.createActive(
+                        "Ana Paula",
+                        "ana@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        true);
         UserAcademyMembership membership =
                 UserAcademyMembership.grant(user, academy, MembershipRole.STUDENT);
         AuthenticatedUser principal = AuthenticatedUser.from(user, List.of(membership));

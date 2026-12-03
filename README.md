@@ -35,7 +35,7 @@ fitmanager/
 
 ## Configuração de ambiente
 
-O projeto adota política *fail-closed*: não há credenciais padrão de produção nem exposição aberta do Swagger UI fora do perfil `dev`. Nunca versione arquivos `.env` reais.
+O projeto adota política *fail-closed*: não há credenciais padrão de produção nem exposição aberta do Swagger UI fora do perfil `dev`. O algoritmo de hash `BCrypt` utiliza custo configurável via `AUTH_BCRYPT_STRENGTH` (padrão `10`, faixa válida `10..31` em modo *fail-closed*). Nunca versione arquivos `.env` reais.
 
 1.  Crie o arquivo `.env` na raiz do repositório a partir de [.env.example](.env.example):
 
@@ -165,4 +165,4 @@ Detalhes adicionais por módulo estão em [backend/README.md](backend/README.md)
 
 ## Estado atual
 
-Base técnica inicializada (`INF-01` a `INF-13`), fundação multi-academia (`SAAS-01` em [GLOSSARY.md](GLOSSARY.md), [ADR-0001](docs/adr/0001-estrategia-isolamento-multi-academia.md) e `com.fitmanager.common.tenancy`), modelagem de identidade (`AUT-01`), ativação por convite (`AUT-02`) e login/JWT HS256 (`AUT-03` em [ADR-0002](docs/adr/0002-autenticacao-jwt-hs256-e-carga-ativa.md) com `POST /api/v1/auth/login` e `GET /api/v1/auth/me` protegidos via Bearer). Próximas entregas seguem por `AUT-04`/`AUT-05` e `ACA-01`+.
+Base técnica inicializada (`INF-01` a `INF-13`), fundação multi-academia (`SAAS-01` em [GLOSSARY.md](GLOSSARY.md), [ADR-0001](docs/adr/0001-estrategia-isolamento-multi-academia.md) e `com.fitmanager.common.tenancy`), modelagem de identidade (`AUT-01`), ativação por convite (`AUT-02`), login/JWT HS256 (`AUT-03` em [ADR-0002](docs/adr/0002-autenticacao-jwt-hs256-e-carga-ativa.md) com `POST /api/v1/auth/login` e `GET /api/v1/auth/me` protegidos via Bearer) e política centralizada + criptografia BCrypt configurável (`AUT-04` via `PasswordPolicy` e `AUTH_BCRYPT_STRENGTH`). Próximas entregas seguem por `AUT-05` e `ACA-01`+.

@@ -50,12 +50,7 @@ class JwtTokenServiceTest {
                     }
                 };
 
-        AuthProperties properties =
-                new AuthProperties(
-                        Duration.ofHours(48),
-                        VALID_SECRET,
-                        Duration.ofHours(1),
-                        "fitmanager-api");
+        AuthProperties properties = authProperties(VALID_SECRET, "fitmanager-api");
         JwtConfig jwtConfig = new JwtConfig();
         JwtEncoder encoder = jwtConfig.jwtEncoder(properties);
         JwtDecoder decoder = jwtConfig.jwtDecoder(properties, mutableClock);
@@ -84,9 +79,7 @@ class JwtTokenServiceTest {
     @Test
     void rejectsTamperedOrWrongSecretOrWrongIssuerJwt() {
         Clock clock = Clock.fixed(BASE_NOW, ZoneOffset.UTC);
-        AuthProperties issuerProps =
-                new AuthProperties(
-                        Duration.ofHours(48), VALID_SECRET, Duration.ofHours(1), "fitmanager-api");
+        AuthProperties issuerProps = authProperties(VALID_SECRET, "fitmanager-api");
         JwtConfig jwtConfig = new JwtConfig();
         JwtTokenService tokenService =
                 new JwtTokenService(jwtConfig.jwtEncoder(issuerProps), issuerProps, clock);
@@ -97,23 +90,11 @@ class JwtTokenServiceTest {
                         .token();
 
         JwtDecoder wrongSecretDecoder =
-                jwtConfig.jwtDecoder(
-                        new AuthProperties(
-                                Duration.ofHours(48),
-                                OTHER_SECRET,
-                                Duration.ofHours(1),
-                                "fitmanager-api"),
-                        clock);
+                jwtConfig.jwtDecoder(authProperties(OTHER_SECRET, "fitmanager-api"), clock);
         assertThatThrownBy(() -> wrongSecretDecoder.decode(token)).isInstanceOf(JwtException.class);
 
         JwtDecoder wrongIssuerDecoder =
-                jwtConfig.jwtDecoder(
-                        new AuthProperties(
-                                Duration.ofHours(48),
-                                VALID_SECRET,
-                                Duration.ofHours(1),
-                                "other-issuer"),
-                        clock);
+                jwtConfig.jwtDecoder(authProperties(VALID_SECRET, "other-issuer"), clock);
         assertThatThrownBy(() -> wrongIssuerDecoder.decode(token)).isInstanceOf(JwtException.class);
 
         JwtDecoder validDecoder = jwtConfig.jwtDecoder(issuerProps, clock);
@@ -157,9 +138,12 @@ class JwtTokenServiceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("1 segundo");
 
-        AuthProperties properties =
-                new AuthProperties(
-                        Duration.ofHours(48), VALID_SECRET, Duration.ofHours(1), "fitmanager-api");
+        AuthProperties properties = authProperties(VALID_SECRET, "fitmanager-api");
         assertThat(properties.toString()).doesNotContain(VALID_SECRET);
+    }
+
+    private static AuthProperties authProperties(String secret, String issuer) {
+        return new AuthProperties(
+                Duration.ofHours(48), secret, Duration.ofHours(1), issuer);
     }
 }

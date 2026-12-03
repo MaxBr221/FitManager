@@ -78,7 +78,7 @@ public class User {
     public static User createActive(
             String name, String email, String passwordHash, boolean platformAdmin) {
         String validatedHash =
-                DomainText.requireNonBlank(
+                PasswordPolicy.requireBcryptHash(
                         passwordHash, "Hash de senha é obrigatório para conta ativa.");
         return new User(
                 UUID.randomUUID(),
@@ -101,7 +101,7 @@ public class User {
 
     public void activateWithPasswordHash(String passwordHash) {
         this.passwordHash =
-                DomainText.requireNonBlank(
+                PasswordPolicy.requireBcryptHash(
                         passwordHash, "Hash de senha é obrigatório para ativar a conta.");
         this.status = UserStatus.ACTIVE;
         this.updatedAt = Instant.now();

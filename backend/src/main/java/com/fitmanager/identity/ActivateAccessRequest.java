@@ -7,7 +7,9 @@ import jakarta.validation.constraints.Size;
 public record ActivateAccessRequest(
         @NotBlank(message = "Token de ativação é obrigatório.") String token,
         @NotBlank(message = "Senha é obrigatória.")
-                @Size(min = 8, max = 72, message = "Senha deve ter entre 8 e 72 caracteres.")
+                @Size(
+                        min = PasswordPolicy.MIN_LENGTH,
+                        message = "Senha deve ter no mínimo 8 caracteres.")
                 String password) {
 
     @Override

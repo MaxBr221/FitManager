@@ -134,8 +134,20 @@ uma vez.
     bloqueio imediato `401` (`ProblemDetail` via `ProblemDetailSupport`
     e `WWW-Authenticate: Bearer`) para contas ou vínculos desativados,
     documentação `ADR-0002` e suíte unitária e Testcontainers validada.)*
--   [ ] AUT-04 (P0) Criptografar senhas com BCrypt ou algoritmo
-    apropriado do Spring Security.
+-   [x] AUT-04 (P0) Criptografar senhas com BCrypt ou algoritmo
+    apropriado do Spring Security. *(Concluído em 2026-12-03 —
+    centralizada `PasswordPolicy` (`8` caracteres mínimos e `72` bytes
+    UTF-8 máximos sem truncagem silenciosa do BCrypt, além de exigência
+    de hash `$2a$`/`$2b$`/`$2y$` com custo `10..31` no domínio `User` em
+    `createActive` e `activateWithPasswordHash`), padronizado
+    `ActivateAccessRequest` para rejeição uniforme `422` acima de `72`
+    bytes UTF-8 em `AccessActivationService`, isolada `PasswordProperties`
+    (`fitmanager.auth.password.bcrypt-strength` /
+    `AUTH_BCRYPT_STRENGTH` padrão `10`, validada *fail-closed* `10..31` e
+    injetada diretamente em `SecurityConfig.passwordEncoder` com
+    `BCryptPasswordEncoder`) e validados sal aleatório por codificação,
+    limites `72`/`73` bytes UTF-8 sem vazamento em logs/respostas e
+    custo configurável em suíte unitária e Testcontainers PostgreSQL.)*
 -   [ ] AUT-05 (P0) Implementar autorização por papel/permissão no
     backend.
 -   [ ] AUT-06 (P0) Proteger rotas do frontend.

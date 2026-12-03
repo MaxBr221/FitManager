@@ -2,6 +2,7 @@ package com.fitmanager.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fitmanager.common.exception.ProblemDetailSupport;
+import com.fitmanager.identity.PasswordProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -11,6 +12,7 @@ import java.time.Clock;
 import java.time.Instant;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
@@ -43,11 +45,12 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
  * <p>Regras granulares por papel/permissão nas rotas de negócio serão aplicadas em AUT-05.
  */
 @Configuration
+@EnableConfigurationProperties(PasswordProperties.class)
 public class SecurityConfig {
 
     @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+    public PasswordEncoder passwordEncoder(PasswordProperties passwordProperties) {
+        return new BCryptPasswordEncoder(passwordProperties.bcryptStrength());
     }
 
     @Bean

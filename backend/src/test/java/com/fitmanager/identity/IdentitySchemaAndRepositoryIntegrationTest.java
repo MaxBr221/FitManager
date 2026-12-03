@@ -12,6 +12,7 @@ import com.fitmanager.common.tenancy.MembershipRole;
 import com.fitmanager.security.AuthenticatedUser;
 import com.fitmanager.security.FitManagerUserDetailsService;
 import com.fitmanager.support.IntegrationTest;
+import com.fitmanager.support.TestPasswordHashes;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -92,7 +93,11 @@ class IdentitySchemaAndRepositoryIntegrationTest {
     @Test
     void enforcesCaseInsensitiveUniqueEmailConstraintInPostgres() {
         userRepository.saveAndFlush(
-                User.createActive("Marcos Lima", "marcos@fitmanager.com", "$2a$10$hash1", false));
+                User.createActive(
+                        "Marcos Lima",
+                        "marcos@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false));
 
         Instant now = Instant.now();
         assertThatThrownBy(
@@ -105,7 +110,7 @@ class IdentitySchemaAndRepositoryIntegrationTest {
                                         UUID.randomUUID(),
                                         "Marcos Outro",
                                         "MARCOS@FITMANAGER.COM",
-                                        "$2a$10$hash2",
+                                        TestPasswordHashes.ALTERNATE_BCRYPT_HASH,
                                         Timestamp.from(now),
                                         Timestamp.from(now)))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -117,7 +122,11 @@ class IdentitySchemaAndRepositoryIntegrationTest {
         Academy academyB = academyRepository.saveAndFlush(Academy.create("Fit Sul"));
         User user =
                 userRepository.saveAndFlush(
-                        User.createActive("Helena", "helena@fitmanager.com", "$2a$10$hash", false));
+                        User.createActive(
+                                "Helena",
+                                "helena@fitmanager.com",
+                                TestPasswordHashes.VALID_BCRYPT_HASH,
+                                false));
 
         membershipRepository.saveAndFlush(
                 UserAcademyMembership.grant(user, academyA, MembershipRole.PROFESSIONAL));

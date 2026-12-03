@@ -67,6 +67,20 @@ class EnvironmentConfigurationTest {
                 // Weak JWT_SECRET (< 32 bytes) must fail startup
             }
         }).isInstanceOf(Exception.class);
+
+        assertThatThrownBy(() -> {
+            try (ConfigurableApplicationContext ignored =
+                    baseBuilder(
+                                    WebApplicationType.NONE,
+                                    "DB_URL=" + postgres.getJdbcUrl(),
+                                    "DB_USERNAME=" + postgres.getUsername(),
+                                    "DB_PASSWORD=" + postgres.getPassword(),
+                                    "JWT_SECRET=fitmanager-test-jwt-secret-key-min-32-bytes-long",
+                                    "AUTH_BCRYPT_STRENGTH=9")
+                            .run("--FITMANAGER_DOTENV_IMPORT=")) {
+                // Weak AUTH_BCRYPT_STRENGTH (< 10) must fail startup
+            }
+        }).isInstanceOf(Exception.class);
     }
 
     @Test
