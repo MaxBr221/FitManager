@@ -43,4 +43,12 @@ public interface UserAcademyMembershipRepository extends JpaRepository<UserAcade
             @Param("membershipId") UUID membershipId,
             @Param("academyId") UUID academyId,
             @Param("role") MembershipRole role);
+
+    @Query(
+            "SELECT new com.fitmanager.identity.MembershipAggregateRow("
+                    + "m.role, m.active, m.user.status, COUNT(m)) "
+                    + "FROM UserAcademyMembership m "
+                    + "WHERE m.academy.id = :academyId "
+                    + "GROUP BY m.role, m.active, m.user.status")
+    List<MembershipAggregateRow> aggregateByAcademyId(@Param("academyId") UUID academyId);
 }

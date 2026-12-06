@@ -237,7 +237,19 @@ uma vez.
     `/api/v1/admin/academies/{academyId}/professionals/{membershipId}`, e
     suíte unitária, `@WebMvcTest` e Testcontainers PostgreSQL validando
     cascata imediata em `/api/v1/auth/me` sem reemitir JWT.)*
--   [ ] ACA-05 (P1) Criar visão administrativa da academia.
+-   [x] ACA-05 (P1) Criar visão administrativa da academia. *(Concluído
+    com `AcademyOverviewService` somente leitura sobre `academies` e
+    `academy_memberships` via projeção agregada
+    `UserAcademyMembershipRepository.aggregateByAcademyId`, resposta
+    `AcademyOverviewResponse` com dados da academia, resumos
+    `RoleMembershipSummary` de profissionais e alunos (`total`, `active`,
+    `inactive`, `pendingActivation`) e `generatedAt` UTC, sem PII de
+    membros, endpoints `GET /api/v1/academy/overview` (escopo de
+    academia com `X-Academy-Id` opcional) e
+    `GET /api/v1/admin/academies/{academyId}/overview` (inclusive para
+    academia desativada), e suíte unitária, `@WebMvcTest` e Testcontainers
+    PostgreSQL validando isolamento e atualização imediata após
+    desativação/reativação.)*
 -   [ ] ACA-06 (P1) Registrar ações administrativas relevantes.
 
 ## 4. Alunos (ALU)
