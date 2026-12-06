@@ -1,30 +1,24 @@
 package com.fitmanager.academy;
 
-import com.fitmanager.common.exception.BusinessRuleException;
 import com.fitmanager.common.validation.DomainText;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.regex.Pattern;
 
 /** Entidade organizacional da academia no FitManager (identidade, contato e estado ativo). */
 @Entity
 @Table(name = "academies")
 public class Academy {
 
-    public static final int MAX_NAME_LENGTH = 120;
-    public static final int MAX_EMAIL_LENGTH = 254;
+    public static final int MAX_NAME_LENGTH = DomainText.MAX_NAME_LENGTH;
+    public static final int MAX_EMAIL_LENGTH = DomainText.MAX_EMAIL_LENGTH;
     public static final int MAX_PHONE_LENGTH = 30;
     public static final int MAX_ADDRESS_LENGTH = 255;
-
-    public static final String EMAIL_REGEX = "^[^\\s@]+@[^\\s@.]+(?:\\.[^\\s@.]+)+$";
-
-    private static final Pattern SIMPLE_EMAIL_PATTERN = Pattern.compile(EMAIL_REGEX);
+    public static final String EMAIL_REGEX = DomainText.EMAIL_REGEX;
 
     @Id
     @Column(name = "id", nullable = false, updatable = false)
@@ -127,19 +121,10 @@ public class Academy {
     }
 
     private static String normalizeEmail(String rawEmail) {
-        String normalized =
-                DomainText.normalizeOptionalWithMaxLength(
-                        rawEmail,
-                        MAX_EMAIL_LENGTH,
-                        "E-mail da academia deve ter no máximo 254 caracteres.");
-        if (normalized == null) {
-            return null;
-        }
-        String lowerCased = normalized.toLowerCase(Locale.ROOT);
-        if (!SIMPLE_EMAIL_PATTERN.matcher(lowerCased).matches()) {
-            throw new BusinessRuleException("E-mail da academia deve ser válido.");
-        }
-        return lowerCased;
+        return DomainText.normalizeOptionalEmail(
+                rawEmail,
+                "E-mail da academia deve ter no máximo 254 caracteres.",
+                "E-mail da academia deve ser válido.");
     }
 
     private static String normalizePhone(String rawPhone) {

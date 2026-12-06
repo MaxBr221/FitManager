@@ -11,6 +11,7 @@ import com.fitmanager.common.tenancy.AcademyScope;
 import com.fitmanager.common.tenancy.AcademyScopeResolver;
 import com.fitmanager.common.tenancy.MembershipRole;
 import com.fitmanager.support.TestPasswordHashes;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -20,9 +21,22 @@ class UserIdentityTest {
 
     @Test
     void createsPendingActivationUserWithNormalizedEmailAndWithoutPasswordHash() {
+        assertThatThrownBy(() -> User.normalizeEmail("invalido"))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("E-mail deve ser válido.");
+        assertThatThrownBy(() -> User.normalizeEmail("contato@localhost"))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("E-mail deve ser válido.");
+        assertThatThrownBy(() -> User.normalizeEmail("a@.com"))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("E-mail deve ser válido.");
+
+        Instant createdAt = Instant.parse("2026-12-03T09:00:00Z");
         User user =
                 User.createPendingActivation(
-                        "  Ana Paula  ", "  Ana.Paula@FitManager.COM  ", false);
+                        "  Ana Paula  ", "  Ana.Paula@FitManager.COM  ", false, createdAt);
+        assertThat(user.getCreatedAt()).isEqualTo(createdAt);
+        assertThat(user.getUpdatedAt()).isEqualTo(createdAt);
 
         assertThat(user.getId()).isNotNull();
         assertThat(user.getName()).isEqualTo("Ana Paula");
@@ -107,7 +121,12 @@ class UserIdentityTest {
         UserAcademyMembership studentA =
                 UserAcademyMembership.grant(user, academyA, MembershipRole.STUDENT);
         UserAcademyMembership profB =
-                UserAcademyMembership.grant(user, academyB, MembershipRole.PROFESSIONAL);
+                UserAcademyMembership.grant(
+                        user,
+                        academyB,
+                        MembershipRole.PROFESSIONAL,
+                        Instant.parse("2026-12-03T10:00:00Z"));
+        assertThat(profB.getCreatedAt()).isEqualTo(Instant.parse("2026-12-03T10:00:00Z"));
 
         profB.deactivate();
         assertThat(profB.isActive()).isFalse();
@@ -123,9 +142,11 @@ class UserIdentityTest {
         assertThat(scope.roles())
                 .containsExactlyInAnyOrder(MembershipRole.PROFESSIONAL, MembershipRole.STUDENT);
 
-        profB.reactivate();
+        Instant reactivatedAt = Instant.parse("2026-12-03T12:00:00Z");
+        profB.reactivate(reactivatedAt);
         assertThat(profB.isActive()).isTrue();
         assertThat(profB.getDeactivatedAt()).isNull();
+        assertThat(profB.getUpdatedAt()).isEqualTo(reactivatedAt);
 
         academyA.deactivate();
         List<AcademyMembership> afterAcademyDeactivation =

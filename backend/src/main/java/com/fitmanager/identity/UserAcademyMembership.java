@@ -64,10 +64,16 @@ public class UserAcademyMembership {
     }
 
     public static UserAcademyMembership grant(User user, Academy academy, MembershipRole role) {
+        return grant(user, academy, role, Instant.now());
+    }
+
+    public static UserAcademyMembership grant(
+            User user, Academy academy, MembershipRole role, Instant now) {
         Objects.requireNonNull(user, "user não pode ser nulo.");
         Objects.requireNonNull(academy, "academy não pode ser nulo.");
         Objects.requireNonNull(role, "role não pode ser nulo.");
-        return new UserAcademyMembership(UUID.randomUUID(), user, academy, role, Instant.now());
+        Objects.requireNonNull(now, "now não pode ser nulo.");
+        return new UserAcademyMembership(UUID.randomUUID(), user, academy, role, now);
     }
 
     public void deactivate() {
@@ -80,10 +86,15 @@ public class UserAcademyMembership {
     }
 
     public void reactivate() {
+        reactivate(Instant.now());
+    }
+
+    public void reactivate(Instant now) {
+        Objects.requireNonNull(now, "now não pode ser nulo.");
         if (!this.active) {
             this.active = true;
             this.deactivatedAt = null;
-            this.updatedAt = Instant.now();
+            this.updatedAt = now;
         }
     }
 

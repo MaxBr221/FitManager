@@ -81,12 +81,21 @@ class AccessProvisioningServiceTest {
                         new ProvisionAcademyAccessCommand(
                                 "Aluno Novo", "  ALUNO@FitManager.com ", MembershipRole.STUDENT));
 
+        assertThat(result.membershipId()).isNotNull();
         assertThat(result.academyId()).isEqualTo(academy.getId());
         assertThat(result.role()).isEqualTo(MembershipRole.STUDENT);
         assertThat(result.userStatus()).isEqualTo(UserStatus.PENDING_ACTIVATION);
         assertThat(result.activationRequired()).isTrue();
         assertThat(result.activationToken()).isNotBlank();
         assertThat(result.expiresAt()).isEqualTo(FIXED_NOW.plus(TTL));
+        assertThat(result.toString())
+                .contains(result.membershipId().toString())
+                .doesNotContain(result.activationToken());
+
+        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(userCaptor.capture());
+        assertThat(userCaptor.getValue().getCreatedAt()).isEqualTo(FIXED_NOW);
+        assertThat(userCaptor.getValue().getUpdatedAt()).isEqualTo(FIXED_NOW);
 
         ArgumentCaptor<ActivationToken> tokenCaptor = ArgumentCaptor.forClass(ActivationToken.class);
         verify(activationTokenRepository).save(tokenCaptor.capture());
@@ -140,6 +149,7 @@ class AccessProvisioningServiceTest {
                                 "dono@fitmanager.com",
                                 MembershipRole.PROFESSIONAL));
 
+        assertThat(result.membershipId()).isNotNull();
         assertThat(result.activationRequired()).isTrue();
         assertThat(result.role()).isEqualTo(MembershipRole.PROFESSIONAL);
         assertThat(result.activationToken()).isNotBlank();
@@ -197,6 +207,7 @@ class AccessProvisioningServiceTest {
                         new ProvisionAcademyAccessCommand(
                                 "Carlos", "carlos@fitmanager.com", MembershipRole.PROFESSIONAL));
 
+        assertThat(linked.membershipId()).isNotNull();
         assertThat(linked.userId()).isEqualTo(activeUser.getId());
         assertThat(linked.userStatus()).isEqualTo(UserStatus.ACTIVE);
         assertThat(linked.activationRequired()).isFalse();
@@ -217,10 +228,12 @@ class AccessProvisioningServiceTest {
                         new ProvisionAcademyAccessCommand(
                                 "Carlos", "carlos@fitmanager.com", MembershipRole.STUDENT));
 
+        assertThat(reactivatedMembershipResult.membershipId()).isEqualTo(inactiveMembership.getId());
         assertThat(reactivatedMembershipResult.activationRequired()).isFalse();
         assertThat(reactivatedMembershipResult.role()).isEqualTo(MembershipRole.STUDENT);
         assertThat(inactiveMembership.isActive()).isTrue();
         assertThat(inactiveMembership.getDeactivatedAt()).isNull();
+        assertThat(inactiveMembership.getUpdatedAt()).isEqualTo(FIXED_NOW);
 
         UserAcademyMembership duplicate =
                 UserAcademyMembership.grant(activeUser, academyB, MembershipRole.PROFESSIONAL);

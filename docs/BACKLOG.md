@@ -193,7 +193,20 @@ uma vez.
     suíte completa unitária, `@WebMvcTest` e Testcontainers PostgreSQL com
     cascata imediata de desativação/reativação em `/api/v1/auth/me` e
     `@RequireAcademyMember` validada.)*
--   [ ] ACA-02 (P0) Criar vínculo entre profissional e academia.
+-   [x] ACA-02 (P0) Criar vínculo entre profissional e academia. *(Concluído com
+    centralização da validação de e-mail/comprimento em `DomainText`
+    reaproveitada por `Academy` e `User`, extensão de `User`,
+    `UserAcademyMembership`, `ProvisionAccessResult` (`membershipId`) e
+    `AccessProvisioningService` com `Clock` UTC único para criação e
+    reativação determinística de vínculo sem sobrescrever contas `ACTIVE`
+    existentes, contratos `LinkProfessionalRequest` e
+    `ProfessionalMembershipResponse` ocultando `activationToken` em
+    `toString()`, endpoints `POST /api/v1/admin/academies/{academyId}/professionals`
+    (`@RequirePlatformAdmin`) e `POST /api/v1/professionals`
+    (`@RequireAcademyProfessional` com `AcademyScope` e `X-Academy-Id`)
+    em `ProfessionalMembershipController`, e suíte completa unitária,
+    `@WebMvcTest` e Testcontainers PostgreSQL validando ativação,
+    multi-academia, `401`/`403`/`404`/`409`/`422` e logs sem segredos.)*
 -   [ ] ACA-03 (P0) Criar gestão básica de profissionais.
 -   [ ] ACA-04 (P0) Permitir desativar profissional sem apagar
     histórico.

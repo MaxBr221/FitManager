@@ -1,9 +1,16 @@
 package com.fitmanager.common.validation;
 
 import com.fitmanager.common.exception.BusinessRuleException;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 /** Utilitários compartilhados de normalização e validação textual de invariantes de domínio. */
 public final class DomainText {
+
+    public static final int MAX_NAME_LENGTH = 120;
+    public static final int MAX_EMAIL_LENGTH = 254;
+    public static final String EMAIL_REGEX = "^[^\\s@]+@[^\\s@.]+(?:\\.[^\\s@.]+)+$";
+    private static final Pattern SIMPLE_EMAIL_PATTERN = Pattern.compile(EMAIL_REGEX);
 
     private DomainText() {}
 
@@ -40,5 +47,29 @@ public final class DomainText {
             throw new BusinessRuleException(maxLengthMessage);
         }
         return trimmed;
+    }
+
+    public static String normalizeOptionalEmail(
+            String value, String maxLengthMessage, String invalidMessage) {
+        String normalized = normalizeOptionalWithMaxLength(value, MAX_EMAIL_LENGTH, maxLengthMessage);
+        if (normalized == null) {
+            return null;
+        }
+        return normalizeValidEmail(normalized, invalidMessage);
+    }
+
+    public static String normalizeRequiredEmail(
+            String value, String requiredMessage, String maxLengthMessage, String invalidMessage) {
+        String normalized =
+                requireNonBlankWithMaxLength(value, MAX_EMAIL_LENGTH, requiredMessage, maxLengthMessage);
+        return normalizeValidEmail(normalized, invalidMessage);
+    }
+
+    private static String normalizeValidEmail(String trimmedEmail, String invalidMessage) {
+        String lowerCased = trimmedEmail.toLowerCase(Locale.ROOT);
+        if (!SIMPLE_EMAIL_PATTERN.matcher(lowerCased).matches()) {
+            throw new BusinessRuleException(invalidMessage);
+        }
+        return lowerCased;
     }
 }

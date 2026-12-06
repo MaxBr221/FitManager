@@ -6,6 +6,7 @@ import java.util.UUID;
 
 /** Resultado do provisionamento; {@code activationToken} não é impresso em {@code toString()}. */
 public record ProvisionAccessResult(
+        UUID membershipId,
         UUID userId,
         UUID academyId,
         MembershipRole role,
@@ -16,7 +17,9 @@ public record ProvisionAccessResult(
 
     @Override
     public String toString() {
-        return "ProvisionAccessResult[userId="
+        return "ProvisionAccessResult[membershipId="
+                + membershipId
+                + ", userId="
                 + userId
                 + ", academyId="
                 + academyId

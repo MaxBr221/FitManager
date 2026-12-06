@@ -9,7 +9,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -65,6 +64,12 @@ public class User {
     }
 
     public static User createPendingActivation(String name, String email, boolean platformAdmin) {
+        return createPendingActivation(name, email, platformAdmin, Instant.now());
+    }
+
+    public static User createPendingActivation(
+            String name, String email, boolean platformAdmin, Instant now) {
+        Objects.requireNonNull(now, "now não pode ser nulo.");
         return new User(
                 UUID.randomUUID(),
                 normalizeName(name),
@@ -72,7 +77,7 @@ public class User {
                 null,
                 UserStatus.PENDING_ACTIVATION,
                 platformAdmin,
-                Instant.now());
+                now);
     }
 
     public static User createActive(
@@ -91,12 +96,11 @@ public class User {
     }
 
     public static String normalizeEmail(String rawEmail) {
-        return DomainText.requireNonBlankWithMaxLength(
-                        rawEmail,
-                        254,
-                        "E-mail é obrigatório.",
-                        "E-mail deve ter no máximo 254 caracteres.")
-                .toLowerCase(Locale.ROOT);
+        return DomainText.normalizeRequiredEmail(
+                rawEmail,
+                "E-mail é obrigatório.",
+                "E-mail deve ter no máximo 254 caracteres.",
+                "E-mail deve ser válido.");
     }
 
     public void activateWithPasswordHash(String passwordHash) {
@@ -132,7 +136,7 @@ public class User {
     public static String normalizeName(String rawName) {
         return DomainText.requireNonBlankWithMaxLength(
                 rawName,
-                120,
+                DomainText.MAX_NAME_LENGTH,
                 "Nome do usuário é obrigatório.",
                 "Nome do usuário deve ter no máximo 120 caracteres.");
     }

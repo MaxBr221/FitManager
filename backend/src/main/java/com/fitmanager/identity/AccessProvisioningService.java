@@ -88,18 +88,21 @@ public class AccessProvisioningService {
                     "Convite só pode ser reemitido para conta pendente de ativação.");
         }
 
-        IssuedToken issued = issueFreshActivationToken(user);
+        IssuedToken issued = issueFreshActivationToken(user, Instant.now(clock));
         return new ReissueActivationResult(
                 user.getId(), academy.getId(), issued.rawToken(), issued.expiresAt());
     }
 
     private ProvisionAccessResult provisionForAcademy(
             Academy academy, ProvisionAcademyAccessCommand command) {
-        User user = findOrCreatePendingUser(command);
-        ensureActiveMembership(user, academy, command.role());
+        Instant now = Instant.now(clock);
+        User user = findOrCreatePendingUser(command, now);
+        UserAcademyMembership membership =
+                ensureActiveMembership(user, academy, command.role(), now);
 
         if (user.getStatus() == UserStatus.ACTIVE) {
             return new ProvisionAccessResult(
+                    membership.getId(),
                     user.getId(),
                     academy.getId(),
                     command.role(),
@@ -109,8 +112,9 @@ public class AccessProvisioningService {
                     null);
         }
 
-        IssuedToken issued = issueFreshActivationToken(user);
+        IssuedToken issued = issueFreshActivationToken(user, now);
         return new ProvisionAccessResult(
+                membership.getId(),
                 user.getId(),
                 academy.getId(),
                 command.role(),
@@ -120,11 +124,11 @@ public class AccessProvisioningService {
                 issued.expiresAt());
     }
 
-    private User findOrCreatePendingUser(ProvisionAcademyAccessCommand command) {
+    private User findOrCreatePendingUser(ProvisionAcademyAccessCommand command, Instant now) {
         Optional<User> existing = userRepository.findByEmailIgnoreCase(command.email());
         if (existing.isEmpty()) {
             return userRepository.save(
-                    User.createPendingActivation(command.name(), command.email(), false));
+                    User.createPendingActivation(command.name(), command.email(), false, now));
         }
         User user = existing.get();
         if (user.getStatus() == UserStatus.INACTIVE) {
@@ -133,23 +137,23 @@ public class AccessProvisioningService {
         return user;
     }
 
-    private void ensureActiveMembership(User user, Academy academy, MembershipRole role) {
+    private UserAcademyMembership ensureActiveMembership(
+            User user, Academy academy, MembershipRole role, Instant now) {
         Optional<UserAcademyMembership> existing =
                 membershipRepository.findByUserIdAndAcademyIdAndRole(
                         user.getId(), academy.getId(), role);
         if (existing.isEmpty()) {
-            membershipRepository.save(UserAcademyMembership.grant(user, academy, role));
-            return;
+            return membershipRepository.save(UserAcademyMembership.grant(user, academy, role, now));
         }
         UserAcademyMembership membership = existing.get();
         if (membership.isActive()) {
             throw new ConflictException("Vínculo ativo já existe para este usuário na academia.");
         }
-        membership.reactivate();
+        membership.reactivate(now);
+        return membership;
     }
 
-    private IssuedToken issueFreshActivationToken(User user) {
-        Instant now = Instant.now(clock);
+    private IssuedToken issueFreshActivationToken(User user, Instant now) {
         activationTokenRepository.revokeOpenTokensByUserId(user.getId(), now);
 
         String rawToken = ActivationTokenCrypto.generateRawToken();
