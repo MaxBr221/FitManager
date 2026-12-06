@@ -181,7 +181,18 @@ uma vez.
 
 ## 3. Academias e profissionais (ACA)
 
--   [ ] ACA-01 (P0) Criar cadastro de academia.
+-   [x] ACA-01 (P0) Criar cadastro de academia. *(Concluído com
+    migration Flyway `V4` adicionando colunas opcionais `email`, `phone` e
+    `address` além do índice `(active, name, id)` sem unicidade global em
+    `academies.name`, normalização textual em `DomainText`, extensão da
+    entidade `Academy` e consultas ordenadas em `AcademyRepository`,
+    serviço `AcademyService` com `Clock` UTC, API REST administrativa
+    `/api/v1/admin/academies` protegida com `@RequirePlatformAdmin` (`POST`,
+    `GET` com filtro `?active`, `GET /{academyId}`, `PUT /{academyId}`,
+    `PATCH /{academyId}/deactivate` e `PATCH /{academyId}/reactivate`) e
+    suíte completa unitária, `@WebMvcTest` e Testcontainers PostgreSQL com
+    cascata imediata de desativação/reativação em `/api/v1/auth/me` e
+    `@RequireAcademyMember` validada.)*
 -   [ ] ACA-02 (P0) Criar vínculo entre profissional e academia.
 -   [ ] ACA-03 (P0) Criar gestão básica de profissionais.
 -   [ ] ACA-04 (P0) Permitir desativar profissional sem apagar

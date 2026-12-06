@@ -22,4 +22,23 @@ public final class DomainText {
         }
         return trimmed;
     }
+
+    public static String normalizeOptional(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    public static String normalizeOptionalWithMaxLength(
+            String value, int maxLength, String maxLengthMessage) {
+        String trimmed = normalizeOptional(value);
+        if (trimmed == null) {
+            return null;
+        }
+        if (trimmed.length() > maxLength) {
+            throw new BusinessRuleException(maxLengthMessage);
+        }
+        return trimmed;
+    }
 }
