@@ -281,4 +281,138 @@ class ProfessionalManagementServiceTest {
                 .hasMessage("Academia inativa não pode reemitir convites.");
         verify(accessProvisioningService, never()).reissueActivationInvite(any(), any());
     }
+
+    @Test
+    void deactivatesAndReactivatesProfessionalsIdempotentlyWithSelfAndStatusGuards() {
+        Academy academy = Academy.create("FitManager Norte");
+        AcademyScope professionalScope =
+                new AcademyScope(academy.getId(), Set.of(MembershipRole.PROFESSIONAL));
+        AcademyScope studentScope =
+                new AcademyScope(academy.getId(), Set.of(MembershipRole.STUDENT));
+        User ana =
+                User.createActive(
+                        "Ana Paula",
+                        "ana.paula@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership membership =
+                UserAcademyMembership.grant(
+                        ana, academy, MembershipRole.PROFESSIONAL, FIXED_NOW.minusSeconds(120));
+        UUID actingOtherUserId = UUID.randomUUID();
+
+        when(academyRepository.findById(academy.getId())).thenReturn(Optional.of(academy));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        membership.getId(), academy.getId(), MembershipRole.PROFESSIONAL))
+                .thenReturn(Optional.of(membership));
+
+        assertThatThrownBy(
+                        () ->
+                                service.deactivateInAcademy(
+                                        professionalScope, ana.getId(), membership.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(
+                        "Não é permitido desativar o próprio vínculo profissional pelo escopo da"
+                                + " academia.");
+        assertThat(membership.isActive()).isTrue();
+
+        assertThatThrownBy(
+                        () ->
+                                service.deactivateInAcademy(
+                                        studentScope, actingOtherUserId, membership.getId()))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.deactivateByPlatformAdmin(
+                                        false, academy.getId(), membership.getId()))
+                .isInstanceOf(ForbiddenException.class);
+
+        UUID foreignMembershipId = UUID.randomUUID();
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        foreignMembershipId, academy.getId(), MembershipRole.PROFESSIONAL))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(
+                        () ->
+                                service.deactivateInAcademy(
+                                        professionalScope, actingOtherUserId, foreignMembershipId))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Profissional não encontrado.");
+
+        ProfessionalResponse deactivated =
+                service.deactivateInAcademy(
+                        professionalScope, actingOtherUserId, membership.getId());
+        assertThat(deactivated.active()).isFalse();
+        assertThat(deactivated.deactivatedAt()).isEqualTo(FIXED_NOW);
+        assertThat(deactivated.updatedAt()).isEqualTo(FIXED_NOW);
+
+        ProfessionalManagementService laterService =
+                new ProfessionalManagementService(
+                        academyRepository,
+                        membershipRepository,
+                        accessProvisioningService,
+                        Clock.fixed(FIXED_NOW.plusSeconds(300), ZoneOffset.UTC));
+
+        ProfessionalResponse deactivatedAgain =
+                laterService.deactivateByPlatformAdmin(true, academy.getId(), membership.getId());
+        assertThat(deactivatedAgain.active()).isFalse();
+        assertThat(deactivatedAgain.deactivatedAt()).isEqualTo(FIXED_NOW);
+        assertThat(deactivatedAgain.updatedAt()).isEqualTo(FIXED_NOW);
+
+        ProfessionalResponse reactivated =
+                service.reactivateInAcademy(professionalScope, membership.getId());
+        assertThat(reactivated.active()).isTrue();
+        assertThat(reactivated.deactivatedAt()).isNull();
+        assertThat(reactivated.updatedAt()).isEqualTo(FIXED_NOW);
+
+        ProfessionalResponse reactivatedAgain =
+                laterService.reactivateInAcademy(professionalScope, membership.getId());
+        assertThat(reactivatedAgain.active()).isTrue();
+        assertThat(reactivatedAgain.deactivatedAt()).isNull();
+        assertThat(reactivatedAgain.updatedAt()).isEqualTo(FIXED_NOW);
+
+        ProfessionalResponse adminDeactivated =
+                service.deactivateByPlatformAdmin(true, academy.getId(), membership.getId());
+        assertThat(adminDeactivated.active()).isFalse();
+
+        ProfessionalResponse adminReactivated =
+                service.reactivateByPlatformAdmin(true, academy.getId(), membership.getId());
+        assertThat(adminReactivated.active()).isTrue();
+
+        User inactiveUser =
+                User.createActive(
+                        "Usuario Desativado",
+                        "inativo@fitmanager.com",
+                        TestPasswordHashes.ALTERNATE_BCRYPT_HASH,
+                        false);
+        inactiveUser.deactivate();
+        UserAcademyMembership inactiveUserMembership =
+                UserAcademyMembership.grant(
+                        inactiveUser, academy, MembershipRole.PROFESSIONAL, FIXED_NOW.minusSeconds(60));
+        inactiveUserMembership.deactivate(FIXED_NOW.minusSeconds(30));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        inactiveUserMembership.getId(),
+                        academy.getId(),
+                        MembershipRole.PROFESSIONAL))
+                .thenReturn(Optional.of(inactiveUserMembership));
+
+        assertThatThrownBy(
+                        () ->
+                                service.reactivateByPlatformAdmin(
+                                        true, academy.getId(), inactiveUserMembership.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Conta desativada não pode ter vínculo profissional reativado.");
+
+        academy.deactivate(FIXED_NOW);
+        assertThatThrownBy(
+                        () ->
+                                service.deactivateByPlatformAdmin(
+                                        true, academy.getId(), membership.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Academia inativa não permite alterar profissionais.");
+        assertThatThrownBy(
+                        () ->
+                                service.reactivateByPlatformAdmin(
+                                        true, academy.getId(), membership.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Academia inativa não permite alterar profissionais.");
+    }
 }

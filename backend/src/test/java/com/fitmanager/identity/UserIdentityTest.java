@@ -133,9 +133,15 @@ class UserIdentityTest {
                         Instant.parse("2026-12-03T10:00:00Z"));
         assertThat(profB.getCreatedAt()).isEqualTo(Instant.parse("2026-12-03T10:00:00Z"));
 
-        profB.deactivate();
+        Instant deactivatedAt = Instant.parse("2026-12-03T11:00:00Z");
+        profB.deactivate(deactivatedAt);
         assertThat(profB.isActive()).isFalse();
-        assertThat(profB.getDeactivatedAt()).isNotNull();
+        assertThat(profB.getDeactivatedAt()).isEqualTo(deactivatedAt);
+        assertThat(profB.getUpdatedAt()).isEqualTo(deactivatedAt);
+
+        profB.deactivate(deactivatedAt.plusSeconds(60));
+        assertThat(profB.getDeactivatedAt()).isEqualTo(deactivatedAt);
+        assertThat(profB.getUpdatedAt()).isEqualTo(deactivatedAt);
 
         List<AcademyMembership> activeTenancyMemberships =
                 List.of(profA, studentA, profB).stream()
@@ -151,6 +157,10 @@ class UserIdentityTest {
         profB.reactivate(reactivatedAt);
         assertThat(profB.isActive()).isTrue();
         assertThat(profB.getDeactivatedAt()).isNull();
+        assertThat(profB.getUpdatedAt()).isEqualTo(reactivatedAt);
+
+        profB.reactivate(reactivatedAt.plusSeconds(30));
+        assertThat(profB.isActive()).isTrue();
         assertThat(profB.getUpdatedAt()).isEqualTo(reactivatedAt);
 
         Instant touchedAt = Instant.parse("2026-12-03T12:30:00Z");

@@ -22,6 +22,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -29,16 +30,19 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Listagem, consulta, edição cadastral e reemissão de convite para profissionais vinculados. */
+/**
+ * Listagem, consulta, edição cadastral, reemissão de convite e desativação/reativação de
+ * profissionais vinculados.
+ */
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @SecurityRequirement(name = "bearerAuth")
 @Tag(
         name = "Gestão de Profissionais",
         description =
-                "Consulta, listagem, atualização cadastral e reemissão de convites para"
-                        + " profissionais no escopo da academia ou pelo Administrador da"
-                        + " Plataforma.")
+                "Consulta, listagem, atualização cadastral, reemissão de convites e"
+                        + " desativação/reativação de profissionais no escopo da academia ou pelo"
+                        + " Administrador da Plataforma.")
 public class ProfessionalManagementController {
 
     private final ProfessionalManagementService professionalManagementService;
@@ -214,6 +218,96 @@ public class ProfessionalManagementController {
         return professionalManagementService.reissueInviteInAcademy(academyScope, membershipId);
     }
 
+    @PatchMapping("/api/v1/professionals/{membershipId}/deactivate")
+    @RequireAcademyProfessional
+    @Operation(
+            summary = "Desativar vínculo profissional na academia preservando histórico",
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                            required = false,
+                            description =
+                                    "UUID da academia quando o profissional possui múltiplos"
+                                            + " vínculos ativos."))
+    @ApiResponses({
+        @ApiResponse(
+                responseCode = "200",
+                description = "Vínculo profissional desativado com sucesso."),
+        @ApiResponse(
+                responseCode = "400",
+                description = "Identificador ou cabeçalho X-Academy-Id inválidos.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token Bearer ausente ou inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description = "Acesso restrito a profissional ativo na academia selecionada.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "404",
+                description = "Profissional não encontrado.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description =
+                        "Autodesativação não permitida, academia inativa ou escopo ambíguo.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public ProfessionalResponse deactivateInAcademy(
+            @Parameter(hidden = true) AcademyScope academyScope,
+            @PathVariable UUID membershipId,
+            @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        return professionalManagementService.deactivateInAcademy(
+                academyScope, requireAuthenticatedUser(authenticatedUser).getUserId(), membershipId);
+    }
+
+    @PatchMapping("/api/v1/professionals/{membershipId}/reactivate")
+    @RequireAcademyProfessional
+    @Operation(
+            summary = "Reativar vínculo profissional desativado na academia",
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                            required = false,
+                            description =
+                                    "UUID da academia quando o profissional possui múltiplos"
+                                            + " vínculos ativos."))
+    @ApiResponses({
+        @ApiResponse(
+                responseCode = "200",
+                description = "Vínculo profissional reativado com sucesso."),
+        @ApiResponse(
+                responseCode = "400",
+                description = "Identificador ou cabeçalho X-Academy-Id inválidos.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token Bearer ausente ou inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description = "Acesso restrito a profissional ativo na academia selecionada.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "404",
+                description = "Profissional não encontrado.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description =
+                        "Academia inativa, conta de usuário desativada ou escopo ambíguo.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public ProfessionalResponse reactivateInAcademy(
+            @Parameter(hidden = true) AcademyScope academyScope,
+            @PathVariable UUID membershipId) {
+        return professionalManagementService.reactivateInAcademy(academyScope, membershipId);
+    }
+
     @GetMapping("/api/v1/admin/academies/{academyId}/professionals")
     @RequirePlatformAdmin
     @Operation(
@@ -355,10 +449,92 @@ public class ProfessionalManagementController {
                 requirePlatformAdminFlag(authenticatedUser), academyId, membershipId);
     }
 
-    private static boolean requirePlatformAdminFlag(AuthenticatedUser authenticatedUser) {
+    @PatchMapping("/api/v1/admin/academies/{academyId}/professionals/{membershipId}/deactivate")
+    @RequirePlatformAdmin
+    @Operation(
+            summary =
+                    "Desativar vínculo profissional preservando histórico pelo Administrador da"
+                            + " Plataforma")
+    @ApiResponses({
+        @ApiResponse(
+                responseCode = "200",
+                description = "Vínculo profissional desativado com sucesso."),
+        @ApiResponse(
+                responseCode = "400",
+                description = "Identificador inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token Bearer ausente ou inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description = "Acesso restrito a administrador da plataforma.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "404",
+                description = "Academia ou profissional não encontrado.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description = "Academia inativa.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public ProfessionalResponse deactivateByPlatformAdmin(
+            @PathVariable UUID academyId,
+            @PathVariable UUID membershipId,
+            @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        return professionalManagementService.deactivateByPlatformAdmin(
+                requirePlatformAdminFlag(authenticatedUser), academyId, membershipId);
+    }
+
+    @PatchMapping("/api/v1/admin/academies/{academyId}/professionals/{membershipId}/reactivate")
+    @RequirePlatformAdmin
+    @Operation(
+            summary =
+                    "Reativar vínculo profissional desativado pelo Administrador da Plataforma")
+    @ApiResponses({
+        @ApiResponse(
+                responseCode = "200",
+                description = "Vínculo profissional reativado com sucesso."),
+        @ApiResponse(
+                responseCode = "400",
+                description = "Identificador inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token Bearer ausente ou inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description = "Acesso restrito a administrador da plataforma.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "404",
+                description = "Academia ou profissional não encontrado.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description = "Academia inativa ou conta de usuário desativada.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public ProfessionalResponse reactivateByPlatformAdmin(
+            @PathVariable UUID academyId,
+            @PathVariable UUID membershipId,
+            @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        return professionalManagementService.reactivateByPlatformAdmin(
+                requirePlatformAdminFlag(authenticatedUser), academyId, membershipId);
+    }
+
+    private static AuthenticatedUser requireAuthenticatedUser(
+            AuthenticatedUser authenticatedUser) {
         if (authenticatedUser == null) {
             throw new UnauthorizedException("Token de autenticação ausente ou inválido.");
         }
-        return authenticatedUser.isPlatformAdmin();
+        return authenticatedUser;
+    }
+
+    private static boolean requirePlatformAdminFlag(AuthenticatedUser authenticatedUser) {
+        return requireAuthenticatedUser(authenticatedUser).isPlatformAdmin();
     }
 }

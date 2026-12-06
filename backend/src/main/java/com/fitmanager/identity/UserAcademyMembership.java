@@ -77,8 +77,12 @@ public class UserAcademyMembership {
     }
 
     public void deactivate() {
+        deactivate(Instant.now());
+    }
+
+    public void deactivate(Instant now) {
+        Objects.requireNonNull(now, "now não pode ser nulo.");
         if (this.active) {
-            Instant now = Instant.now();
             this.active = false;
             this.deactivatedAt = now;
             this.updatedAt = now;

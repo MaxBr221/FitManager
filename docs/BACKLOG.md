@@ -223,8 +223,20 @@ uma vez.
     `/api/v1/admin/academies/{academyId}/professionals` em
     `ProfessionalManagementController`, e suíte completa unitária,
     `@WebMvcTest` e Testcontainers PostgreSQL validada.)*
--   [ ] ACA-04 (P0) Permitir desativar profissional sem apagar
-    histórico.
+-   [x] ACA-04 (P0) Permitir desativar profissional sem apagar
+    histórico. *(Concluído com sobrecarga determinística e idempotente
+    `UserAcademyMembership.deactivate(Instant)`, operações
+    `deactivateInAcademy` / `deactivateByPlatformAdmin` /
+    `reactivateInAcademy` / `reactivateByPlatformAdmin` em
+    `ProfessionalManagementService` com bloqueio `422` de
+    autodesativação no escopo local, preservação da conta `User`, do
+    histórico em `academy_memberships` e dos vínculos em outras academias,
+    guardas `422` em academia inativa e conta `UserStatus.INACTIVE` na
+    reativação, endpoints `PATCH .../deactivate` e `PATCH .../reactivate`
+    em `/api/v1/professionals/{membershipId}` e
+    `/api/v1/admin/academies/{academyId}/professionals/{membershipId}`, e
+    suíte unitária, `@WebMvcTest` e Testcontainers PostgreSQL validando
+    cascata imediata em `/api/v1/auth/me` sem reemitir JWT.)*
 -   [ ] ACA-05 (P1) Criar visão administrativa da academia.
 -   [ ] ACA-06 (P1) Registrar ações administrativas relevantes.
 

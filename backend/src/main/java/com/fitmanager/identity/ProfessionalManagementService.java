@@ -15,7 +15,10 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Gestão cadastral básica e reemissão de convite para profissionais vinculados a uma academia. */
+/**
+ * Gestão cadastral básica, reemissão de convite e controle de desativação/reativação para
+ * profissionais vinculados a uma academia.
+ */
 @Service
 @Transactional
 public class ProfessionalManagementService {
@@ -105,6 +108,38 @@ public class ProfessionalManagementService {
         return reissueInviteForAcademy(academyId, membershipId);
     }
 
+    public ProfessionalResponse deactivateInAcademy(
+            AcademyScope scope, UUID actingUserId, UUID membershipId) {
+        Objects.requireNonNull(scope, "scope não pode ser nulo.");
+        requireProfessionalRole(scope);
+        Objects.requireNonNull(actingUserId, "actingUserId não pode ser nulo.");
+        Objects.requireNonNull(membershipId, "membershipId não pode ser nulo.");
+        return deactivateProfessional(scope.academyId(), membershipId, actingUserId);
+    }
+
+    public ProfessionalResponse deactivateByPlatformAdmin(
+            boolean platformAdmin, UUID academyId, UUID membershipId) {
+        requirePlatformAdmin(platformAdmin);
+        Objects.requireNonNull(academyId, "academyId não pode ser nulo.");
+        Objects.requireNonNull(membershipId, "membershipId não pode ser nulo.");
+        return deactivateProfessional(academyId, membershipId, null);
+    }
+
+    public ProfessionalResponse reactivateInAcademy(AcademyScope scope, UUID membershipId) {
+        Objects.requireNonNull(scope, "scope não pode ser nulo.");
+        requireProfessionalRole(scope);
+        Objects.requireNonNull(membershipId, "membershipId não pode ser nulo.");
+        return reactivateProfessional(scope.academyId(), membershipId);
+    }
+
+    public ProfessionalResponse reactivateByPlatformAdmin(
+            boolean platformAdmin, UUID academyId, UUID membershipId) {
+        requirePlatformAdmin(platformAdmin);
+        Objects.requireNonNull(academyId, "academyId não pode ser nulo.");
+        Objects.requireNonNull(membershipId, "membershipId não pode ser nulo.");
+        return reactivateProfessional(academyId, membershipId);
+    }
+
     private List<ProfessionalResponse> listForAcademy(UUID academyId, Boolean activeFilter) {
         requireExistingAcademy(academyId);
         List<UserAcademyMembership> memberships =
@@ -129,11 +164,8 @@ public class ProfessionalManagementService {
             UUID membershipId,
             UpdateProfessionalCommand command,
             boolean allowMultiAcademyRename) {
-        Academy academy = requireExistingAcademy(academyId);
-        UserAcademyMembership membership = requireProfessionalMembership(academyId, membershipId);
-        if (!academy.isActive()) {
-            throw new BusinessRuleException("Academia inativa não permite alterar profissionais.");
-        }
+        UserAcademyMembership membership =
+                requireActiveAcademyAndProfessionalMembership(academyId, membershipId);
         if (!membership.isActive()) {
             throw new BusinessRuleException("Vínculo profissional inativo não pode ser editado.");
         }
@@ -166,6 +198,41 @@ public class ProfessionalManagementService {
                 membership.getUser().getStatus(),
                 result.activationToken(),
                 result.expiresAt());
+    }
+
+    private ProfessionalResponse deactivateProfessional(
+            UUID academyId, UUID membershipId, UUID restrictedSelfUserId) {
+        UserAcademyMembership membership =
+                requireActiveAcademyAndProfessionalMembership(academyId, membershipId);
+        if (restrictedSelfUserId != null
+                && restrictedSelfUserId.equals(membership.getUser().getId())) {
+            throw new BusinessRuleException(
+                    "Não é permitido desativar o próprio vínculo profissional pelo escopo da"
+                            + " academia.");
+        }
+        membership.deactivate(Instant.now(clock));
+        return ProfessionalResponse.from(membership);
+    }
+
+    private ProfessionalResponse reactivateProfessional(UUID academyId, UUID membershipId) {
+        UserAcademyMembership membership =
+                requireActiveAcademyAndProfessionalMembership(academyId, membershipId);
+        if (membership.getUser().getStatus() == UserStatus.INACTIVE) {
+            throw new BusinessRuleException(
+                    "Conta desativada não pode ter vínculo profissional reativado.");
+        }
+        membership.reactivate(Instant.now(clock));
+        return ProfessionalResponse.from(membership);
+    }
+
+    private UserAcademyMembership requireActiveAcademyAndProfessionalMembership(
+            UUID academyId, UUID membershipId) {
+        Academy academy = requireExistingAcademy(academyId);
+        UserAcademyMembership membership = requireProfessionalMembership(academyId, membershipId);
+        if (!academy.isActive()) {
+            throw new BusinessRuleException("Academia inativa não permite alterar profissionais.");
+        }
+        return membership;
     }
 
     private static void requireProfessionalRole(AcademyScope scope) {

@@ -1,6 +1,7 @@
 package com.fitmanager.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -14,8 +15,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fitmanager.academy.Academy;
 import com.fitmanager.academy.AcademyRepository;
 import com.fitmanager.common.tenancy.MembershipRole;
+import com.fitmanager.security.SecurityAuthorizationService;
 import com.fitmanager.support.IntegrationTest;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,7 +67,7 @@ class ProfessionalManagementIntegrationTest {
     }
 
     @Test
-    void managesProfessionalsWithCrossAcademyIsolationUpdateGuardsAndInviteReissuance(
+    void managesProfessionalsLifecycleWithIsolationReissuanceAndDeactivationCascade(
             CapturedOutput output) throws Exception {
         int logBaseline = output.getOut().length();
         String adminPassword = "AdminPassword!2026";
@@ -268,7 +273,173 @@ class ProfessionalManagementIntegrationTest {
                 .andExpect(jsonPath("$.name").value("Eduardo Gomes"))
                 .andExpect(jsonPath("$.email").value("edu@fit.com"));
 
-        // 5. Academia desativada permite leitura histórica pelo Admin e bloqueia mutações
+        // 5. Desativação e reativação idempotente preservando histórico, conta User e outras academias
+        mockMvc.perform(
+                        patch("/api/v1/professionals/{id}/deactivate", eduardoAMembershipId)
+                                .header("Authorization", "Bearer " + eduardoToken)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyAId.toString()))
+                .andExpect(status().isUnprocessableEntity());
+
+        MvcResult deactivatedEduardoA =
+                mockMvc.perform(
+                                patch(
+                                                "/api/v1/professionals/{id}/deactivate",
+                                                eduardoAMembershipId)
+                                        .header("Authorization", "Bearer " + anaToken))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.active").value(false))
+                        .andExpect(jsonPath("$.deactivatedAt").isNotEmpty())
+                        .andReturn();
+        String deactivatedAtTimestamp =
+                objectMapper
+                        .readTree(deactivatedEduardoA.getResponse().getContentAsString())
+                        .path("deactivatedAt")
+                        .asText();
+
+        MvcResult deactivatedEduardoASecond =
+                mockMvc.perform(
+                                patch("/api/v1/professionals/{id}/deactivate", eduardoAMembershipId)
+                                        .header("Authorization", "Bearer " + anaToken))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.active").value(false))
+                        .andExpect(jsonPath("$.deactivatedAt").isNotEmpty())
+                        .andReturn();
+        String secondDeactivatedAtTimestamp =
+                objectMapper
+                        .readTree(deactivatedEduardoASecond.getResponse().getContentAsString())
+                        .path("deactivatedAt")
+                        .asText();
+        assertThat(Instant.parse(secondDeactivatedAtTimestamp))
+                .isCloseTo(Instant.parse(deactivatedAtTimestamp), within(1, ChronoUnit.MICROS));
+
+        mockMvc.perform(
+                        patch("/api/v1/professionals/{id}/deactivate", eduardoAMembershipId)
+                                .header("Authorization", "Bearer " + anaToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false))
+                .andExpect(jsonPath("$.deactivatedAt").value(secondDeactivatedAtTimestamp));
+
+        // Mesmo JWT perde acesso em Academy A imediatamente, mas opera normalmente em Academy B
+        mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + eduardoToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.memberships.length()").value(1))
+                .andExpect(jsonPath("$.memberships[0].academyId").value(academyBId.toString()));
+
+        mockMvc.perform(
+                        get("/api/v1/professionals")
+                                .header("Authorization", "Bearer " + eduardoToken)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyAId.toString()))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/professionals").header("Authorization", "Bearer " + eduardoToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].membershipId").value(eduardoBMembershipId.toString()));
+
+        // Histórico preservado e reativação restaura acesso em Academy A sem reemitir JWT
+        mockMvc.perform(
+                        get("/api/v1/professionals")
+                                .param("active", "false")
+                                .header("Authorization", "Bearer " + anaToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].active").value(false))
+                .andExpect(jsonPath("$[0].deactivatedAt").isNotEmpty())
+                .andExpect(jsonPath("$[1].active").value(false))
+                .andExpect(jsonPath("$[1].deactivatedAt").isNotEmpty());
+
+        MvcResult reactivatedEduardoA =
+                mockMvc.perform(
+                                patch(
+                                                "/api/v1/professionals/{id}/reactivate",
+                                                eduardoAMembershipId)
+                                        .header("Authorization", "Bearer " + anaToken))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.active").value(true))
+                        .andExpect(jsonPath("$.deactivatedAt").value(Matchers.nullValue()))
+                        .andReturn();
+        String firstReactivatedUpdatedAt =
+                objectMapper
+                        .readTree(reactivatedEduardoA.getResponse().getContentAsString())
+                        .path("updatedAt")
+                        .asText();
+
+        MvcResult reactivatedEduardoASecond =
+                mockMvc.perform(
+                                patch(
+                                                "/api/v1/professionals/{id}/reactivate",
+                                                eduardoAMembershipId)
+                                        .header("Authorization", "Bearer " + anaToken))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.active").value(true))
+                        .andExpect(jsonPath("$.deactivatedAt").value(Matchers.nullValue()))
+                        .andReturn();
+        String secondReactivatedUpdatedAt =
+                objectMapper
+                        .readTree(reactivatedEduardoASecond.getResponse().getContentAsString())
+                        .path("updatedAt")
+                        .asText();
+        assertThat(Instant.parse(secondReactivatedUpdatedAt))
+                .isCloseTo(
+                        Instant.parse(firstReactivatedUpdatedAt), within(1, ChronoUnit.MICROS));
+
+        mockMvc.perform(
+                        patch("/api/v1/professionals/{id}/reactivate", eduardoAMembershipId)
+                                .header("Authorization", "Bearer " + anaToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.updatedAt").value(secondReactivatedUpdatedAt));
+
+        mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + eduardoToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.memberships.length()").value(2));
+
+        // Admin desativa e reativa qualquer profissional e respeita bloqueio para User INACTIVE
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/admin/academies/{academyId}/professionals/{id}/deactivate",
+                                        academyAId,
+                                        brunoMembershipId)
+                                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/admin/academies/{academyId}/professionals/{id}/reactivate",
+                                        academyAId,
+                                        brunoMembershipId)
+                                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true));
+
+        String inactiveGlobalPassword = "InactiveUser!2026";
+        User inactiveGlobalUser =
+                User.createActive(
+                        "Usuario Suspenso",
+                        "suspenso@fit.com",
+                        passwordEncoder.encode(inactiveGlobalPassword),
+                        false);
+        inactiveGlobalUser.deactivate();
+        inactiveGlobalUser = userRepository.saveAndFlush(inactiveGlobalUser);
+        UserAcademyMembership suspendedMembership =
+                UserAcademyMembership.grant(
+                        inactiveGlobalUser, academyA, MembershipRole.PROFESSIONAL);
+        suspendedMembership.deactivate();
+        UUID suspendedMembershipId = membershipRepository.saveAndFlush(suspendedMembership).getId();
+
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/admin/academies/{academyId}/professionals/{id}/reactivate",
+                                        academyAId,
+                                        suspendedMembershipId)
+                                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isUnprocessableEntity());
+
+        // 6. Academia desativada permite leitura histórica pelo Admin e bloqueia mutações
         mockMvc.perform(
                         patch("/api/v1/admin/academies/{id}/deactivate", academyBId)
                                 .header("Authorization", "Bearer " + adminToken))
@@ -301,8 +472,25 @@ class ProfessionalManagementIntegrationTest {
                                 .content("{\"name\":\"Bloqueado\"}"))
                 .andExpect(status().isUnprocessableEntity());
 
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/admin/academies/{academyId}/professionals/{id}/deactivate",
+                                        academyBId,
+                                        eduardoBMembershipId)
+                                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isUnprocessableEntity());
+
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/admin/academies/{academyId}/professionals/{id}/reactivate",
+                                        academyBId,
+                                        eduardoBMembershipId)
+                                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isUnprocessableEntity());
+
         String logs = output.getOut().substring(logBaseline);
         assertThat(logs)
+                .doesNotContain(inactiveGlobalPassword)
                 .doesNotContain(adminPassword)
                 .doesNotContain(anaPassword)
                 .doesNotContain(brunoPassword)

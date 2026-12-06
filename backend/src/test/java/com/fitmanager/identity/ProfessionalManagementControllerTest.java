@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -92,6 +93,16 @@ class ProfessionalManagementControllerTest {
         mockMvc.perform(
                         get("/api/v1/admin/academies/{academyId}/professionals", academyA.getId()))
                 .andExpect(status().isUnauthorized());
+        mockMvc.perform(patch("/api/v1/professionals/{id}/deactivate", membershipId))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(patch("/api/v1/professionals/{id}/reactivate", membershipId))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(
+                        patch(
+                                "/api/v1/admin/academies/{academyId}/professionals/{id}/deactivate",
+                                academyA.getId(),
+                                membershipId))
+                .andExpect(status().isUnauthorized());
 
         Authentication adminAuth = platformAdminAuth();
         Authentication professionalAuth = singleProfessionalAuth(academyA);
@@ -115,8 +126,24 @@ class ProfessionalManagementControllerTest {
                         post("/api/v1/professionals/{id}/reissue-invite", membershipId)
                                 .with(authentication(studentAuth)))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        patch("/api/v1/professionals/{id}/deactivate", membershipId)
+                                .with(authentication(studentAuth)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        patch("/api/v1/professionals/{id}/reactivate", membershipId)
+                                .with(authentication(studentAuth)))
+                .andExpect(status().isForbidden());
 
         mockMvc.perform(get("/api/v1/professionals").with(authentication(adminAuth)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        patch("/api/v1/professionals/{id}/deactivate", membershipId)
+                                .with(authentication(adminAuth)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        patch("/api/v1/professionals/{id}/reactivate", membershipId)
+                                .with(authentication(adminAuth)))
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(
@@ -146,6 +173,20 @@ class ProfessionalManagementControllerTest {
                                         membershipId)
                                 .with(authentication(professionalAuth)))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/admin/academies/{academyId}/professionals/{id}/deactivate",
+                                        academyA.getId(),
+                                        membershipId)
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/admin/academies/{academyId}/professionals/{id}/reactivate",
+                                        academyA.getId(),
+                                        membershipId)
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isForbidden());
 
         mockMvc.perform(get("/api/v1/professionals").with(authentication(multiAcademyAuth)))
                 .andExpect(status().isUnprocessableEntity());
@@ -163,12 +204,16 @@ class ProfessionalManagementControllerTest {
                                         SecurityAuthorizationService.ACADEMY_ID_HEADER,
                                         academyA.getId().toString()))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        patch("/api/v1/professionals/{id}/deactivate", "uuid-invalido")
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isBadRequest());
 
         verifyNoInteractions(professionalManagementService);
     }
 
     @Test
-    void handlesListGetUpdateReissueInviteValidationErrorsAndDoesNotLeakSensitiveTokens(
+    void handlesProfessionalsManagementLifecycleValidationAndErrors(
             CapturedOutput output) throws Exception {
         int logBaseline = output.getOut().length();
         Academy academyA = Academy.create("Academia A");
@@ -383,6 +428,100 @@ class ProfessionalManagementControllerTest {
 
         verify(professionalManagementService)
                 .listInAcademy(academyBScope, true);
+
+        UUID actingUserId =
+                ((AuthenticatedUser) professionalAuth.getPrincipal()).getUserId();
+        Instant deactivatedAt = updatedAt.plusSeconds(120);
+        ProfessionalResponse deactivatedSummary =
+                new ProfessionalResponse(
+                        membershipId,
+                        userId,
+                        academyA.getId(),
+                        "Ana Atualizada",
+                        "ana@fitmanager.com",
+                        MembershipRole.PROFESSIONAL,
+                        false,
+                        UserStatus.ACTIVE,
+                        createdAt,
+                        deactivatedAt,
+                        deactivatedAt);
+        when(professionalManagementService.deactivateInAcademy(
+                        academyAScope, actingUserId, membershipId))
+                .thenReturn(deactivatedSummary);
+        mockMvc.perform(
+                        patch("/api/v1/professionals/{id}/deactivate", membershipId)
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false))
+                .andExpect(jsonPath("$.deactivatedAt").value(deactivatedAt.toString()));
+
+        when(professionalManagementService.reactivateInAcademy(academyAScope, membershipId))
+                .thenReturn(updatedSummary);
+        mockMvc.perform(
+                        patch("/api/v1/professionals/{id}/reactivate", membershipId)
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.deactivatedAt").value(Matchers.nullValue()));
+
+        when(professionalManagementService.deactivateByPlatformAdmin(
+                        true, academyA.getId(), membershipId))
+                .thenReturn(deactivatedSummary);
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/admin/academies/{academyId}/professionals/{id}/deactivate",
+                                        academyA.getId(),
+                                        membershipId)
+                                .with(authentication(adminAuth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+
+        when(professionalManagementService.reactivateByPlatformAdmin(
+                        true, academyA.getId(), membershipId))
+                .thenReturn(updatedSummary);
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/admin/academies/{academyId}/professionals/{id}/reactivate",
+                                        academyA.getId(),
+                                        membershipId)
+                                .with(authentication(adminAuth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true));
+
+        UUID multiUserId =
+                ((AuthenticatedUser) multiAcademyAuth.getPrincipal()).getUserId();
+        when(professionalManagementService.deactivateInAcademy(
+                        academyBScope, multiUserId, membershipId))
+                .thenReturn(deactivatedSummary);
+        mockMvc.perform(
+                        patch("/api/v1/professionals/{id}/deactivate", membershipId)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyB.getId().toString())
+                                .with(authentication(multiAcademyAuth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+
+        when(professionalManagementService.deactivateInAcademy(
+                        academyAScope, actingUserId, foreignMembershipId))
+                .thenThrow(new ResourceNotFoundException("Profissional não encontrado."));
+        mockMvc.perform(
+                        patch("/api/v1/professionals/{id}/deactivate", foreignMembershipId)
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+
+        when(professionalManagementService.deactivateInAcademy(
+                        academyAScope, actingUserId, membershipId))
+                .thenThrow(
+                        new BusinessRuleException(
+                                "Não é permitido desativar o próprio vínculo profissional pelo"
+                                        + " escopo da academia."));
+        mockMvc.perform(
+                        patch("/api/v1/professionals/{id}/deactivate", membershipId)
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value(422));
 
         String logs = output.getOut().substring(logBaseline);
         assertThat(logs).doesNotContain(secretInviteToken);
