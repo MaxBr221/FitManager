@@ -207,7 +207,22 @@ uma vez.
     em `ProfessionalMembershipController`, e suíte completa unitária,
     `@WebMvcTest` e Testcontainers PostgreSQL validando ativação,
     multi-academia, `401`/`403`/`404`/`409`/`422` e logs sem segredos.)*
--   [ ] ACA-03 (P0) Criar gestão básica de profissionais.
+-   [x] ACA-03 (P0) Criar gestão básica de profissionais. *(Concluído com
+    extensão de `User.rename`, `UserAcademyMembership.markUpdated`,
+    consultas `JOIN FETCH` determinísticas e filtro anti-enumeração por
+    `(membershipId, academyId, role)` em
+    `UserAcademyMembershipRepository`, consolidação de
+    `reissueActivationInviteForPendingMembership` em
+    `AccessProvisioningService`, serviço compartilhado
+    `ProfessionalManagementService` (`AcademyScope` com papel
+    `PROFESSIONAL`, guarda multi-academia na edição pelo escopo local vs
+    governança Admin, preservação de `email` imutável e leitura histórica
+    em academia desativada), endpoints `GET`, `GET /{membershipId}`,
+    `PUT /{membershipId}` e `POST /{membershipId}/reissue-invite` em
+    `/api/v1/professionals` e
+    `/api/v1/admin/academies/{academyId}/professionals` em
+    `ProfessionalManagementController`, e suíte completa unitária,
+    `@WebMvcTest` e Testcontainers PostgreSQL validada.)*
 -   [ ] ACA-04 (P0) Permitir desativar profissional sem apagar
     histórico.
 -   [ ] ACA-05 (P1) Criar visão administrativa da academia.

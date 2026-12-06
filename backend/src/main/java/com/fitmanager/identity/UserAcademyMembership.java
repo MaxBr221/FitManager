@@ -98,6 +98,11 @@ public class UserAcademyMembership {
         }
     }
 
+    public void markUpdated(Instant now) {
+        Objects.requireNonNull(now, "now não pode ser nulo.");
+        this.updatedAt = now;
+    }
+
     /** Informa se vínculo e academia estão simultaneamente ativos. */
     public boolean isEffectivelyActive() {
         return active && academy.isActive();

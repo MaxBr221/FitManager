@@ -83,6 +83,22 @@ public class AccessProvisioningService {
                                                         found.getId(), academy.getId()))
                         .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado."));
 
+        return reissueForPendingUser(user, academy.getId());
+    }
+
+    public ReissueActivationResult reissueActivationInviteForPendingMembership(
+            UserAcademyMembership membership) {
+        Objects.requireNonNull(membership, "membership não pode ser nulo.");
+        if (!membership.getAcademy().isActive()) {
+            throw new BusinessRuleException("Academia inativa não pode reemitir convites.");
+        }
+        if (!membership.isActive()) {
+            throw new BusinessRuleException("Vínculo inativo não pode receber reemissão de convite.");
+        }
+        return reissueForPendingUser(membership.getUser(), membership.getAcademy().getId());
+    }
+
+    private ReissueActivationResult reissueForPendingUser(User user, UUID academyId) {
         if (user.getStatus() != UserStatus.PENDING_ACTIVATION) {
             throw new BusinessRuleException(
                     "Convite só pode ser reemitido para conta pendente de ativação.");
@@ -90,7 +106,7 @@ public class AccessProvisioningService {
 
         IssuedToken issued = issueFreshActivationToken(user, Instant.now(clock));
         return new ReissueActivationResult(
-                user.getId(), academy.getId(), issued.rawToken(), issued.expiresAt());
+                user.getId(), academyId, issued.rawToken(), issued.expiresAt());
     }
 
     private ProvisionAccessResult provisionForAcademy(

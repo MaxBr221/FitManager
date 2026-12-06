@@ -310,5 +310,49 @@ class AccessProvisioningServiceTest {
         assertThat(reissued.userId()).isEqualTo(pendingLocal.getId());
         assertThat(reissued.activationToken()).isNotBlank();
         assertThat(reissued.expiresAt()).isEqualTo(FIXED_NOW.plus(TTL));
+
+        UserAcademyMembership pendingMembership =
+                UserAcademyMembership.grant(
+                        pendingLocal, academyA, MembershipRole.PROFESSIONAL, FIXED_NOW);
+        ReissueActivationResult byMembership =
+                service.reissueActivationInviteForPendingMembership(pendingMembership);
+        assertThat(byMembership.userId()).isEqualTo(pendingLocal.getId());
+        assertThat(byMembership.academyId()).isEqualTo(academyA.getId());
+        assertThat(byMembership.activationToken()).isNotBlank();
+
+        pendingMembership.deactivate();
+        assertThatThrownBy(
+                        () -> service.reissueActivationInviteForPendingMembership(pendingMembership))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Vínculo inativo não pode receber reemissão de convite.");
+
+        User activeUser =
+                User.createActive(
+                        "Ativo", "ativo@fitmanager.com", TestPasswordHashes.VALID_BCRYPT_HASH, false);
+        UserAcademyMembership activeMembership =
+                UserAcademyMembership.grant(
+                        activeUser, academyA, MembershipRole.PROFESSIONAL, FIXED_NOW);
+        assertThatThrownBy(
+                        () -> service.reissueActivationInviteForPendingMembership(activeMembership))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Convite só pode ser reemitido para conta pendente de ativação.");
+
+        activeUser.deactivate();
+        assertThatThrownBy(
+                        () -> service.reissueActivationInviteForPendingMembership(activeMembership))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Convite só pode ser reemitido para conta pendente de ativação.");
+
+        Academy inactiveAcademy = Academy.create("Encerrada");
+        inactiveAcademy.deactivate();
+        UserAcademyMembership membershipInInactiveAcademy =
+                UserAcademyMembership.grant(
+                        pendingLocal, inactiveAcademy, MembershipRole.PROFESSIONAL, FIXED_NOW);
+        assertThatThrownBy(
+                        () ->
+                                service.reissueActivationInviteForPendingMembership(
+                                        membershipInInactiveAcademy))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Academia inativa não pode reemitir convites.");
     }
 }

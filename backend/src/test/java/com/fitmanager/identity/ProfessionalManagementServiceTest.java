@@ -1,0 +1,284 @@
+package com.fitmanager.identity;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.fitmanager.academy.Academy;
+import com.fitmanager.academy.AcademyRepository;
+import com.fitmanager.common.exception.BusinessRuleException;
+import com.fitmanager.common.exception.ForbiddenException;
+import com.fitmanager.common.exception.ResourceNotFoundException;
+import com.fitmanager.common.tenancy.AcademyScope;
+import com.fitmanager.common.tenancy.MembershipRole;
+import com.fitmanager.support.TestPasswordHashes;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+@Tag("unit")
+class ProfessionalManagementServiceTest {
+
+    private static final Instant FIXED_NOW = Instant.parse("2026-12-06T16:00:00Z");
+
+    private final AcademyRepository academyRepository = mock(AcademyRepository.class);
+    private final UserAcademyMembershipRepository membershipRepository =
+            mock(UserAcademyMembershipRepository.class);
+    private final AccessProvisioningService accessProvisioningService =
+            mock(AccessProvisioningService.class);
+    private final Clock clock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
+
+    private final ProfessionalManagementService service =
+            new ProfessionalManagementService(
+                    academyRepository, membershipRepository, accessProvisioningService, clock);
+
+    @Test
+    void listsAndConsultsProfessionalsWithinAcademyEnforcingAntiEnumerationAndAdminChecks() {
+        Academy academy = Academy.create("Academia Centro");
+        User ana =
+                User.createActive(
+                        "Ana Silva",
+                        "ana@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership membership =
+                UserAcademyMembership.grant(ana, academy, MembershipRole.PROFESSIONAL);
+
+        when(academyRepository.findById(academy.getId())).thenReturn(Optional.of(academy));
+        when(membershipRepository.findAllWithUserAndAcademyByAcademyIdAndRoleOrderByName(
+                        academy.getId(), MembershipRole.PROFESSIONAL))
+                .thenReturn(List.of(membership));
+        when(membershipRepository.findAllWithUserAndAcademyByAcademyIdAndRoleAndActiveOrderByName(
+                        academy.getId(), MembershipRole.PROFESSIONAL, true))
+                .thenReturn(List.of(membership));
+
+        AcademyScope professionalScope =
+                new AcademyScope(academy.getId(), Set.of(MembershipRole.PROFESSIONAL));
+        AcademyScope studentScope =
+                new AcademyScope(academy.getId(), Set.of(MembershipRole.STUDENT));
+
+        List<ProfessionalResponse> all = service.listInAcademy(professionalScope, null);
+        assertThat(all).hasSize(1);
+        assertThat(all.getFirst().membershipId()).isEqualTo(membership.getId());
+        assertThat(all.getFirst().name()).isEqualTo("Ana Silva");
+        assertThat(all.getFirst().email()).isEqualTo("ana@fitmanager.com");
+        assertThat(all.getFirst().role()).isEqualTo(MembershipRole.PROFESSIONAL);
+
+        List<ProfessionalResponse> activeOnly =
+                service.listByPlatformAdmin(true, academy.getId(), true);
+        assertThat(activeOnly).hasSize(1);
+
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        membership.getId(), academy.getId(), MembershipRole.PROFESSIONAL))
+                .thenReturn(Optional.of(membership));
+
+        ProfessionalResponse found =
+                service.getByIdInAcademy(professionalScope, membership.getId());
+        assertThat(found.userId()).isEqualTo(ana.getId());
+        assertThat(found.academyId()).isEqualTo(academy.getId());
+        assertThat(found.userStatus()).isEqualTo(UserStatus.ACTIVE);
+
+        assertThatThrownBy(() -> service.listInAcademy(studentScope, null))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Apenas profissionais ativos da academia podem gerenciar profissionais.");
+        assertThatThrownBy(() -> service.getByIdInAcademy(studentScope, membership.getId()))
+                .isInstanceOf(ForbiddenException.class);
+
+        UUID foreignOrStudentId = UUID.randomUUID();
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        foreignOrStudentId, academy.getId(), MembershipRole.PROFESSIONAL))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getByIdInAcademy(professionalScope, foreignOrStudentId))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Profissional não encontrado.");
+
+        UUID missingAcademyId = UUID.randomUUID();
+        when(academyRepository.findById(missingAcademyId)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.listByPlatformAdmin(true, missingAcademyId, null))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Academia não encontrada.");
+
+        assertThatThrownBy(() -> service.listByPlatformAdmin(false, academy.getId(), null))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    void updatesProfessionalWithMultiAcademyGuardInactiveGuardsAndReissuesPendingInvites() {
+        Academy academy = Academy.create("FitManager Sul");
+        User ana =
+                User.createActive(
+                        "Ana Antiga",
+                        "ana@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership membership =
+                UserAcademyMembership.grant(ana, academy, MembershipRole.PROFESSIONAL);
+
+        AcademyScope professionalScope =
+                new AcademyScope(academy.getId(), Set.of(MembershipRole.PROFESSIONAL));
+
+        when(academyRepository.findById(academy.getId())).thenReturn(Optional.of(academy));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        membership.getId(), academy.getId(), MembershipRole.PROFESSIONAL))
+                .thenReturn(Optional.of(membership));
+        when(membershipRepository.existsByUserIdAndAcademyIdNot(ana.getId(), academy.getId()))
+                .thenReturn(false);
+
+        ProfessionalResponse updated =
+                service.updateInAcademy(
+                        professionalScope,
+                        membership.getId(),
+                        new UpdateProfessionalCommand("  Ana Atualizada  "));
+
+        assertThat(updated.name()).isEqualTo("Ana Atualizada");
+        assertThat(updated.email()).isEqualTo("ana@fitmanager.com");
+        assertThat(updated.updatedAt()).isEqualTo(FIXED_NOW);
+        assertThat(ana.getUpdatedAt()).isEqualTo(FIXED_NOW);
+
+        when(membershipRepository.existsByUserIdAndAcademyIdNot(ana.getId(), academy.getId()))
+                .thenReturn(true);
+
+        assertThatThrownBy(
+                        () ->
+                                service.updateInAcademy(
+                                        professionalScope,
+                                        membership.getId(),
+                                        new UpdateProfessionalCommand("Outra")))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(
+                        "Não é permitido alterar os dados de usuário vinculado a outra academia.");
+
+        ProfessionalResponse adminUpdated =
+                service.updateByPlatformAdmin(
+                        true,
+                        academy.getId(),
+                        membership.getId(),
+                        new UpdateProfessionalCommand("Ana Multi Admin"));
+        assertThat(adminUpdated.name()).isEqualTo("Ana Multi Admin");
+
+        User pendingUser =
+                User.createPendingActivation("Pendente", "pend@fitmanager.com", false, FIXED_NOW);
+        UserAcademyMembership pendingMembership =
+                UserAcademyMembership.grant(pendingUser, academy, MembershipRole.PROFESSIONAL, FIXED_NOW);
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        pendingMembership.getId(), academy.getId(), MembershipRole.PROFESSIONAL))
+                .thenReturn(Optional.of(pendingMembership));
+        Instant newExpiresAt = FIXED_NOW.plusSeconds(3600);
+        when(accessProvisioningService.reissueActivationInviteForPendingMembership(
+                        pendingMembership))
+                .thenReturn(
+                        new ReissueActivationResult(
+                                pendingUser.getId(),
+                                academy.getId(),
+                                "novo-token-seguro",
+                                newExpiresAt));
+
+        ReissueProfessionalInviteResponse reissued =
+                service.reissueInviteInAcademy(professionalScope, pendingMembership.getId());
+        assertThat(reissued.membershipId()).isEqualTo(pendingMembership.getId());
+        assertThat(reissued.userId()).isEqualTo(pendingUser.getId());
+        assertThat(reissued.academyId()).isEqualTo(academy.getId());
+        assertThat(reissued.userStatus()).isEqualTo(UserStatus.PENDING_ACTIVATION);
+        assertThat(reissued.activationToken()).isEqualTo("novo-token-seguro");
+        assertThat(reissued.expiresAt()).isEqualTo(newExpiresAt);
+        assertThat(reissued.toString())
+                .contains(pendingMembership.getId().toString())
+                .doesNotContain("novo-token-seguro");
+
+        when(accessProvisioningService.reissueActivationInviteForPendingMembership(membership))
+                .thenThrow(
+                        new BusinessRuleException(
+                                "Convite só pode ser reemitido para conta pendente de ativação."));
+        assertThatThrownBy(
+                        () -> service.reissueInviteInAcademy(professionalScope, membership.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Convite só pode ser reemitido para conta pendente de ativação.");
+
+        pendingMembership.deactivate();
+        when(accessProvisioningService.reissueActivationInviteForPendingMembership(
+                        pendingMembership))
+                .thenThrow(
+                        new BusinessRuleException(
+                                "Vínculo inativo não pode receber reemissão de convite."));
+        assertThatThrownBy(
+                        () ->
+                                service.updateInAcademy(
+                                        professionalScope,
+                                        pendingMembership.getId(),
+                                        new UpdateProfessionalCommand("Inativo")))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Vínculo profissional inativo não pode ser editado.");
+        assertThatThrownBy(
+                        () ->
+                                service.reissueInviteByPlatformAdmin(
+                                        true, academy.getId(), pendingMembership.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Vínculo inativo não pode receber reemissão de convite.");
+
+        User inactiveUser =
+                User.createActive(
+                        "Usuario Desativado",
+                        "inativo@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        inactiveUser.deactivate();
+        UserAcademyMembership inactiveUserMembership =
+                UserAcademyMembership.grant(
+                        inactiveUser, academy, MembershipRole.PROFESSIONAL, FIXED_NOW);
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        inactiveUserMembership.getId(),
+                        academy.getId(),
+                        MembershipRole.PROFESSIONAL))
+                .thenReturn(Optional.of(inactiveUserMembership));
+        assertThatThrownBy(
+                        () ->
+                                service.updateInAcademy(
+                                        professionalScope,
+                                        inactiveUserMembership.getId(),
+                                        new UpdateProfessionalCommand("Novo Nome")))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Conta desativada não pode ser editada.");
+
+        verify(accessProvisioningService, times(2))
+                .reissueActivationInviteForPendingMembership(eq(pendingMembership));
+
+        academy.deactivate(FIXED_NOW);
+        assertThat(service.getByIdByPlatformAdmin(true, academy.getId(), membership.getId())
+                        .name())
+                .isEqualTo("Ana Multi Admin");
+
+        assertThatThrownBy(
+                        () ->
+                                service.updateByPlatformAdmin(
+                                        true,
+                                        academy.getId(),
+                                        membership.getId(),
+                                        new UpdateProfessionalCommand("Bloqueado")))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Academia inativa não permite alterar profissionais.");
+        doThrow(new BusinessRuleException("Academia inativa não pode reemitir convites."))
+                .when(accessProvisioningService)
+                .reissueActivationInviteForPendingMembership(membership);
+        assertThatThrownBy(
+                        () ->
+                                service.reissueInviteByPlatformAdmin(
+                                        true, academy.getId(), membership.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Academia inativa não pode reemitir convites.");
+        verify(accessProvisioningService, never()).reissueActivationInvite(any(), any());
+    }
+}

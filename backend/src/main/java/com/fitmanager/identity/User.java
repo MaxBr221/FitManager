@@ -111,6 +111,12 @@ public class User {
         this.updatedAt = Instant.now();
     }
 
+    public void rename(String newName, Instant now) {
+        Objects.requireNonNull(now, "now não pode ser nulo.");
+        this.name = normalizeName(newName);
+        this.updatedAt = now;
+    }
+
     public void deactivate() {
         if (this.status != UserStatus.INACTIVE) {
             this.status = UserStatus.INACTIVE;

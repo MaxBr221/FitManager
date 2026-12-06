@@ -94,6 +94,11 @@ class UserIdentityTest {
         assertThat(pending.getStatus()).isEqualTo(UserStatus.ACTIVE);
         assertThat(pending.isActive()).isTrue();
 
+        Instant renamedAt = Instant.parse("2026-12-03T11:30:00Z");
+        pending.rename("  Beatriz Almeida  ", renamedAt);
+        assertThat(pending.getName()).isEqualTo("Beatriz Almeida");
+        assertThat(pending.getUpdatedAt()).isEqualTo(renamedAt);
+
         pending.deactivate();
         assertThat(pending.getStatus()).isEqualTo(UserStatus.INACTIVE);
         assertThat(pending.isActive()).isFalse();
@@ -147,6 +152,10 @@ class UserIdentityTest {
         assertThat(profB.isActive()).isTrue();
         assertThat(profB.getDeactivatedAt()).isNull();
         assertThat(profB.getUpdatedAt()).isEqualTo(reactivatedAt);
+
+        Instant touchedAt = Instant.parse("2026-12-03T12:30:00Z");
+        profB.markUpdated(touchedAt);
+        assertThat(profB.getUpdatedAt()).isEqualTo(touchedAt);
 
         academyA.deactivate();
         List<AcademyMembership> afterAcademyDeactivation =

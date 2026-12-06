@@ -17,4 +17,30 @@ public interface UserAcademyMembershipRepository extends JpaRepository<UserAcade
             UUID userId, UUID academyId, MembershipRole role);
 
     boolean existsByUserIdAndAcademyIdAndActiveTrue(UUID userId, UUID academyId);
+
+    boolean existsByUserIdAndAcademyIdNot(UUID userId, UUID academyId);
+
+    @Query(
+            "SELECT m FROM UserAcademyMembership m JOIN FETCH m.user JOIN FETCH m.academy "
+                    + "WHERE m.academy.id = :academyId AND m.role = :role "
+                    + "ORDER BY LOWER(m.user.name) ASC, m.user.name ASC, m.id ASC")
+    List<UserAcademyMembership> findAllWithUserAndAcademyByAcademyIdAndRoleOrderByName(
+            @Param("academyId") UUID academyId, @Param("role") MembershipRole role);
+
+    @Query(
+            "SELECT m FROM UserAcademyMembership m JOIN FETCH m.user JOIN FETCH m.academy "
+                    + "WHERE m.academy.id = :academyId AND m.role = :role AND m.active = :active "
+                    + "ORDER BY LOWER(m.user.name) ASC, m.user.name ASC, m.id ASC")
+    List<UserAcademyMembership> findAllWithUserAndAcademyByAcademyIdAndRoleAndActiveOrderByName(
+            @Param("academyId") UUID academyId,
+            @Param("role") MembershipRole role,
+            @Param("active") boolean active);
+
+    @Query(
+            "SELECT m FROM UserAcademyMembership m JOIN FETCH m.user JOIN FETCH m.academy "
+                    + "WHERE m.id = :membershipId AND m.academy.id = :academyId AND m.role = :role")
+    Optional<UserAcademyMembership> findWithUserAndAcademyByIdAndAcademyIdAndRole(
+            @Param("membershipId") UUID membershipId,
+            @Param("academyId") UUID academyId,
+            @Param("role") MembershipRole role);
 }
