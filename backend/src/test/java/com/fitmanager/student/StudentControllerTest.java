@@ -77,7 +77,9 @@ class StudentControllerTest {
     @MockitoBean private JwtToAuthenticatedUserConverter jwtToAuthenticatedUserConverter;
 
     @Test
-    void enforcesAuthenticationRoleAndAcademyScopeAuthorization() throws Exception {
+    void enforcesAuthenticationRoleAndAcademyScopeAuthorization(CapturedOutput output)
+            throws Exception {
+        int logBaseline = output.getOut().length();
         Academy academyA = Academy.create("Academia A");
         Academy academyB = Academy.create("Academia B");
 
@@ -218,6 +220,64 @@ class StudentControllerTest {
                                         SecurityAuthorizationService.ACADEMY_ID_HEADER,
                                         academyB.getId().toString()))
                 .andExpect(status().isBadRequest());
+
+        Authentication professionalAuth = singleRoleAuth(academyA, MembershipRole.PROFESSIONAL);
+        mockMvc.perform(
+                        get("/api/v1/students")
+                                .param("page", "-1")
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.errors[0].field").value("page"));
+        mockMvc.perform(
+                        get("/api/v1/students")
+                                .param("size", "0")
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.errors[0].field").value("size"));
+        mockMvc.perform(
+                        get("/api/v1/students")
+                                .param("size", "101")
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.errors[0].field").value("size"));
+        mockMvc.perform(
+                        get("/api/v1/students")
+                                .param("userStatus", "DESCONHECIDO")
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400));
+        mockMvc.perform(
+                        get("/api/v1/students")
+                                .param("active", "invalido")
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400));
+        String rejectedSearchMarker = "SecretaPiiBuscaLonga";
+        MvcResult longQueryResult =
+                mockMvc.perform(
+                                get("/api/v1/students")
+                                        .param("q", rejectedSearchMarker + "a".repeat(240))
+                                        .with(authentication(professionalAuth)))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(
+                                content()
+                                        .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                        .andExpect(jsonPath("$.status").value(400))
+                        .andExpect(jsonPath("$.errors[0].field").value("q"))
+                        .andReturn();
+
+        assertThat(longQueryResult.getResponse().getContentAsString())
+                .doesNotContain("rejectedValue")
+                .doesNotContain(rejectedSearchMarker);
+        assertThat(output.getOut().substring(logBaseline)).doesNotContain(rejectedSearchMarker);
 
         verifyNoInteractions(studentService);
     }
@@ -624,27 +684,63 @@ class StudentControllerTest {
                         deactivatedAt,
                         deactivatedAt);
 
-        when(studentService.list(
-                        eq(new AcademyScope(academyA.getId(), Set.of(MembershipRole.PROFESSIONAL)))))
-                .thenReturn(List.of(activeStudent, inactiveStudent));
+        AcademyScope academyAScope =
+                new AcademyScope(academyA.getId(), Set.of(MembershipRole.PROFESSIONAL));
+        AcademyScope academyBScope =
+                new AcademyScope(academyB.getId(), Set.of(MembershipRole.PROFESSIONAL));
+
+        when(studentService.list(eq(academyAScope), eq(StudentSearchQuery.defaults())))
+                .thenReturn(
+                        new StudentPageResponse(
+                                List.of(activeStudent, inactiveStudent), 0, 20, 2, 1));
 
         mockMvc.perform(get("/api/v1/students").with(authentication(professionalAuth)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].studentId").value(studentId1.toString()))
-                .andExpect(jsonPath("$[0].name").value("Ana Aluna"))
-                .andExpect(jsonPath("$[0].email").value("ana.aluna@fitmanager.com"))
-                .andExpect(jsonPath("$[0].phone").value("+55 11 98888-0001"))
-                .andExpect(jsonPath("$[0].active").value(true))
-                .andExpect(jsonPath("$[0].userStatus").value("ACTIVE"))
-                .andExpect(jsonPath("$[1].studentId").value(studentId2.toString()))
-                .andExpect(jsonPath("$[1].active").value(false))
-                .andExpect(jsonPath("$[1].userStatus").value("INACTIVE"))
-                .andExpect(jsonPath("$[1].deactivatedAt").value(deactivatedAt.toString()));
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].studentId").value(studentId1.toString()))
+                .andExpect(jsonPath("$.items[0].name").value("Ana Aluna"))
+                .andExpect(jsonPath("$.items[0].email").value("ana.aluna@fitmanager.com"))
+                .andExpect(jsonPath("$.items[0].phone").value("+55 11 98888-0001"))
+                .andExpect(jsonPath("$.items[0].active").value(true))
+                .andExpect(jsonPath("$.items[0].userStatus").value("ACTIVE"))
+                .andExpect(jsonPath("$.items[1].studentId").value(studentId2.toString()))
+                .andExpect(jsonPath("$.items[1].active").value(false))
+                .andExpect(jsonPath("$.items[1].userStatus").value("INACTIVE"))
+                .andExpect(jsonPath("$.items[1].deactivatedAt").value(deactivatedAt.toString()));
 
-        when(studentService.list(
-                        eq(new AcademyScope(academyB.getId(), Set.of(MembershipRole.PROFESSIONAL)))))
-                .thenReturn(List.of());
+        mockMvc.perform(
+                        get("/api/v1/students")
+                                .param("q", "   ")
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2));
+
+        StudentSearchQuery filteredQuery =
+                new StudentSearchQuery("BuscarAnaSecreta", true, UserStatus.ACTIVE, 1, 5);
+        when(studentService.list(eq(academyAScope), eq(filteredQuery)))
+                .thenReturn(new StudentPageResponse(List.of(activeStudent), 1, 5, 6, 2));
+        mockMvc.perform(
+                        get("/api/v1/students")
+                                .param("q", "  BuscarAnaSecreta  ")
+                                .param("active", "true")
+                                .param("userStatus", "ACTIVE")
+                                .param("page", "1")
+                                .param("size", "5")
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(5))
+                .andExpect(jsonPath("$.totalElements").value(6))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].studentId").value(studentId1.toString()));
+
+        when(studentService.list(eq(academyBScope), eq(StudentSearchQuery.defaults())))
+                .thenReturn(new StudentPageResponse(List.of(), 0, 20, 0, 0));
         mockMvc.perform(
                         get("/api/v1/students")
                                 .with(authentication(multiAcademyAuth))
@@ -652,7 +748,9 @@ class StudentControllerTest {
                                         SecurityAuthorizationService.ACADEMY_ID_HEADER,
                                         academyB.getId().toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(0));
+                .andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.totalPages").value(0));
 
         when(studentService.getById(
                         eq(new AcademyScope(academyA.getId(), Set.of(MembershipRole.PROFESSIONAL))),
@@ -702,6 +800,7 @@ class StudentControllerTest {
                 .doesNotContain("ana.aluna@fitmanager.com")
                 .doesNotContain("Bruno Inativo")
                 .doesNotContain("bruno.inativo@fitmanager.com")
+                .doesNotContain("BuscarAnaSecreta")
                 .doesNotContain("+55 11 98888-0001");
     }
 

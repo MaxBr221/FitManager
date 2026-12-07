@@ -1,6 +1,7 @@
 package com.fitmanager.student;
 
 import com.fitmanager.common.tenancy.AcademyScope;
+import com.fitmanager.identity.UserStatus;
 import com.fitmanager.security.AuthenticatedUser;
 import com.fitmanager.security.RequireAcademyProfessional;
 import com.fitmanager.security.SecurityAuthorizationService;
@@ -14,7 +15,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import java.util.List;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.HttpStatus;
@@ -26,12 +29,13 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Cadastro, listagem, consulta e atualização cadastral de alunos restritos a profissionais ativos no
- * escopo da academia (ALU-01, ALU-02, ALU-03).
+ * Cadastro, pesquisa paginada, consulta e atualização cadastral de alunos restritos a profissionais
+ * ativos no escopo da academia (ALU-01 a ALU-04).
  */
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -147,7 +151,7 @@ public class StudentController {
     @GetMapping
     @RequireAcademyProfessional
     @Operation(
-            summary = "Listar alunos matriculados na academia autenticada",
+            summary = "Pesquisar, filtrar e listar alunos da academia autenticada",
             parameters =
                     @Parameter(
                             in = ParameterIn.HEADER,
@@ -157,10 +161,10 @@ public class StudentController {
                                     "UUID da academia quando o profissional possui múltiplos"
                                             + " vínculos ativos."))
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Lista de alunos retornada."),
+        @ApiResponse(responseCode = "200", description = "Página de alunos retornada."),
         @ApiResponse(
                 responseCode = "400",
-                description = "Cabeçalho X-Academy-Id inválido.",
+                description = "Parâmetros de pesquisa/paginação ou cabeçalho X-Academy-Id inválidos.",
                 content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
         @ApiResponse(
                 responseCode = "401",
@@ -177,8 +181,33 @@ public class StudentController {
                 description = "Escopo ambíguo sem X-Academy-Id.",
                 content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     })
-    public List<StudentResponse> list(@Parameter(hidden = true) AcademyScope academyScope) {
-        return studentService.list(academyScope);
+    public StudentPageResponse list(
+            @Parameter(hidden = true) AcademyScope academyScope,
+            @Parameter(description = "Busca case-insensitive por nome ou e-mail.")
+                    @RequestParam(required = false)
+                    @Size(
+                            max = StudentSearchQuery.MAX_QUERY_LENGTH,
+                            message = "A busca deve ter no máximo 254 caracteres.")
+                    String q,
+            @Parameter(description = "Filtra por vínculo ativo (true) ou desativado (false).")
+                    @RequestParam(required = false)
+                    Boolean active,
+            @Parameter(description = "Filtra pelo status da conta do usuário.")
+                    @RequestParam(required = false)
+                    UserStatus userStatus,
+            @Parameter(description = "Página (base zero).")
+                    @RequestParam(defaultValue = "0")
+                    @Min(value = 0, message = "A página deve ser maior ou igual a zero.")
+                    int page,
+            @Parameter(description = "Itens por página (1 a 100).")
+                    @RequestParam(defaultValue = "20")
+                    @Min(value = 1, message = "O tamanho da página deve ser no mínimo 1.")
+                    @Max(
+                            value = StudentSearchQuery.MAX_PAGE_SIZE,
+                            message = "O tamanho da página deve ser no máximo 100.")
+                    int size) {
+        return studentService.list(
+                academyScope, new StudentSearchQuery(q, active, userStatus, page, size));
     }
 
     @GetMapping("/{studentId}")

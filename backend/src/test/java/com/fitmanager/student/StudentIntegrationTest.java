@@ -40,6 +40,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @IntegrationTest
 @ExtendWith(OutputCaptureExtension.class)
@@ -659,9 +660,13 @@ class StudentIntegrationTest {
                                         SecurityAuthorizationService.ACADEMY_ID_HEADER,
                                         academyAId.toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(0));
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.totalPages").value(0))
+                .andExpect(jsonPath("$.items.length()").value(0));
 
-        // 2. Cadastro fora de ordem alfabética (Carlos inativo, Bruno ativo, ana pendente) + Filial
+        // 2. Cadastro fora de ordem alfabética (Carlos inativo, Bruno ativo, ana pendente, Zeca com caracteres especiais) + Filial
         JsonNode carlosNode =
                 registerStudent(
                         anaToken,
@@ -696,6 +701,13 @@ class StudentIntegrationTest {
                         "{\"name\":\"ana Clara\",\"email\":\"anaclara@fit.com\"}");
         UUID anaAlunaStudentId = UUID.fromString(anaAlunaNode.path("studentId").asText());
 
+        JsonNode zecaNode =
+                registerStudent(
+                        anaToken,
+                        academyAId,
+                        "{\"name\":\"Zeca 100%_! Extra\",\"email\":\"zeca_100!@fit.com\"}");
+        UUID zecaStudentId = UUID.fromString(zecaNode.path("studentId").asText());
+
         JsonNode dianaNode =
                 registerStudent(
                         anaToken,
@@ -703,7 +715,7 @@ class StudentIntegrationTest {
                         "{\"name\":\"Diana Filial\",\"email\":\"diana@fit.com\"}");
         UUID dianaStudentBId = UUID.fromString(dianaNode.path("studentId").asText());
 
-        // 3. Listagem ordenada case-insensitive na Academia A inclui ativo, pendente e desativado
+        // 3. Listagem paginada ordenada case-insensitive na Academia A inclui ativo, pendente e desativado
         mockMvc.perform(
                         get("/api/v1/students")
                                 .header("Authorization", "Bearer " + anaToken)
@@ -711,33 +723,161 @@ class StudentIntegrationTest {
                                         SecurityAuthorizationService.ACADEMY_ID_HEADER,
                                         academyAId.toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(3))
-                .andExpect(jsonPath("$[0].studentId").value(anaAlunaStudentId.toString()))
-                .andExpect(jsonPath("$[0].name").value("ana Clara"))
-                .andExpect(jsonPath("$[0].phone").value(Matchers.nullValue()))
-                .andExpect(jsonPath("$[0].active").value(true))
-                .andExpect(jsonPath("$[0].userStatus").value("PENDING_ACTIVATION"))
-                .andExpect(jsonPath("$[1].studentId").value(brunoStudentId.toString()))
-                .andExpect(jsonPath("$[1].name").value("Bruno Ativo"))
-                .andExpect(jsonPath("$[1].phone").value("+55 11 99999-0002"))
-                .andExpect(jsonPath("$[1].active").value(true))
-                .andExpect(jsonPath("$[1].userStatus").value("ACTIVE"))
-                .andExpect(jsonPath("$[2].studentId").value(carlosStudentId.toString()))
-                .andExpect(jsonPath("$[2].name").value("Carlos Desativado"))
-                .andExpect(jsonPath("$[2].active").value(false))
-                .andExpect(jsonPath("$[2].userStatus").value("INACTIVE"))
-                .andExpect(jsonPath("$[2].deactivatedAt").isNotEmpty());
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(4))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.items.length()").value(4))
+                .andExpect(jsonPath("$.items[0].studentId").value(anaAlunaStudentId.toString()))
+                .andExpect(jsonPath("$.items[0].name").value("ana Clara"))
+                .andExpect(jsonPath("$.items[0].phone").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.items[0].active").value(true))
+                .andExpect(jsonPath("$.items[0].userStatus").value("PENDING_ACTIVATION"))
+                .andExpect(jsonPath("$.items[1].studentId").value(brunoStudentId.toString()))
+                .andExpect(jsonPath("$.items[1].name").value("Bruno Ativo"))
+                .andExpect(jsonPath("$.items[1].phone").value("+55 11 99999-0002"))
+                .andExpect(jsonPath("$.items[1].active").value(true))
+                .andExpect(jsonPath("$.items[1].userStatus").value("ACTIVE"))
+                .andExpect(jsonPath("$.items[2].studentId").value(carlosStudentId.toString()))
+                .andExpect(jsonPath("$.items[2].name").value("Carlos Desativado"))
+                .andExpect(jsonPath("$.items[2].active").value(false))
+                .andExpect(jsonPath("$.items[2].userStatus").value("INACTIVE"))
+                .andExpect(jsonPath("$.items[2].deactivatedAt").isNotEmpty())
+                .andExpect(jsonPath("$.items[3].studentId").value(zecaStudentId.toString()))
+                .andExpect(jsonPath("$.items[3].userStatus").value("PENDING_ACTIVATION"));
 
-        // 4. Isolamento na Academia B e consulta unitária (inclusive aluno desativado; 404 cruzado)
-        mockMvc.perform(
-                        get("/api/v1/students")
-                                .header("Authorization", "Bearer " + anaToken)
-                                .header(
-                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
-                                        academyBId.toString()))
+        // 3b. Pesquisa textual (nome, e-mail, trim, blank e escape de curingas %, _ e !) + filtros e paginação no PostgreSQL
+        mockMvc.perform(authenticatedStudentsGet(anaToken, academyAId).param("q", "  CLARA  "))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].studentId").value(dianaStudentBId.toString()));
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].studentId").value(anaAlunaStudentId.toString()));
+
+        mockMvc.perform(
+                        authenticatedStudentsGet(anaToken, academyAId)
+                                .param("q", "bruno@FIT.com"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].studentId").value(brunoStudentId.toString()));
+
+        mockMvc.perform(authenticatedStudentsGet(anaToken, academyAId).param("q", "   "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(4));
+
+        mockMvc.perform(authenticatedStudentsGet(anaToken, academyAId).param("q", "%"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].studentId").value(zecaStudentId.toString()));
+
+        mockMvc.perform(authenticatedStudentsGet(anaToken, academyAId).param("q", "zeca_100!"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].studentId").value(zecaStudentId.toString()));
+
+        mockMvc.perform(authenticatedStudentsGet(anaToken, academyAId).param("q", "____"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.items.length()").value(0));
+
+        mockMvc.perform(authenticatedStudentsGet(anaToken, academyAId).param("active", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3));
+
+        mockMvc.perform(authenticatedStudentsGet(anaToken, academyAId).param("active", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].studentId").value(carlosStudentId.toString()));
+
+        mockMvc.perform(
+                        authenticatedStudentsGet(anaToken, academyAId)
+                                .param("userStatus", "PENDING_ACTIVATION"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.items[0].studentId").value(anaAlunaStudentId.toString()))
+                .andExpect(jsonPath("$.items[1].studentId").value(zecaStudentId.toString()));
+
+        mockMvc.perform(
+                        authenticatedStudentsGet(anaToken, academyAId)
+                                .param("userStatus", "INACTIVE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].studentId").value(carlosStudentId.toString()));
+
+        mockMvc.perform(
+                        authenticatedStudentsGet(anaToken, academyAId)
+                                .param("q", "fit.com")
+                                .param("active", "true")
+                                .param("userStatus", "ACTIVE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].studentId").value(brunoStudentId.toString()));
+
+        mockMvc.perform(
+                        authenticatedStudentsGet(anaToken, academyAId)
+                                .param("page", "0")
+                                .param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(4))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].studentId").value(anaAlunaStudentId.toString()))
+                .andExpect(jsonPath("$.items[1].studentId").value(brunoStudentId.toString()));
+
+        mockMvc.perform(
+                        authenticatedStudentsGet(anaToken, academyAId)
+                                .param("page", "1")
+                                .param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(4))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].studentId").value(carlosStudentId.toString()))
+                .andExpect(jsonPath("$.items[1].studentId").value(zecaStudentId.toString()));
+
+        mockMvc.perform(
+                        authenticatedStudentsGet(anaToken, academyAId)
+                                .param("page", "2")
+                                .param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(2))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(4))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.items.length()").value(0));
+
+        String rejectedQueryMarker = "SecretaLongaPii";
+        mockMvc.perform(authenticatedStudentsGet(anaToken, academyAId).param("page", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        mockMvc.perform(
+                        authenticatedStudentsGet(anaToken, academyAId)
+                                .param("userStatus", "INVALIDO"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        mockMvc.perform(
+                        authenticatedStudentsGet(anaToken, academyAId)
+                                .param("q", rejectedQueryMarker + "x".repeat(240)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+
+        // 4. Isolamento na Academia B (inclusive com busca ativa por nome/e-mail da Academia A) e consulta unitária
+        mockMvc.perform(authenticatedStudentsGet(anaToken, academyBId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].studentId").value(dianaStudentBId.toString()));
+        mockMvc.perform(authenticatedStudentsGet(anaToken, academyBId).param("q", "bruno"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.items.length()").value(0));
+        mockMvc.perform(authenticatedStudentsGet(anaToken, academyBId).param("q", "bruno@fit.com"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.items.length()").value(0));
 
         mockMvc.perform(
                         get("/api/v1/students/{id}", brunoStudentId)
@@ -831,15 +971,28 @@ class StudentIntegrationTest {
                 .doesNotContain(anaInvite)
                 .doesNotContain(brunoInvite)
                 .doesNotContain("ana Clara")
+                .doesNotContain("CLARA")
                 .doesNotContain("anaclara@fit.com")
                 .doesNotContain("Bruno Ativo")
                 .doesNotContain("bruno@fit.com")
+                .doesNotContain("bruno@FIT.com")
                 .doesNotContain("+55 11 99999-0002")
                 .doesNotContain("Carlos Desativado")
                 .doesNotContain("carlos@fit.com")
                 .doesNotContain("+55 11 99999-0003")
+                .doesNotContain("Zeca 100%_! Extra")
+                .doesNotContain("zeca_100!@fit.com")
+                .doesNotContain("zeca_100!")
+                .doesNotContain("INVALIDO")
+                .doesNotContain(rejectedQueryMarker)
                 .doesNotContain("Diana Filial")
                 .doesNotContain("diana@fit.com");
+    }
+
+    private MockHttpServletRequestBuilder authenticatedStudentsGet(String token, UUID academyId) {
+        return get("/api/v1/students")
+                .header("Authorization", "Bearer " + token)
+                .header(SecurityAuthorizationService.ACADEMY_ID_HEADER, academyId.toString());
     }
 
     private UUID createAcademy(String adminToken, String payload) throws Exception {

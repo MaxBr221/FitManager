@@ -10,12 +10,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fitmanager.academy.Academy;
+import com.fitmanager.common.exception.BadRequestException;
 import com.fitmanager.common.exception.BusinessRuleException;
 import com.fitmanager.common.exception.ConflictException;
 import com.fitmanager.common.exception.ForbiddenException;
 import com.fitmanager.common.exception.ResourceNotFoundException;
 import com.fitmanager.common.tenancy.AcademyScope;
 import com.fitmanager.common.tenancy.MembershipRole;
+import com.fitmanager.common.validation.DomainText;
 import com.fitmanager.identity.AccessProvisioningService;
 import com.fitmanager.identity.ProvisionAcademyAccessCommand;
 import com.fitmanager.identity.ProvisionAccessResult;
@@ -34,6 +36,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
 @Tag("unit")
 class StudentServiceTest {
@@ -617,10 +621,14 @@ class StudentServiceTest {
                         FIXED_NOW.minusSeconds(50),
                         FIXED_NOW.minusSeconds(50));
 
-        when(studentRepository.findAllResponsesByAcademyIdAndRoleOrderByName(
-                        academyId, MembershipRole.STUDENT))
-                .thenReturn(List.of(first, second, thirdInactive))
-                .thenReturn(List.of());
+        when(studentRepository.searchResponses(
+                        academyId, MembershipRole.STUDENT, StudentSearchQuery.defaults()))
+                .thenReturn(
+                        new PageImpl<>(
+                                List.of(first, second, thirdInactive),
+                                PageRequest.of(0, 20),
+                                3))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
         when(studentRepository.findResponseByIdAndAcademyIdAndRole(
                         first.studentId(), academyId, MembershipRole.STUDENT))
                 .thenReturn(Optional.of(first));
@@ -628,9 +636,10 @@ class StudentServiceTest {
                         thirdInactive.studentId(), academyId, MembershipRole.STUDENT))
                 .thenReturn(Optional.of(thirdInactive));
 
-        assertThat(service.list(professionalScope))
+        assertThat(service.list(professionalScope, StudentSearchQuery.defaults()).items())
                 .containsExactly(first, second, thirdInactive);
-        assertThat(service.list(professionalScope)).isEmpty();
+        assertThat(service.list(professionalScope, StudentSearchQuery.defaults()).items())
+                .isEmpty();
         assertThat(service.getById(professionalScope, first.studentId())).isEqualTo(first);
         assertThat(service.getById(professionalScope, thirdInactive.studentId()))
                 .isEqualTo(thirdInactive);
@@ -644,15 +653,11 @@ class StudentServiceTest {
         AcademyScope studentScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
         UUID anyStudentId = UUID.randomUUID();
 
-        assertThatThrownBy(() -> service.list(null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> service.getById(null, anyStudentId))
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> service.getById(professionalScope, null))
                 .isInstanceOf(NullPointerException.class);
 
-        assertThatThrownBy(() -> service.list(studentScope))
-                .isInstanceOf(ForbiddenException.class)
-                .hasMessage("Apenas profissionais ativos da academia podem consultar alunos.");
         assertThatThrownBy(() -> service.getById(studentScope, anyStudentId))
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessage("Apenas profissionais ativos da academia podem consultar alunos.");
@@ -664,5 +669,80 @@ class StudentServiceTest {
         assertThatThrownBy(() -> service.getById(professionalScope, anyStudentId))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Aluno não encontrado.");
+    }
+
+    @Test
+    void searchesStudentsWithFiltersPaginationAndSafeMasking() {
+        UUID academyId = UUID.randomUUID();
+        AcademyScope professionalScope =
+                new AcademyScope(academyId, Set.of(MembershipRole.PROFESSIONAL));
+        AcademyScope studentScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
+
+        StudentSearchQuery normalized =
+                new StudentSearchQuery("  lucas@fit.com  ", true, UserStatus.ACTIVE, 1, 2);
+        assertThat(normalized.searchTerm()).isEqualTo("lucas@fit.com");
+        assertThat(normalized.toString()).doesNotContain("lucas@fit.com");
+        assertThat(new StudentSearchQuery("   ", null, null, 0, 20).searchTerm()).isNull();
+
+        String exactMaxTerm = "a".repeat(DomainText.MAX_EMAIL_LENGTH);
+        StudentSearchQuery boundaryQuery = new StudentSearchQuery(exactMaxTerm, false, null, 0, 1);
+        assertThat(boundaryQuery.searchTerm()).isEqualTo(exactMaxTerm);
+        assertThat(boundaryQuery.size()).isEqualTo(1);
+        assertThat(new StudentSearchQuery(null, null, null, 0, StudentSearchQuery.MAX_PAGE_SIZE).size())
+                .isEqualTo(100);
+
+        assertThatThrownBy(
+                        () ->
+                                new StudentSearchQuery(
+                                        "a".repeat(DomainText.MAX_EMAIL_LENGTH + 1),
+                                        null,
+                                        null,
+                                        0,
+                                        20))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> new StudentSearchQuery(null, null, null, -1, 20))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> new StudentSearchQuery(null, null, null, 0, 0))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> new StudentSearchQuery(null, null, null, 0, 101))
+                .isInstanceOf(BadRequestException.class);
+
+        assertThatThrownBy(() -> service.list(null, normalized))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.list(professionalScope, null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.list(studentScope, normalized))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Apenas profissionais ativos da academia podem consultar alunos.");
+        verifyNoInteractions(studentRepository);
+
+        StudentResponse lucas =
+                new StudentResponse(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        academyId,
+                        "Lucas Silva",
+                        "lucas@fit.com",
+                        "+55 11 98888-1111",
+                        true,
+                        UserStatus.ACTIVE,
+                        FIXED_NOW.minusSeconds(120),
+                        FIXED_NOW.minusSeconds(60),
+                        null);
+        when(studentRepository.searchResponses(academyId, MembershipRole.STUDENT, normalized))
+                .thenReturn(new PageImpl<>(List.of(lucas), PageRequest.of(1, 2), 3));
+
+        StudentPageResponse page = service.list(professionalScope, normalized);
+
+        assertThat(page.items()).containsExactly(lucas);
+        assertThat(page.page()).isEqualTo(1);
+        assertThat(page.size()).isEqualTo(2);
+        assertThat(page.totalElements()).isEqualTo(3);
+        assertThat(page.totalPages()).isEqualTo(2);
+        assertThat(page.toString())
+                .doesNotContain("Lucas Silva")
+                .doesNotContain("lucas@fit.com")
+                .doesNotContain("98888-1111");
     }
 }

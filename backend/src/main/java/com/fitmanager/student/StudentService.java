@@ -13,15 +13,14 @@ import com.fitmanager.identity.UserAcademyMembershipRepository;
 import com.fitmanager.identity.UserStatus;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Casos de uso de cadastro, consulta, listagem e atualização cadastral de alunos dentro do escopo
- * autenticado de uma academia (ALU-01, ALU-02, ALU-03).
+ * Casos de uso de cadastro, consulta, pesquisa paginada e atualização cadastral de alunos dentro do
+ * escopo autenticado de uma academia (ALU-01 a ALU-04).
  */
 @Service
 @Transactional
@@ -84,12 +83,14 @@ public class StudentService {
     }
 
     @Transactional(readOnly = true)
-    public List<StudentResponse> list(AcademyScope scope) {
+    public StudentPageResponse list(AcademyScope scope, StudentSearchQuery criteria) {
         Objects.requireNonNull(scope, "scope não pode ser nulo.");
+        Objects.requireNonNull(criteria, "criteria não pode ser nulo.");
         requireProfessionalRole(
                 scope, "Apenas profissionais ativos da academia podem consultar alunos.");
-        return studentRepository.findAllResponsesByAcademyIdAndRoleOrderByName(
-                scope.academyId(), MembershipRole.STUDENT);
+        return StudentPageResponse.from(
+                studentRepository.searchResponses(
+                        scope.academyId(), MembershipRole.STUDENT, criteria));
     }
 
     @Transactional(readOnly = true)

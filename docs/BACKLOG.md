@@ -314,7 +314,20 @@ uma vez.
     `X-Academy-Id` opcional, além de suíte unitária, `@WebMvcTest` e
     Testcontainers PostgreSQL validando ordenação, isolamento entre
     academias, anti-enumeração `404` e proteção de logs sem PII.)*
--   [ ] ALU-04 (P1) Pesquisar e filtrar alunos.
+-   [x] ALU-04 (P1) Pesquisar e filtrar alunos. *(Concluído em 2026-12-07 —
+    evoluído `GET /api/v1/students` no escopo autenticado da academia
+    (`@RequireAcademyProfessional`, com `X-Academy-Id` opcional e sem
+    nova migration sobre `V6`) para aceitar parâmetros opcionais `q`
+    (busca case-insensitive com trim e escape de curingas `%`, `_` e `!`
+    sobre nome ou e-mail, limite de 254 caracteres), `active` e
+    `userStatus` combinados via `AND`, além de paginação `page`/`size`
+    (`0`/`20`, máximo `100`, retorno `StudentPageResponse` ordenado por
+    `LOWER(name), name, id`); adicionado fragmento JPQL tipado em
+    `StudentRepositoryCustom`/`StudentRepositoryImpl` unificando a
+    projeção de `StudentResponse`, validação `BadRequestException`/Bean
+    Validation (`400 ProblemDetail`), `StudentSearchQuery` sem expor o
+    termo buscado em logs e cobertura unitária, `@WebMvcTest` e
+    Testcontainers PostgreSQL.)*
 -   [ ] ALU-05 (P0) Ativar/desativar aluno sem apagar histórico.
 -   [ ] ALU-06 (P0) Registrar objetivo de treino.
 -   [ ] ALU-07 (P1) Registrar nível de experiência, disponibilidade e
