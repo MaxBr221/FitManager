@@ -14,11 +14,13 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -28,8 +30,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Cadastro e atualização cadastral de alunos restritos a profissionais ativos no escopo da
- * academia (ALU-01, ALU-02).
+ * Cadastro, listagem, consulta e atualização cadastral de alunos restritos a profissionais ativos no
+ * escopo da academia (ALU-01, ALU-02, ALU-03).
  */
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -140,5 +142,84 @@ public class StudentController {
             @PathVariable UUID studentId,
             @Valid @RequestBody UpdateStudentRequest request) {
         return studentService.update(academyScope, studentId, request.toCommand());
+    }
+
+    @GetMapping
+    @RequireAcademyProfessional
+    @Operation(
+            summary = "Listar alunos matriculados na academia autenticada",
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                            required = false,
+                            description =
+                                    "UUID da academia quando o profissional possui múltiplos"
+                                            + " vínculos ativos."))
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Lista de alunos retornada."),
+        @ApiResponse(
+                responseCode = "400",
+                description = "Cabeçalho X-Academy-Id inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token Bearer ausente ou inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description =
+                        "Acesso restrito a profissional ativo na academia selecionada (ou"
+                                + " academia desativada).",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description = "Escopo ambíguo sem X-Academy-Id.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public List<StudentResponse> list(@Parameter(hidden = true) AcademyScope academyScope) {
+        return studentService.list(academyScope);
+    }
+
+    @GetMapping("/{studentId}")
+    @RequireAcademyProfessional
+    @Operation(
+            summary = "Consultar dados cadastrais básicos de um aluno da academia",
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                            required = false,
+                            description =
+                                    "UUID da academia quando o profissional possui múltiplos"
+                                            + " vínculos ativos."))
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Aluno encontrado."),
+        @ApiResponse(
+                responseCode = "400",
+                description = "Identificador ou cabeçalho X-Academy-Id inválidos.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token Bearer ausente ou inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description =
+                        "Acesso restrito a profissional ativo na academia selecionada (ou"
+                                + " academia desativada).",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "404",
+                description = "Aluno não encontrado.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description = "Escopo ambíguo sem X-Academy-Id.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public StudentResponse getById(
+            @Parameter(hidden = true) AcademyScope academyScope, @PathVariable UUID studentId) {
+        return studentService.getById(academyScope, studentId);
     }
 }

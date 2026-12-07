@@ -27,6 +27,7 @@ import com.fitmanager.support.TestPasswordHashes;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -565,5 +566,103 @@ class StudentServiceTest {
                                         "9".repeat(Student.MAX_PHONE_LENGTH + 1),
                                         FIXED_NOW))
                 .isInstanceOf(BusinessRuleException.class);
+    }
+
+    @Test
+    void listsAndConsultsActivePendingAndInactiveStudentsWithinAcademy() {
+        UUID academyId = UUID.randomUUID();
+        AcademyScope professionalScope =
+                new AcademyScope(academyId, Set.of(MembershipRole.PROFESSIONAL));
+
+        StudentResponse first =
+                new StudentResponse(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        academyId,
+                        "ana Beatriz",
+                        "ana@fitmanager.com",
+                        "+55 11 99999-0001",
+                        true,
+                        UserStatus.ACTIVE,
+                        FIXED_NOW.minusSeconds(300),
+                        FIXED_NOW.minusSeconds(100),
+                        null);
+        StudentResponse second =
+                new StudentResponse(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        academyId,
+                        "Bruno Pendente",
+                        "bruno@fitmanager.com",
+                        null,
+                        true,
+                        UserStatus.PENDING_ACTIVATION,
+                        FIXED_NOW.minusSeconds(200),
+                        FIXED_NOW.minusSeconds(200),
+                        null);
+        StudentResponse thirdInactive =
+                new StudentResponse(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        academyId,
+                        "Carlos Inativo",
+                        "carlos@fitmanager.com",
+                        null,
+                        false,
+                        UserStatus.INACTIVE,
+                        FIXED_NOW.minusSeconds(400),
+                        FIXED_NOW.minusSeconds(50),
+                        FIXED_NOW.minusSeconds(50));
+
+        when(studentRepository.findAllResponsesByAcademyIdAndRoleOrderByName(
+                        academyId, MembershipRole.STUDENT))
+                .thenReturn(List.of(first, second, thirdInactive))
+                .thenReturn(List.of());
+        when(studentRepository.findResponseByIdAndAcademyIdAndRole(
+                        first.studentId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(first));
+        when(studentRepository.findResponseByIdAndAcademyIdAndRole(
+                        thirdInactive.studentId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(thirdInactive));
+
+        assertThat(service.list(professionalScope))
+                .containsExactly(first, second, thirdInactive);
+        assertThat(service.list(professionalScope)).isEmpty();
+        assertThat(service.getById(professionalScope, first.studentId())).isEqualTo(first);
+        assertThat(service.getById(professionalScope, thirdInactive.studentId()))
+                .isEqualTo(thirdInactive);
+    }
+
+    @Test
+    void enforcesReadAuthorizationNotFoundAndNullGuards() {
+        UUID academyId = UUID.randomUUID();
+        AcademyScope professionalScope =
+                new AcademyScope(academyId, Set.of(MembershipRole.PROFESSIONAL));
+        AcademyScope studentScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
+        UUID anyStudentId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> service.list(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.getById(null, anyStudentId))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.getById(professionalScope, null))
+                .isInstanceOf(NullPointerException.class);
+
+        assertThatThrownBy(() -> service.list(studentScope))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Apenas profissionais ativos da academia podem consultar alunos.");
+        assertThatThrownBy(() -> service.getById(studentScope, anyStudentId))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Apenas profissionais ativos da academia podem consultar alunos.");
+        verifyNoInteractions(studentRepository);
+
+        when(studentRepository.findResponseByIdAndAcademyIdAndRole(
+                        anyStudentId, academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.getById(professionalScope, anyStudentId))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Aluno não encontrado.");
     }
 }

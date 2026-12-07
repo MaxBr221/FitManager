@@ -13,14 +13,15 @@ import com.fitmanager.identity.UserAcademyMembershipRepository;
 import com.fitmanager.identity.UserStatus;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Casos de uso de cadastro e atualização cadastral de alunos dentro do escopo autenticado de uma
- * academia (ALU-01, ALU-02).
+ * Casos de uso de cadastro, consulta, listagem e atualização cadastral de alunos dentro do escopo
+ * autenticado de uma academia (ALU-01, ALU-02, ALU-03).
  */
 @Service
 @Transactional
@@ -47,10 +48,8 @@ public class StudentService {
         Objects.requireNonNull(scope, "scope não pode ser nulo.");
         Objects.requireNonNull(actorUserId, "actorUserId não pode ser nulo.");
         Objects.requireNonNull(command, "command não pode ser nulo.");
-        if (!scope.hasRole(MembershipRole.PROFESSIONAL)) {
-            throw new ForbiddenException(
-                    "Apenas profissionais ativos da academia podem cadastrar alunos.");
-        }
+        requireProfessionalRole(
+                scope, "Apenas profissionais ativos da academia podem cadastrar alunos.");
 
         ProvisionAccessResult provisioning =
                 accessProvisioningService.provisionInAcademy(
@@ -84,15 +83,34 @@ public class StudentService {
         return StudentRegistrationResponse.from(studentRepository.save(student), provisioning);
     }
 
+    @Transactional(readOnly = true)
+    public List<StudentResponse> list(AcademyScope scope) {
+        Objects.requireNonNull(scope, "scope não pode ser nulo.");
+        requireProfessionalRole(
+                scope, "Apenas profissionais ativos da academia podem consultar alunos.");
+        return studentRepository.findAllResponsesByAcademyIdAndRoleOrderByName(
+                scope.academyId(), MembershipRole.STUDENT);
+    }
+
+    @Transactional(readOnly = true)
+    public StudentResponse getById(AcademyScope scope, UUID studentId) {
+        Objects.requireNonNull(scope, "scope não pode ser nulo.");
+        Objects.requireNonNull(studentId, "studentId não pode ser nulo.");
+        requireProfessionalRole(
+                scope, "Apenas profissionais ativos da academia podem consultar alunos.");
+        return studentRepository
+                .findResponseByIdAndAcademyIdAndRole(
+                        studentId, scope.academyId(), MembershipRole.STUDENT)
+                .orElseThrow(() -> new ResourceNotFoundException("Aluno não encontrado."));
+    }
+
     public StudentResponse update(
             AcademyScope scope, UUID studentId, UpdateStudentCommand command) {
         Objects.requireNonNull(scope, "scope não pode ser nulo.");
         Objects.requireNonNull(studentId, "studentId não pode ser nulo.");
         Objects.requireNonNull(command, "command não pode ser nulo.");
-        if (!scope.hasRole(MembershipRole.PROFESSIONAL)) {
-            throw new ForbiddenException(
-                    "Apenas profissionais ativos da academia podem editar alunos.");
-        }
+        requireProfessionalRole(
+                scope, "Apenas profissionais ativos da academia podem editar alunos.");
 
         Student student =
                 studentRepository
@@ -118,5 +136,11 @@ public class StudentService {
 
         student.updateRegistrationDetails(command.name(), command.phone(), Instant.now(clock));
         return StudentResponse.from(studentRepository.save(student), membership);
+    }
+
+    private static void requireProfessionalRole(AcademyScope scope, String message) {
+        if (!scope.hasRole(MembershipRole.PROFESSIONAL)) {
+            throw new ForbiddenException(message);
+        }
     }
 }

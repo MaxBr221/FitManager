@@ -302,7 +302,18 @@ uma vez.
     com `@RequireAcademyProfessional` e `X-Academy-Id` opcional, além de
     suíte unitária, `@WebMvcTest` e Testcontainers PostgreSQL validando
     isolamento, `updatedAt` UTC e anti-enumeração `404`.)*
--   [ ] ALU-03 (P0) Listar e consultar alunos.
+-   [x] ALU-03 (P0) Listar e consultar alunos. *(Concluído sem nova migration
+    sobre `students` (`V6`): adicionadas consultas JPQL em chamada única
+    sem N+1 (`findAllResponsesByAcademyIdAndRoleOrderByName` ordenada por
+    `LOWER(s.name), s.name, s.id` usando `idx_students_academy_name` e
+    `findResponseByIdAndAcademyIdAndRole` em `StudentRepository`),
+    operações somente leitura `list` e `getById` em `StudentService`
+    retornando também alunos inativos/pendentes para preservar histórico,
+    endpoints `GET /api/v1/students` e `GET /api/v1/students/{studentId}`
+    em `StudentController` protegidos com `@RequireAcademyProfessional` e
+    `X-Academy-Id` opcional, além de suíte unitária, `@WebMvcTest` e
+    Testcontainers PostgreSQL validando ordenação, isolamento entre
+    academias, anti-enumeração `404` e proteção de logs sem PII.)*
 -   [ ] ALU-04 (P1) Pesquisar e filtrar alunos.
 -   [ ] ALU-05 (P0) Ativar/desativar aluno sem apagar histórico.
 -   [ ] ALU-06 (P0) Registrar objetivo de treino.
