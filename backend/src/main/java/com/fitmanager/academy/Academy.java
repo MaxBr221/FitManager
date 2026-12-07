@@ -16,7 +16,7 @@ public class Academy {
 
     public static final int MAX_NAME_LENGTH = DomainText.MAX_NAME_LENGTH;
     public static final int MAX_EMAIL_LENGTH = DomainText.MAX_EMAIL_LENGTH;
-    public static final int MAX_PHONE_LENGTH = 30;
+    public static final int MAX_PHONE_LENGTH = DomainText.MAX_PHONE_LENGTH;
     public static final int MAX_ADDRESS_LENGTH = 255;
     public static final String EMAIL_REGEX = DomainText.EMAIL_REGEX;
 

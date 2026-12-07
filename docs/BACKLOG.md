@@ -271,7 +271,23 @@ uma vez.
 
 ## 4. Alunos (ALU)
 
--   [ ] ALU-01 (P0) Cadastrar aluno.
+-   [x] ALU-01 (P0) Cadastrar aluno. *(Concluído com migration Flyway
+    `V6` criando a tabela privada por academia `students` (`academy_id`,
+    `membership_id`, `user_id`, `name`, `email`, `phone` e índice
+    ordenado por nome) mantendo `academy_memberships`/`users` como fonte
+    única de ativação, compartilhamento de `DomainText.MAX_PHONE_LENGTH`,
+    pacote acíclico `com.fitmanager.student` (`Student`,
+    `StudentRepository`, `RegisterStudentRequest`/`Command`,
+    `StudentRegistrationResponse` sem vazar `activationToken` em
+    `toString()`, `StudentService` com `Clock` UTC integrando
+    `AccessProvisioningService`, `ACA-05` e `ACA-06` na mesma
+    transação, e `StudentController` em `POST /api/v1/students`
+    protegido com `@RequireAcademyProfessional` e `X-Academy-Id`
+    opcional), além de suíte unitária, `@WebMvcTest` e Testcontainers
+    PostgreSQL validando ativação/login, usuário multi-papel e
+    multi-academia, recadastro após vínculo inativo, bloqueios
+    `401`/`403`/`409`/`422` sem gravação indevida e reversão atômica em
+    falha de persistência.)*
 -   [ ] ALU-02 (P0) Editar dados cadastrais.
 -   [ ] ALU-03 (P0) Listar e consultar alunos.
 -   [ ] ALU-04 (P1) Pesquisar e filtrar alunos.

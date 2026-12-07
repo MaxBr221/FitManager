@@ -9,6 +9,7 @@ public final class DomainText {
 
     public static final int MAX_NAME_LENGTH = 120;
     public static final int MAX_EMAIL_LENGTH = 254;
+    public static final int MAX_PHONE_LENGTH = 30;
     public static final String EMAIL_REGEX = "^[^\\s@]+@[^\\s@.]+(?:\\.[^\\s@.]+)+$";
     private static final Pattern SIMPLE_EMAIL_PATTERN = Pattern.compile(EMAIL_REGEX);
 

@@ -1,0 +1,93 @@
+package com.fitmanager.student;
+
+import com.fitmanager.common.tenancy.AcademyScope;
+import com.fitmanager.security.AuthenticatedUser;
+import com.fitmanager.security.RequireAcademyProfessional;
+import com.fitmanager.security.SecurityAuthorizationService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Cadastro de alunos restrito a profissionais ativos no escopo da academia (ALU-01). */
+@RestController
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@RequestMapping("/api/v1/students")
+@SecurityRequirement(name = "bearerAuth")
+@Tag(
+        name = "Alunos",
+        description = "Cadastro e gestão de alunos dentro do escopo autenticado da academia.")
+public class StudentController {
+
+    private final StudentService studentService;
+
+    public StudentController(StudentService studentService) {
+        this.studentService = studentService;
+    }
+
+    @PostMapping
+    @RequireAcademyProfessional
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(
+            summary = "Cadastrar aluno na academia autenticada do profissional",
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                            required = false,
+                            description =
+                                    "UUID da academia quando o profissional possui múltiplos"
+                                            + " vínculos ativos."))
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Aluno cadastrado com sucesso."),
+        @ApiResponse(
+                responseCode = "400",
+                description = "Dados do aluno ou cabeçalho X-Academy-Id inválidos.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token Bearer ausente ou inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description =
+                        "Acesso restrito a profissional ativo na academia selecionada (ou"
+                                + " academia desativada).",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "409",
+                description = "Vínculo ativo de aluno já existente para este usuário na academia.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description =
+                        "Escopo ambíguo sem X-Academy-Id ou conta de usuário inativa (academia"
+                                + " inativa no escopo retorna 403).",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public StudentRegistrationResponse register(
+            @Parameter(hidden = true) AcademyScope academyScope,
+            @Valid @RequestBody RegisterStudentRequest request,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        UUID actorUserId =
+                SecurityAuthorizationService.requireAuthenticatedPrincipal(authenticatedUser)
+                        .getUserId();
+        return studentService.register(academyScope, actorUserId, request.toCommand());
+    }
+}
