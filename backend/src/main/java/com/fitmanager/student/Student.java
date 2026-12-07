@@ -94,9 +94,21 @@ public class Student {
 
     public void updateContactDetails(String name, String email, String phone, Instant now) {
         Objects.requireNonNull(now, "now não pode ser nulo.");
-        this.name = normalizeName(name);
-        this.email = normalizeEmail(email);
-        this.phone = normalizePhone(phone);
+        String normalizedName = normalizeName(name);
+        String normalizedEmail = normalizeEmail(email);
+        String normalizedPhone = normalizePhone(phone);
+        this.name = normalizedName;
+        this.email = normalizedEmail;
+        this.phone = normalizedPhone;
+        this.updatedAt = now;
+    }
+
+    public void updateRegistrationDetails(String name, String phone, Instant now) {
+        Objects.requireNonNull(now, "now não pode ser nulo.");
+        String normalizedName = normalizeName(name);
+        String normalizedPhone = normalizePhone(phone);
+        this.name = normalizedName;
+        this.phone = normalizedPhone;
         this.updatedAt = now;
     }
 

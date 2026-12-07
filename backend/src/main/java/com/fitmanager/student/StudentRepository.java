@@ -8,4 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface StudentRepository extends JpaRepository<Student, UUID> {
 
     Optional<Student> findByMembershipIdAndAcademyId(UUID membershipId, UUID academyId);
+
+    Optional<Student> findByIdAndAcademyId(UUID id, UUID academyId);
 }

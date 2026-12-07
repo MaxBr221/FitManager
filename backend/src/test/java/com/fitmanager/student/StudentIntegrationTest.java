@@ -6,6 +6,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -22,6 +23,7 @@ import com.fitmanager.identity.UserRepository;
 import com.fitmanager.security.SecurityAuthorizationService;
 import com.fitmanager.support.IntegrationTest;
 import com.fitmanager.support.TestPasswordHashes;
+import java.time.Instant;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.hamcrest.Matchers;
@@ -41,7 +43,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 @IntegrationTest
 @ExtendWith(OutputCaptureExtension.class)
-class StudentRegistrationIntegrationTest {
+class StudentIntegrationTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -412,6 +414,226 @@ class StudentRegistrationIntegrationTest {
         assertThat(studentRepository.count()).isEqualTo(studentsBefore);
     }
 
+    @Test
+    void updatesStudentRegistrationEndToEndWithIsolationAndStatusGuards() throws Exception {
+        String adminPassword = "AdminPassword!2026";
+        String anaPassword = "AnaPassword!2026";
+        String lucasPassword = "LucasPassword!2026";
+
+        String adminToken = registerAdminAndLogin(adminPassword);
+
+        UUID academyAId = createAcademy(adminToken, "{\"name\":\"FitManager Matriz\"}");
+        UUID academyBId = createAcademy(adminToken, "{\"name\":\"FitManager Filial\"}");
+
+        JsonNode anaLink = linkProfessional(adminToken, academyAId, "Ana Souza", "ana@fit.com");
+        String anaToken =
+                activateAndLogin("ana@fit.com", anaLink.path("activationToken").asText(), anaPassword);
+        linkProfessional(adminToken, academyBId, "Ana Souza", "ana@fit.com");
+
+        JsonNode lucasANode =
+                registerStudent(
+                        anaToken,
+                        academyAId,
+                        """
+                        {
+                          "name": "Lucas Pereira",
+                          "email": "lucas@fit.com",
+                          "phone": "+55 11 98888-7777"
+                        }
+                        """);
+        UUID lucasStudentAId = UUID.fromString(lucasANode.path("studentId").asText());
+        UUID lucasMembershipAId = UUID.fromString(lucasANode.path("membershipId").asText());
+        UUID lucasUserId = UUID.fromString(lucasANode.path("userId").asText());
+        String lucasToken =
+                activateAndLogin("lucas@fit.com", lucasANode.path("activationToken").asText(), lucasPassword);
+
+        JsonNode lucasBNode =
+                registerStudent(
+                        anaToken,
+                        academyBId,
+                        """
+                        {
+                          "name": "Lucas Filial",
+                          "email": "lucas@fit.com",
+                          "phone": "+55 11 97777-6666"
+                        }
+                        """);
+        UUID lucasStudentBId = UUID.fromString(lucasBNode.path("studentId").asText());
+
+        // Também permite editar aluno ainda pendente de ativação
+        JsonNode pedroNode =
+                registerStudent(
+                        anaToken,
+                        academyAId,
+                        "{\"name\":\"Pedro Pendente\",\"email\":\"pedro@fit.com\"}");
+        UUID pedroStudentAId = UUID.fromString(pedroNode.path("studentId").asText());
+        UUID pedroUserId = UUID.fromString(pedroNode.path("userId").asText());
+
+        long auditsBeforeUpdates = auditEventRepository.count();
+
+        // 1. Edição isolada na Academia A não altera Academia B nem User global nem V5 de auditoria
+        MvcResult updateLucasA =
+                mockMvc.perform(
+                                put("/api/v1/students/{id}", lucasStudentAId)
+                                        .header("Authorization", "Bearer " + anaToken)
+                                        .header(
+                                                SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                                academyAId.toString())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {
+                                                  "name": "  Lucas Editado Matriz  ",
+                                                  "phone": "  +55 11 91111-2222  "
+                                                }
+                                                """))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.studentId").value(lucasStudentAId.toString()))
+                        .andExpect(jsonPath("$.name").value("Lucas Editado Matriz"))
+                        .andExpect(jsonPath("$.email").value("lucas@fit.com"))
+                        .andExpect(jsonPath("$.phone").value("+55 11 91111-2222"))
+                        .andExpect(jsonPath("$.active").value(true))
+                        .andExpect(jsonPath("$.userStatus").value("ACTIVE"))
+                        .andReturn();
+        JsonNode updatedANode =
+                objectMapper.readTree(updateLucasA.getResponse().getContentAsString());
+        assertThat(Instant.parse(updatedANode.path("updatedAt").asText()))
+                .isAfter(Instant.parse(updatedANode.path("createdAt").asText()));
+        Student persistedA = studentRepository.findById(lucasStudentAId).orElseThrow();
+        assertThat(persistedA.getUpdatedAt()).isAfter(persistedA.getCreatedAt());
+
+        Student persistedB = studentRepository.findById(lucasStudentBId).orElseThrow();
+        assertThat(persistedB.getName()).isEqualTo("Lucas Filial");
+        assertThat(persistedB.getPhone()).isEqualTo("+55 11 97777-6666");
+        User persistedUser = userRepository.findById(lucasUserId).orElseThrow();
+        assertThat(persistedUser.getName()).isEqualTo("Lucas Pereira");
+        assertThat(persistedUser.getEmail()).isEqualTo("lucas@fit.com");
+
+        // 2. Limpeza de telefone opcional e edição de aluno pendente de ativação
+        mockMvc.perform(
+                        put("/api/v1/students/{id}", lucasStudentAId)
+                                .header("Authorization", "Bearer " + anaToken)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyAId.toString())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Lucas Sem Fone\",\"phone\":\"   \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Lucas Sem Fone"))
+                .andExpect(jsonPath("$.phone").value(Matchers.nullValue()));
+
+        assertThat(studentRepository.findById(lucasStudentAId).orElseThrow().getPhone()).isNull();
+
+        mockMvc.perform(
+                        put("/api/v1/students/{id}", pedroStudentAId)
+                                .header("Authorization", "Bearer " + anaToken)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyAId.toString())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Pedro Corrigido\",\"phone\":\"11999990000\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Pedro Corrigido"))
+                .andExpect(jsonPath("$.phone").value("11999990000"))
+                .andExpect(jsonPath("$.userStatus").value("PENDING_ACTIVATION"));
+
+        assertThat(auditEventRepository.count()).isEqualTo(auditsBeforeUpdates);
+
+        // 3. Anti-enumeração (404 cruzado), ambiguidade (422) e segurança (401/403)
+        mockMvc.perform(
+                        put("/api/v1/students/{id}", lucasStudentBId)
+                                .header("Authorization", "Bearer " + anaToken)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyAId.toString())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Vazamento\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+
+        mockMvc.perform(
+                        put("/api/v1/students/{id}", lucasStudentAId)
+                                .header("Authorization", "Bearer " + anaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Ambiguo\"}"))
+                .andExpect(status().isUnprocessableEntity());
+
+        mockMvc.perform(
+                        put("/api/v1/students/{id}", lucasStudentAId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Anon\"}"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(
+                        put("/api/v1/students/{id}", lucasStudentAId)
+                                .header("Authorization", "Bearer " + lucasToken)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyAId.toString())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Proprio\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(
+                        put("/api/v1/students/{id}", lucasStudentAId)
+                                .header("Authorization", "Bearer " + adminToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Admin\"}"))
+                .andExpect(status().isForbidden());
+
+        // 4. Bloqueio para vínculo inativo (422), conta User INACTIVE (422) e academia inativa (403)
+        UserAcademyMembership lucasMembershipA =
+                membershipRepository.findById(lucasMembershipAId).orElseThrow();
+        lucasMembershipA.deactivate();
+        membershipRepository.saveAndFlush(lucasMembershipA);
+
+        mockMvc.perform(
+                        put("/api/v1/students/{id}", lucasStudentAId)
+                                .header("Authorization", "Bearer " + anaToken)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyAId.toString())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Bloqueado Vinculo\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+
+        assertThat(studentRepository.findById(lucasStudentAId).orElseThrow().getName())
+                .isEqualTo("Lucas Sem Fone");
+
+        User pedroUser = userRepository.findById(pedroUserId).orElseThrow();
+        pedroUser.deactivate();
+        userRepository.saveAndFlush(pedroUser);
+
+        mockMvc.perform(
+                        put("/api/v1/students/{id}", pedroStudentAId)
+                                .header("Authorization", "Bearer " + anaToken)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyAId.toString())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Bloqueado Conta\"}"))
+                .andExpect(status().isUnprocessableEntity());
+
+        assertThat(studentRepository.findById(pedroStudentAId).orElseThrow().getName())
+                .isEqualTo("Pedro Corrigido");
+
+        mockMvc.perform(
+                        patch("/api/v1/admin/academies/{id}/deactivate", academyBId)
+                                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(
+                        put("/api/v1/students/{id}", lucasStudentBId)
+                                .header("Authorization", "Bearer " + anaToken)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyBId.toString())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Bloqueado Academia\"}"))
+                .andExpect(status().isForbidden());
+    }
+
     private UUID createAcademy(String adminToken, String payload) throws Exception {
         MvcResult result =
                 mockMvc.perform(
@@ -462,5 +684,31 @@ class StudentRegistrationIntegrationTest {
                 .readTree(result.getResponse().getContentAsString())
                 .path("accessToken")
                 .asText();
+    }
+
+    private String registerAdminAndLogin(String password) throws Exception {
+        userRepository.saveAndFlush(
+                User.createActive(
+                        "Admin SaaS",
+                        "admin@fitmanager.com",
+                        passwordEncoder.encode(password),
+                        true));
+        return loginAndExtractToken("admin@fitmanager.com", password);
+    }
+
+    private JsonNode registerStudent(String token, UUID academyId, String payload)
+            throws Exception {
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/students")
+                                        .header("Authorization", "Bearer " + token)
+                                        .header(
+                                                SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                                academyId.toString())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(payload))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString());
     }
 }

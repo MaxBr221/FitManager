@@ -9,15 +9,21 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.fitmanager.academy.Academy;
 import com.fitmanager.common.exception.BusinessRuleException;
 import com.fitmanager.common.exception.ConflictException;
 import com.fitmanager.common.exception.ForbiddenException;
+import com.fitmanager.common.exception.ResourceNotFoundException;
 import com.fitmanager.common.tenancy.AcademyScope;
 import com.fitmanager.common.tenancy.MembershipRole;
 import com.fitmanager.identity.AccessProvisioningService;
 import com.fitmanager.identity.ProvisionAcademyAccessCommand;
 import com.fitmanager.identity.ProvisionAccessResult;
+import com.fitmanager.identity.User;
+import com.fitmanager.identity.UserAcademyMembership;
+import com.fitmanager.identity.UserAcademyMembershipRepository;
 import com.fitmanager.identity.UserStatus;
+import com.fitmanager.support.TestPasswordHashes;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -37,10 +43,13 @@ class StudentServiceTest {
     private final AccessProvisioningService accessProvisioningService =
             mock(AccessProvisioningService.class);
     private final StudentRepository studentRepository = mock(StudentRepository.class);
+    private final UserAcademyMembershipRepository membershipRepository =
+            mock(UserAcademyMembershipRepository.class);
     private final StudentService service =
             new StudentService(
                     accessProvisioningService,
                     studentRepository,
+                    membershipRepository,
                     Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
 
     @Test
@@ -291,8 +300,270 @@ class StudentServiceTest {
                 .isInstanceOf(BusinessRuleException.class);
         Student student =
                 Student.register(
-                        academyId, membershipId, userId, "Nome", "a@b.com", null, FIXED_NOW);
-        assertThatThrownBy(() -> student.updateContactDetails("Nome", "a@.com", null, FIXED_NOW))
+                        academyId, membershipId, userId, "Nome", "a@b.com", "11999", FIXED_NOW);
+        Instant later = FIXED_NOW.plusSeconds(60);
+        assertThatThrownBy(() -> student.updateContactDetails("Novo", "a@.com", "999", later))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThat(student.getName()).isEqualTo("Nome");
+        assertThat(student.getPhone()).isEqualTo("11999");
+        assertThat(student.getUpdatedAt()).isEqualTo(FIXED_NOW);
+    }
+
+    @Test
+    void updatesStudentNameAndPhoneAndClearsPhoneIndependentlyOfUserIdentity() {
+        Academy academy =
+                Academy.create(
+                        "Academia Centro", null, null, null, FIXED_NOW.minusSeconds(7200));
+        AcademyScope professionalScope =
+                new AcademyScope(academy.getId(), Set.of(MembershipRole.PROFESSIONAL));
+
+        User pendingUser =
+                User.createPendingActivation(
+                        "Nome Usuario Global",
+                        "lucas@fitmanager.com",
+                        false,
+                        FIXED_NOW.minusSeconds(3600));
+        UserAcademyMembership membership =
+                UserAcademyMembership.grant(
+                        pendingUser,
+                        academy,
+                        MembershipRole.STUDENT,
+                        FIXED_NOW.minusSeconds(3600));
+        Student student =
+                Student.register(
+                        academy.getId(),
+                        membership.getId(),
+                        pendingUser.getId(),
+                        "Lucas Antigo",
+                        "lucas@fitmanager.com",
+                        "+55 11 99999-0000",
+                        FIXED_NOW.minusSeconds(3600));
+
+        when(studentRepository.findByIdAndAcademyId(student.getId(), academy.getId()))
+                .thenReturn(Optional.of(student));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        membership.getId(), academy.getId(), MembershipRole.STUDENT))
+                .thenReturn(Optional.of(membership));
+        when(studentRepository.save(any(Student.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdateStudentCommand updateCommand =
+                new UpdateStudentCommand("  Lucas Atualizado  ", "  +55 11 98888-1111  ");
+        assertThat(updateCommand.toString())
+                .doesNotContain("Lucas Atualizado")
+                .doesNotContain("98888-1111");
+
+        StudentResponse updated =
+                service.update(professionalScope, student.getId(), updateCommand);
+
+        assertThat(updated.studentId()).isEqualTo(student.getId());
+        assertThat(updated.membershipId()).isEqualTo(membership.getId());
+        assertThat(updated.userId()).isEqualTo(pendingUser.getId());
+        assertThat(updated.academyId()).isEqualTo(academy.getId());
+        assertThat(updated.name()).isEqualTo("Lucas Atualizado");
+        assertThat(updated.email()).isEqualTo("lucas@fitmanager.com");
+        assertThat(updated.phone()).isEqualTo("+55 11 98888-1111");
+        assertThat(updated.active()).isTrue();
+        assertThat(updated.userStatus()).isEqualTo(UserStatus.PENDING_ACTIVATION);
+        assertThat(updated.createdAt()).isEqualTo(FIXED_NOW.minusSeconds(3600));
+        assertThat(updated.updatedAt()).isEqualTo(FIXED_NOW);
+        assertThat(updated.deactivatedAt()).isNull();
+        assertThat(updated.toString())
+                .contains(student.getId().toString())
+                .doesNotContain("Lucas Atualizado")
+                .doesNotContain("lucas@fitmanager.com")
+                .doesNotContain("98888-1111");
+        assertThat(pendingUser.getName()).isEqualTo("Nome Usuario Global");
+
+        StudentResponse clearedByBlank =
+                service.update(
+                        professionalScope,
+                        student.getId(),
+                        new UpdateStudentCommand("Lucas Sem Fone", "   "));
+        assertThat(clearedByBlank.name()).isEqualTo("Lucas Sem Fone");
+        assertThat(clearedByBlank.phone()).isNull();
+
+        student.updateRegistrationDetails("Com Fone", "1199", FIXED_NOW);
+        StudentResponse clearedByNull =
+                service.update(
+                        professionalScope,
+                        student.getId(),
+                        new UpdateStudentCommand("Lucas Null Fone", null));
+        assertThat(clearedByNull.name()).isEqualTo("Lucas Null Fone");
+        assertThat(clearedByNull.phone()).isNull();
+    }
+
+    @Test
+    void enforcesUpdateNullRoleNotFoundStatusGuardsAndDirectBounds() {
+        Academy activeAcademy =
+                Academy.create(
+                        "Academia Centro", null, null, null, FIXED_NOW.minusSeconds(7200));
+        AcademyScope professionalScope =
+                new AcademyScope(activeAcademy.getId(), Set.of(MembershipRole.PROFESSIONAL));
+        AcademyScope studentScope =
+                new AcademyScope(activeAcademy.getId(), Set.of(MembershipRole.STUDENT));
+        UpdateStudentCommand command = new UpdateStudentCommand("Lucas Atualizado", null);
+
+        assertThatThrownBy(() -> service.update(null, UUID.randomUUID(), command))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.update(professionalScope, null, command))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.update(professionalScope, UUID.randomUUID(), null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> StudentResponse.from(null, null))
+                .isInstanceOf(NullPointerException.class);
+
+        assertThatThrownBy(() -> service.update(studentScope, UUID.randomUUID(), command))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Apenas profissionais ativos da academia podem editar alunos.");
+        verifyNoInteractions(studentRepository, membershipRepository);
+
+        UUID missingId = UUID.randomUUID();
+        when(studentRepository.findByIdAndAcademyId(missingId, activeAcademy.getId()))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.update(professionalScope, missingId, command))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Aluno não encontrado.");
+
+        User orphanUser =
+                User.createActive(
+                        "Orfao",
+                        "orfao@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UUID missingMembershipId = UUID.randomUUID();
+        Student orphanStudent =
+                Student.register(
+                        activeAcademy.getId(),
+                        missingMembershipId,
+                        orphanUser.getId(),
+                        "Orfao",
+                        "orfao@fitmanager.com",
+                        null,
+                        FIXED_NOW.minusSeconds(60));
+        when(studentRepository.findByIdAndAcademyId(orphanStudent.getId(), activeAcademy.getId()))
+                .thenReturn(Optional.of(orphanStudent));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        missingMembershipId, activeAcademy.getId(), MembershipRole.STUDENT))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.update(professionalScope, orphanStudent.getId(), command))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Aluno não encontrado.");
+
+        // 1. Vínculo inativo (academia e usuário ativos) -> 422
+        User activeUser1 =
+                User.createActive(
+                        "Ativo 1",
+                        "ativo1@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership inactiveMembership =
+                UserAcademyMembership.grant(activeUser1, activeAcademy, MembershipRole.STUDENT);
+        inactiveMembership.deactivate(FIXED_NOW);
+        Student student1 =
+                Student.register(
+                        activeAcademy.getId(),
+                        inactiveMembership.getId(),
+                        activeUser1.getId(),
+                        "Ativo 1",
+                        "ativo1@fitmanager.com",
+                        null,
+                        FIXED_NOW.minusSeconds(60));
+        when(studentRepository.findByIdAndAcademyId(student1.getId(), activeAcademy.getId()))
+                .thenReturn(Optional.of(student1));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        inactiveMembership.getId(), activeAcademy.getId(), MembershipRole.STUDENT))
+                .thenReturn(Optional.of(inactiveMembership));
+        assertThatThrownBy(() -> service.update(professionalScope, student1.getId(), command))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Vínculo de aluno inativo não pode ser editado.");
+
+        // 2. Conta User INACTIVE (academia e vínculo ativos) -> 422
+        User inactiveUser =
+                User.createActive(
+                        "Desativado",
+                        "desativado@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        inactiveUser.deactivate();
+        UserAcademyMembership membershipOfInactiveUser =
+                UserAcademyMembership.grant(inactiveUser, activeAcademy, MembershipRole.STUDENT);
+        Student student2 =
+                Student.register(
+                        activeAcademy.getId(),
+                        membershipOfInactiveUser.getId(),
+                        inactiveUser.getId(),
+                        "Desativado",
+                        "desativado@fitmanager.com",
+                        null,
+                        FIXED_NOW.minusSeconds(60));
+        when(studentRepository.findByIdAndAcademyId(student2.getId(), activeAcademy.getId()))
+                .thenReturn(Optional.of(student2));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        membershipOfInactiveUser.getId(),
+                        activeAcademy.getId(),
+                        MembershipRole.STUDENT))
+                .thenReturn(Optional.of(membershipOfInactiveUser));
+        assertThatThrownBy(() -> service.update(professionalScope, student2.getId(), command))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Conta desativada não pode ser editada.");
+
+        // 3. Academia inativa (vínculo e usuário ativos) -> 422
+        Academy inactiveAcademy =
+                Academy.create("Inativa", null, null, null, FIXED_NOW.minusSeconds(7200));
+        inactiveAcademy.deactivate(FIXED_NOW);
+        AcademyScope inactiveAcademyScope =
+                new AcademyScope(inactiveAcademy.getId(), Set.of(MembershipRole.PROFESSIONAL));
+        User activeUser3 =
+                User.createActive(
+                        "Ativo 3",
+                        "ativo3@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership membershipInInactiveAcademy =
+                UserAcademyMembership.grant(
+                        activeUser3, inactiveAcademy, MembershipRole.STUDENT);
+        Student student3 =
+                Student.register(
+                        inactiveAcademy.getId(),
+                        membershipInInactiveAcademy.getId(),
+                        activeUser3.getId(),
+                        "Ativo 3",
+                        "ativo3@fitmanager.com",
+                        null,
+                        FIXED_NOW.minusSeconds(60));
+        when(studentRepository.findByIdAndAcademyId(student3.getId(), inactiveAcademy.getId()))
+                .thenReturn(Optional.of(student3));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        membershipInInactiveAcademy.getId(),
+                        inactiveAcademy.getId(),
+                        MembershipRole.STUDENT))
+                .thenReturn(Optional.of(membershipInInactiveAcademy));
+        assertThatThrownBy(() -> service.update(inactiveAcademyScope, student3.getId(), command))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Academia inativa não permite alterar alunos.");
+        verify(studentRepository, never()).save(any());
+
+        assertThatThrownBy(() -> new UpdateStudentCommand(" ", null))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> new UpdateStudentCommand("N".repeat(121), null))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> new UpdateStudentCommand("Nome", "9".repeat(31)))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> student1.updateRegistrationDetails("Nome", null, null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> student1.updateRegistrationDetails(" ", null, FIXED_NOW))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(
+                        () ->
+                                student1.updateRegistrationDetails(
+                                        "N".repeat(Student.MAX_NAME_LENGTH + 1), null, FIXED_NOW))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(
+                        () ->
+                                student1.updateRegistrationDetails(
+                                        "Nome",
+                                        "9".repeat(Student.MAX_PHONE_LENGTH + 1),
+                                        FIXED_NOW))
                 .isInstanceOf(BusinessRuleException.class);
     }
 }

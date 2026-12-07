@@ -288,7 +288,20 @@ uma vez.
     multi-academia, recadastro após vínculo inativo, bloqueios
     `401`/`403`/`409`/`422` sem gravação indevida e reversão atômica em
     falha de persistência.)*
--   [ ] ALU-02 (P0) Editar dados cadastrais.
+-   [x] ALU-02 (P0) Editar dados cadastrais. *(Concluído sem nova migration
+    sobre a tabela `students` da `V6`: adicionados
+    `Student.updateRegistrationDetails` com validação atômica de
+    invariantes antes da mutação,
+    `StudentRepository.findByIdAndAcademyId`,
+    `UpdateStudentRequest`/`Command` e `StudentResponse` sem vazar PII
+    em `toString()`, `StudentService.update` com `Clock` UTC editando
+    apenas `name` obrigatório e `phone` opcional (permitindo limpeza) sem
+    alterar `users` nem outras academias e bloqueando vínculo
+    inativo/`UserStatus.INACTIVE`/academia inativa com `422`, e endpoint
+    `PUT /api/v1/students/{studentId}` em `StudentController` protegido
+    com `@RequireAcademyProfessional` e `X-Academy-Id` opcional, além de
+    suíte unitária, `@WebMvcTest` e Testcontainers PostgreSQL validando
+    isolamento, `updatedAt` UTC e anti-enumeração `404`.)*
 -   [ ] ALU-03 (P0) Listar e consultar alunos.
 -   [ ] ALU-04 (P1) Pesquisar e filtrar alunos.
 -   [ ] ALU-05 (P0) Ativar/desativar aluno sem apagar histórico.

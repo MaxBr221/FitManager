@@ -19,13 +19,18 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Cadastro de alunos restrito a profissionais ativos no escopo da academia (ALU-01). */
+/**
+ * Cadastro e atualização cadastral de alunos restritos a profissionais ativos no escopo da
+ * academia (ALU-01, ALU-02).
+ */
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @RequestMapping("/api/v1/students")
@@ -89,5 +94,51 @@ public class StudentController {
                 SecurityAuthorizationService.requireAuthenticatedPrincipal(authenticatedUser)
                         .getUserId();
         return studentService.register(academyScope, actorUserId, request.toCommand());
+    }
+
+    @PutMapping("/{studentId}")
+    @RequireAcademyProfessional
+    @Operation(
+            summary = "Atualizar dados cadastrais básicos de aluno da academia",
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                            required = false,
+                            description =
+                                    "UUID da academia quando o profissional possui múltiplos"
+                                            + " vínculos ativos."))
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Aluno atualizado com sucesso."),
+        @ApiResponse(
+                responseCode = "400",
+                description = "Identificador, dados do aluno ou cabeçalho X-Academy-Id inválidos.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token Bearer ausente ou inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description =
+                        "Acesso restrito a profissional ativo na academia selecionada (ou"
+                                + " academia desativada).",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "404",
+                description = "Aluno não encontrado.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description =
+                        "Vínculo de aluno inativo, conta de usuário desativada ou escopo ambíguo"
+                                + " sem X-Academy-Id (academia desativada no escopo retorna 403).",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public StudentResponse update(
+            @Parameter(hidden = true) AcademyScope academyScope,
+            @PathVariable UUID studentId,
+            @Valid @RequestBody UpdateStudentRequest request) {
+        return studentService.update(academyScope, studentId, request.toCommand());
     }
 }
