@@ -17,6 +17,7 @@ import com.fitmanager.common.tenancy.MembershipRole;
 import com.fitmanager.support.IntegrationTest;
 import java.time.Duration;
 import java.util.Set;
+import java.util.UUID;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +35,8 @@ import org.springframework.test.web.servlet.MvcResult;
 @Import(AccessActivationIntegrationTest.MutableClockConfig.class)
 @ExtendWith(OutputCaptureExtension.class)
 class AuthLoginIntegrationTest {
+
+    private static final UUID PROVISIONING_ACTOR_ID = UUID.randomUUID();
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -86,7 +89,7 @@ class AuthLoginIntegrationTest {
 
         ProvisionAccessResult pendingInvite =
                 provisioningService.provisionInAcademy(
-                        professionalScope,
+                        professionalScope, PROVISIONING_ACTOR_ID,
                         new ProvisionAcademyAccessCommand(
                                 "Ana Silva", "Ana.Silva@FitManager.com", MembershipRole.PROFESSIONAL));
 

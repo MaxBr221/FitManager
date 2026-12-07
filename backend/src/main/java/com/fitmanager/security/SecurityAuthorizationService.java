@@ -101,6 +101,11 @@ public class SecurityAuthorizationService {
         return scope;
     }
 
+    public static AuthenticatedUser requireAuthenticatedPrincipal(
+            AuthenticatedUser authenticatedUser) {
+        return requireActivePrincipal(authenticatedUser);
+    }
+
     public static UUID parseRequestedAcademyId(String rawAcademyIdHeader) {
         if (rawAcademyIdHeader == null || rawAcademyIdHeader.isBlank()) {
             return null;

@@ -1,6 +1,5 @@
 package com.fitmanager.identity;
 
-import com.fitmanager.common.exception.UnauthorizedException;
 import com.fitmanager.common.tenancy.AcademyScope;
 import com.fitmanager.security.AuthenticatedUser;
 import com.fitmanager.security.RequireAcademyProfessional;
@@ -78,13 +77,15 @@ public class ProfessionalMembershipController {
     public ProfessionalMembershipResponse linkByPlatformAdmin(
             @PathVariable UUID academyId,
             @Valid @RequestBody LinkProfessionalRequest request,
-            @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
-        if (authenticatedUser == null) {
-            throw new UnauthorizedException("Token de autenticação ausente ou inválido.");
-        }
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        AuthenticatedUser principal =
+                SecurityAuthorizationService.requireAuthenticatedPrincipal(authenticatedUser);
         ProvisionAccessResult result =
                 accessProvisioningService.provisionByPlatformAdmin(
-                        authenticatedUser.isPlatformAdmin(), academyId, request.toCommand());
+                        principal.isPlatformAdmin(),
+                        principal.getUserId(),
+                        academyId,
+                        request.toCommand());
         return ProfessionalMembershipResponse.from(result);
     }
 
@@ -128,9 +129,14 @@ public class ProfessionalMembershipController {
     })
     public ProfessionalMembershipResponse linkInAcademy(
             @Parameter(hidden = true) AcademyScope academyScope,
-            @Valid @RequestBody LinkProfessionalRequest request) {
+            @Valid @RequestBody LinkProfessionalRequest request,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        UUID actorUserId =
+                SecurityAuthorizationService.requireAuthenticatedPrincipal(authenticatedUser)
+                        .getUserId();
         ProvisionAccessResult result =
-                accessProvisioningService.provisionInAcademy(academyScope, request.toCommand());
+                accessProvisioningService.provisionInAcademy(
+                        academyScope, actorUserId, request.toCommand());
         return ProfessionalMembershipResponse.from(result);
     }
 }

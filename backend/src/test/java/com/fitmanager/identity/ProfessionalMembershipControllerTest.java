@@ -182,6 +182,10 @@ class ProfessionalMembershipControllerTest {
         Authentication adminAuth = platformAdminAuth();
         Authentication professionalAuth = singleProfessionalAuth(academyA);
         Authentication multiAcademyAuth = multiAcademyAuth(academyA, academyB);
+        UUID adminActorId = ((AuthenticatedUser) adminAuth.getPrincipal()).getUserId();
+        UUID professionalActorId =
+                ((AuthenticatedUser) professionalAuth.getPrincipal()).getUserId();
+        UUID multiActorId = ((AuthenticatedUser) multiAcademyAuth.getPrincipal()).getUserId();
 
         ProvisionAccessResult pendingResult =
                 new ProvisionAccessResult(
@@ -199,6 +203,7 @@ class ProfessionalMembershipControllerTest {
 
         when(accessProvisioningService.provisionByPlatformAdmin(
                         eq(true),
+                        eq(adminActorId),
                         eq(academyA.getId()),
                         eq(
                                 new ProvisionAcademyAccessCommand(
@@ -227,6 +232,7 @@ class ProfessionalMembershipControllerTest {
         UUID existingUserId = UUID.fromString("44444444-4444-4444-4444-444444444444");
         when(accessProvisioningService.provisionInAcademy(
                         eq(new AcademyScope(academyA.getId(), Set.of(MembershipRole.PROFESSIONAL))),
+                        eq(professionalActorId),
                         eq(
                                 new ProvisionAcademyAccessCommand(
                                         "Bruno Costa",
@@ -257,6 +263,7 @@ class ProfessionalMembershipControllerTest {
 
         when(accessProvisioningService.provisionInAcademy(
                         eq(new AcademyScope(academyB.getId(), Set.of(MembershipRole.PROFESSIONAL))),
+                        eq(multiActorId),
                         any(ProvisionAcademyAccessCommand.class)))
                 .thenReturn(
                         new ProvisionAccessResult(
@@ -283,6 +290,7 @@ class ProfessionalMembershipControllerTest {
         verify(accessProvisioningService)
                 .provisionInAcademy(
                         eq(new AcademyScope(academyB.getId(), Set.of(MembershipRole.PROFESSIONAL))),
+                        eq(multiActorId),
                         any(ProvisionAcademyAccessCommand.class));
 
         MvcResult blankResult =
@@ -353,7 +361,10 @@ class ProfessionalMembershipControllerTest {
 
         UUID missingAcademyId = UUID.randomUUID();
         when(accessProvisioningService.provisionByPlatformAdmin(
-                        eq(true), eq(missingAcademyId), any(ProvisionAcademyAccessCommand.class)))
+                        eq(true),
+                        eq(adminActorId),
+                        eq(missingAcademyId),
+                        any(ProvisionAcademyAccessCommand.class)))
                 .thenThrow(new ResourceNotFoundException("Academia não encontrada."));
         mockMvc.perform(
                         post("/api/v1/admin/academies/{academyId}/professionals", missingAcademyId)
@@ -364,7 +375,10 @@ class ProfessionalMembershipControllerTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
 
         when(accessProvisioningService.provisionByPlatformAdmin(
-                        eq(true), eq(academyA.getId()), any(ProvisionAcademyAccessCommand.class)))
+                        eq(true),
+                        eq(adminActorId),
+                        eq(academyA.getId()),
+                        any(ProvisionAcademyAccessCommand.class)))
                 .thenThrow(
                         new ConflictException(
                                 "Vínculo ativo já existe para este usuário na academia."));
@@ -376,7 +390,10 @@ class ProfessionalMembershipControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409));
 
-        when(accessProvisioningService.provisionInAcademy(any(), any()))
+        when(accessProvisioningService.provisionInAcademy(
+                        eq(new AcademyScope(academyA.getId(), Set.of(MembershipRole.PROFESSIONAL))),
+                        eq(professionalActorId),
+                        any()))
                 .thenThrow(
                         new BusinessRuleException("Academia inativa não pode receber novos acessos."));
         mockMvc.perform(

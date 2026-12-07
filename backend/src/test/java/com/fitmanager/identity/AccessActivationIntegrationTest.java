@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
@@ -45,6 +46,8 @@ import org.springframework.test.web.servlet.MvcResult;
 @Import(AccessActivationIntegrationTest.MutableClockConfig.class)
 @ExtendWith(OutputCaptureExtension.class)
 class AccessActivationIntegrationTest {
+
+    private static final UUID PROVISIONING_ACTOR_ID = UUID.randomUUID();
 
     private static final Instant BASE_INSTANT = Instant.parse("2026-12-03T15:00:00Z");
 
@@ -144,7 +147,7 @@ class AccessActivationIntegrationTest {
 
         ProvisionAccessResult invite =
                 provisioningService.provisionInAcademy(
-                        scope,
+                        scope, PROVISIONING_ACTOR_ID,
                         new ProvisionAcademyAccessCommand(
                                 "Fernanda Dias", "Fernanda@Fit.com", MembershipRole.STUDENT));
 
@@ -176,7 +179,7 @@ class AccessActivationIntegrationTest {
 
         ProvisionAccessResult firstInvite =
                 provisioningService.provisionInAcademy(
-                        scope,
+                        scope, PROVISIONING_ACTOR_ID,
                         new ProvisionAcademyAccessCommand(
                                 "Lucas", "lucas@fit.com", MembershipRole.STUDENT));
         ReissueActivationResult secondInvite =
@@ -210,7 +213,7 @@ class AccessActivationIntegrationTest {
         AcademyScope scopeB = new AcademyScope(academyB.getId(), Set.of(MembershipRole.PROFESSIONAL));
 
         provisioningService.provisionInAcademy(
-                scopeA,
+                scopeA, PROVISIONING_ACTOR_ID,
                 new ProvisionAcademyAccessCommand(
                         "Marina", "marina@fit.com", MembershipRole.STUDENT));
         UserAcademyMembership inactiveMembershipA =
@@ -225,7 +228,7 @@ class AccessActivationIntegrationTest {
 
         ProvisionAccessResult inviteB =
                 provisioningService.provisionInAcademy(
-                        scopeB,
+                        scopeB, PROVISIONING_ACTOR_ID,
                         new ProvisionAcademyAccessCommand(
                                 "Marina", "marina@fit.com", MembershipRole.STUDENT));
 
@@ -269,17 +272,17 @@ class AccessActivationIntegrationTest {
 
         ProvisionAccessResult inviteOne =
                 provisioningService.provisionInAcademy(
-                        scope,
+                        scope, PROVISIONING_ACTOR_ID,
                         new ProvisionAcademyAccessCommand(
                                 "Paulo", "paulo@fit.com", MembershipRole.STUDENT));
         ProvisionAccessResult inviteTwo =
                 provisioningService.provisionInAcademy(
-                        scope,
+                        scope, PROVISIONING_ACTOR_ID,
                         new ProvisionAcademyAccessCommand(
                                 "Carla", "carla@fit.com", MembershipRole.STUDENT));
         ProvisionAccessResult inviteOverLimit =
                 provisioningService.provisionInAcademy(
-                        scope,
+                        scope, PROVISIONING_ACTOR_ID,
                         new ProvisionAcademyAccessCommand(
                                 "Rafael", "rafael@fit.com", MembershipRole.STUDENT));
 

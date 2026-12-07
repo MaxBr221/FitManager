@@ -2,6 +2,9 @@ package com.fitmanager.identity;
 
 import com.fitmanager.academy.Academy;
 import com.fitmanager.academy.AcademyRepository;
+import com.fitmanager.audit.AdministrativeAction;
+import com.fitmanager.audit.AdministrativeAuditService;
+import com.fitmanager.audit.AuditOrigin;
 import com.fitmanager.common.exception.BusinessRuleException;
 import com.fitmanager.common.exception.ConflictException;
 import com.fitmanager.common.exception.ForbiddenException;
@@ -29,6 +32,7 @@ public class AccessProvisioningService {
     private final UserAcademyMembershipRepository membershipRepository;
     private final ActivationTokenRepository activationTokenRepository;
     private final AuthProperties authProperties;
+    private final AdministrativeAuditService auditService;
     private final Clock clock;
 
     public AccessProvisioningService(
@@ -37,26 +41,35 @@ public class AccessProvisioningService {
             UserAcademyMembershipRepository membershipRepository,
             ActivationTokenRepository activationTokenRepository,
             AuthProperties authProperties,
+            AdministrativeAuditService auditService,
             Clock clock) {
         this.userRepository = userRepository;
         this.academyRepository = academyRepository;
         this.membershipRepository = membershipRepository;
         this.activationTokenRepository = activationTokenRepository;
         this.authProperties = authProperties;
+        this.auditService = auditService;
         this.clock = clock;
     }
 
     public ProvisionAccessResult provisionInAcademy(
-            AcademyScope scope, ProvisionAcademyAccessCommand command) {
+            AcademyScope scope, UUID actorUserId, ProvisionAcademyAccessCommand command) {
         Objects.requireNonNull(scope, "scope não pode ser nulo.");
+        Objects.requireNonNull(actorUserId, "actorUserId não pode ser nulo.");
         Objects.requireNonNull(command, "command não pode ser nulo.");
         requireProfessionalRole(scope);
         Academy academy = requireActiveAcademy(scope.academyId());
-        return provisionForAcademy(academy, command);
+        ProvisionAccessResult result = provisionForAcademy(academy, command);
+        recordLink(actorUserId, AuditOrigin.ACADEMY_SCOPE, result);
+        return result;
     }
 
     public ProvisionAccessResult provisionByPlatformAdmin(
-            boolean platformAdmin, UUID academyId, ProvisionAcademyAccessCommand command) {
+            boolean platformAdmin,
+            UUID actorUserId,
+            UUID academyId,
+            ProvisionAcademyAccessCommand command) {
+        Objects.requireNonNull(actorUserId, "actorUserId não pode ser nulo.");
         Objects.requireNonNull(academyId, "academyId não pode ser nulo.");
         Objects.requireNonNull(command, "command não pode ser nulo.");
         if (!platformAdmin) {
@@ -64,7 +77,9 @@ public class AccessProvisioningService {
                     "Apenas administrador da plataforma pode provisionar acesso inicial.");
         }
         Academy academy = requireActiveAcademy(academyId);
-        return provisionForAcademy(academy, command);
+        ProvisionAccessResult result = provisionForAcademy(academy, command);
+        recordLink(actorUserId, AuditOrigin.PLATFORM_ADMIN, result);
+        return result;
     }
 
     public ReissueActivationResult reissueActivationInvite(AcademyScope scope, String rawEmail) {
@@ -178,6 +193,15 @@ public class AccessProvisioningService {
 
         activationTokenRepository.save(ActivationToken.issue(user, tokenHash, expiresAt, now));
         return new IssuedToken(rawToken, expiresAt);
+    }
+
+    private void recordLink(UUID actorUserId, AuditOrigin origin, ProvisionAccessResult result) {
+        AdministrativeAction action =
+                result.role() == MembershipRole.PROFESSIONAL
+                        ? AdministrativeAction.PROFESSIONAL_LINKED
+                        : AdministrativeAction.STUDENT_LINKED;
+        auditService.recordMembershipAction(
+                actorUserId, origin, result.academyId(), result.membershipId(), action);
     }
 
     private void requireProfessionalRole(AcademyScope scope) {

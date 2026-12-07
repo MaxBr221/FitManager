@@ -1,6 +1,5 @@
 package com.fitmanager.identity;
 
-import com.fitmanager.common.exception.UnauthorizedException;
 import com.fitmanager.common.tenancy.AcademyScope;
 import com.fitmanager.security.AuthenticatedUser;
 import com.fitmanager.security.RequireAcademyProfessional;
@@ -170,9 +169,10 @@ public class ProfessionalManagementController {
     public ProfessionalResponse updateInAcademy(
             @Parameter(hidden = true) AcademyScope academyScope,
             @PathVariable UUID membershipId,
-            @Valid @RequestBody UpdateProfessionalRequest request) {
+            @Valid @RequestBody UpdateProfessionalRequest request,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
         return professionalManagementService.updateInAcademy(
-                academyScope, membershipId, request.toCommand());
+                academyScope, actorId(authenticatedUser), membershipId, request.toCommand());
     }
 
     @PostMapping("/api/v1/professionals/{membershipId}/reissue-invite")
@@ -214,8 +214,10 @@ public class ProfessionalManagementController {
     })
     public ReissueProfessionalInviteResponse reissueInviteInAcademy(
             @Parameter(hidden = true) AcademyScope academyScope,
-            @PathVariable UUID membershipId) {
-        return professionalManagementService.reissueInviteInAcademy(academyScope, membershipId);
+            @PathVariable UUID membershipId,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        return professionalManagementService.reissueInviteInAcademy(
+                academyScope, actorId(authenticatedUser), membershipId);
     }
 
     @PatchMapping("/api/v1/professionals/{membershipId}/deactivate")
@@ -259,9 +261,9 @@ public class ProfessionalManagementController {
     public ProfessionalResponse deactivateInAcademy(
             @Parameter(hidden = true) AcademyScope academyScope,
             @PathVariable UUID membershipId,
-            @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
         return professionalManagementService.deactivateInAcademy(
-                academyScope, requireAuthenticatedUser(authenticatedUser).getUserId(), membershipId);
+                academyScope, actorId(authenticatedUser), membershipId);
     }
 
     @PatchMapping("/api/v1/professionals/{membershipId}/reactivate")
@@ -304,8 +306,10 @@ public class ProfessionalManagementController {
     })
     public ProfessionalResponse reactivateInAcademy(
             @Parameter(hidden = true) AcademyScope academyScope,
-            @PathVariable UUID membershipId) {
-        return professionalManagementService.reactivateInAcademy(academyScope, membershipId);
+            @PathVariable UUID membershipId,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        return professionalManagementService.reactivateInAcademy(
+                academyScope, actorId(authenticatedUser), membershipId);
     }
 
     @GetMapping("/api/v1/admin/academies/{academyId}/professionals")
@@ -334,7 +338,7 @@ public class ProfessionalManagementController {
     public List<ProfessionalResponse> listByPlatformAdmin(
             @PathVariable UUID academyId,
             @RequestParam(required = false) Boolean active,
-            @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
         return professionalManagementService.listByPlatformAdmin(
                 requirePlatformAdminFlag(authenticatedUser), academyId, active);
     }
@@ -366,7 +370,7 @@ public class ProfessionalManagementController {
     public ProfessionalResponse getByIdByPlatformAdmin(
             @PathVariable UUID academyId,
             @PathVariable UUID membershipId,
-            @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
         return professionalManagementService.getByIdByPlatformAdmin(
                 requirePlatformAdminFlag(authenticatedUser), academyId, membershipId);
     }
@@ -403,9 +407,10 @@ public class ProfessionalManagementController {
             @PathVariable UUID academyId,
             @PathVariable UUID membershipId,
             @Valid @RequestBody UpdateProfessionalRequest request,
-            @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
         return professionalManagementService.updateByPlatformAdmin(
                 requirePlatformAdminFlag(authenticatedUser),
+                actorId(authenticatedUser),
                 academyId,
                 membershipId,
                 request.toCommand());
@@ -444,9 +449,12 @@ public class ProfessionalManagementController {
     public ReissueProfessionalInviteResponse reissueInviteByPlatformAdmin(
             @PathVariable UUID academyId,
             @PathVariable UUID membershipId,
-            @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
         return professionalManagementService.reissueInviteByPlatformAdmin(
-                requirePlatformAdminFlag(authenticatedUser), academyId, membershipId);
+                requirePlatformAdminFlag(authenticatedUser),
+                actorId(authenticatedUser),
+                academyId,
+                membershipId);
     }
 
     @PatchMapping("/api/v1/admin/academies/{academyId}/professionals/{membershipId}/deactivate")
@@ -483,9 +491,12 @@ public class ProfessionalManagementController {
     public ProfessionalResponse deactivateByPlatformAdmin(
             @PathVariable UUID academyId,
             @PathVariable UUID membershipId,
-            @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
         return professionalManagementService.deactivateByPlatformAdmin(
-                requirePlatformAdminFlag(authenticatedUser), academyId, membershipId);
+                requirePlatformAdminFlag(authenticatedUser),
+                actorId(authenticatedUser),
+                academyId,
+                membershipId);
     }
 
     @PatchMapping("/api/v1/admin/academies/{academyId}/professionals/{membershipId}/reactivate")
@@ -521,20 +532,24 @@ public class ProfessionalManagementController {
     public ProfessionalResponse reactivateByPlatformAdmin(
             @PathVariable UUID academyId,
             @PathVariable UUID membershipId,
-            @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
         return professionalManagementService.reactivateByPlatformAdmin(
-                requirePlatformAdminFlag(authenticatedUser), academyId, membershipId);
+                requirePlatformAdminFlag(authenticatedUser),
+                actorId(authenticatedUser),
+                academyId,
+                membershipId);
     }
 
     private static AuthenticatedUser requireAuthenticatedUser(
             AuthenticatedUser authenticatedUser) {
-        if (authenticatedUser == null) {
-            throw new UnauthorizedException("Token de autenticação ausente ou inválido.");
-        }
-        return authenticatedUser;
+        return SecurityAuthorizationService.requireAuthenticatedPrincipal(authenticatedUser);
     }
 
     private static boolean requirePlatformAdminFlag(AuthenticatedUser authenticatedUser) {
         return requireAuthenticatedUser(authenticatedUser).isPlatformAdmin();
+    }
+
+    private static UUID actorId(AuthenticatedUser authenticatedUser) {
+        return requireAuthenticatedUser(authenticatedUser).getUserId();
     }
 }

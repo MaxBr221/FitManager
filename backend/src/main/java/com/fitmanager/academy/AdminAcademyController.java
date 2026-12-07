@@ -1,7 +1,10 @@
 package com.fitmanager.academy;
 
+import com.fitmanager.security.AuthenticatedUser;
 import com.fitmanager.security.RequirePlatformAdmin;
+import com.fitmanager.security.SecurityAuthorizationService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -15,6 +18,7 @@ import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -62,8 +66,11 @@ public class AdminAcademyController {
                 description = "Acesso restrito a administrador da plataforma.",
                 content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     })
-    public ResponseEntity<AcademyResponse> create(@Valid @RequestBody SaveAcademyRequest request) {
-        AcademyResponse created = academyService.create(request.toCommand());
+    public ResponseEntity<AcademyResponse> create(
+            @Valid @RequestBody SaveAcademyRequest request,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        AcademyResponse created =
+                academyService.create(actorId(authenticatedUser), request.toCommand());
         URI location =
                 ServletUriComponentsBuilder.fromCurrentRequest()
                         .path("/{academyId}")
@@ -136,8 +143,10 @@ public class AdminAcademyController {
                 content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     })
     public AcademyResponse update(
-            @PathVariable UUID academyId, @Valid @RequestBody SaveAcademyRequest request) {
-        return academyService.update(academyId, request.toCommand());
+            @PathVariable UUID academyId,
+            @Valid @RequestBody SaveAcademyRequest request,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        return academyService.update(actorId(authenticatedUser), academyId, request.toCommand());
     }
 
     @PatchMapping("/{academyId}/deactivate")
@@ -161,8 +170,10 @@ public class AdminAcademyController {
                 description = "Academia não encontrada.",
                 content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     })
-    public AcademyResponse deactivate(@PathVariable UUID academyId) {
-        return academyService.deactivate(academyId);
+    public AcademyResponse deactivate(
+            @PathVariable UUID academyId,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        return academyService.deactivate(actorId(authenticatedUser), academyId);
     }
 
     @PatchMapping("/{academyId}/reactivate")
@@ -186,7 +197,14 @@ public class AdminAcademyController {
                 description = "Academia não encontrada.",
                 content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     })
-    public AcademyResponse reactivate(@PathVariable UUID academyId) {
-        return academyService.reactivate(academyId);
+    public AcademyResponse reactivate(
+            @PathVariable UUID academyId,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        return academyService.reactivate(actorId(authenticatedUser), academyId);
+    }
+
+    private static UUID actorId(AuthenticatedUser authenticatedUser) {
+        return SecurityAuthorizationService.requireAuthenticatedPrincipal(authenticatedUser)
+                .getUserId();
     }
 }

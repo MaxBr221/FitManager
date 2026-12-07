@@ -7,10 +7,15 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fitmanager.academy.Academy;
 import com.fitmanager.academy.AcademyRepository;
+import com.fitmanager.audit.AdministrativeAction;
+import com.fitmanager.audit.AdministrativeAuditService;
+import com.fitmanager.audit.AuditOrigin;
 import com.fitmanager.common.exception.BusinessRuleException;
 import com.fitmanager.common.exception.ConflictException;
 import com.fitmanager.common.exception.ForbiddenException;
@@ -37,7 +42,9 @@ class AccessProvisioningServiceTest {
 
     private static final Instant FIXED_NOW = Instant.parse("2026-12-03T15:00:00Z");
     private static final Duration TTL = Duration.ofHours(48);
+    private static final UUID ACTOR_ID = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000003");
 
+    private final AdministrativeAuditService auditService = mock(AdministrativeAuditService.class);
     private final UserRepository userRepository = mock(UserRepository.class);
     private final AcademyRepository academyRepository = mock(AcademyRepository.class);
     private final UserAcademyMembershipRepository membershipRepository =
@@ -57,6 +64,7 @@ class AccessProvisioningServiceTest {
                             "fitmanager-test-jwt-secret-key-min-32-bytes-long",
                             Duration.ofHours(1),
                             "fitmanager-api"),
+                    auditService,
                     clock);
 
     @Test
@@ -77,7 +85,7 @@ class AccessProvisioningServiceTest {
 
         ProvisionAccessResult result =
                 service.provisionInAcademy(
-                        professionalScope,
+                        professionalScope, ACTOR_ID,
                         new ProvisionAcademyAccessCommand(
                                 "Aluno Novo", "  ALUNO@FitManager.com ", MembershipRole.STUDENT));
 
@@ -109,6 +117,13 @@ class AccessProvisioningServiceTest {
         assertThat(tokenCaptor.getValue().getTokenHash())
                 .isEqualTo(expectedSha256)
                 .isNotEqualTo(result.activationToken());
+        verify(auditService)
+                .recordMembershipAction(
+                        ACTOR_ID,
+                        AuditOrigin.ACADEMY_SCOPE,
+                        academy.getId(),
+                        result.membershipId(),
+                        AdministrativeAction.STUDENT_LINKED);
     }
 
     @Test
@@ -119,13 +134,14 @@ class AccessProvisioningServiceTest {
                 new ProvisionAcademyAccessCommand(
                         "Convidado", "convidado@fitmanager.com", MembershipRole.STUDENT);
 
-        assertThatThrownBy(() -> service.provisionInAcademy(studentScope, command))
+        assertThatThrownBy(() -> service.provisionInAcademy(studentScope, ACTOR_ID, command))
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessage("Apenas profissionais da academia podem provisionar acessos.");
 
-        assertThatThrownBy(() -> service.provisionByPlatformAdmin(false, academyId, command))
+        assertThatThrownBy(() -> service.provisionByPlatformAdmin(false, ACTOR_ID, academyId, command))
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessage("Apenas administrador da plataforma pode provisionar acesso inicial.");
+        verifyNoInteractions(auditService);
     }
 
     @Test
@@ -142,7 +158,7 @@ class AccessProvisioningServiceTest {
 
         ProvisionAccessResult result =
                 service.provisionByPlatformAdmin(
-                        true,
+                        true, ACTOR_ID,
                         academy.getId(),
                         new ProvisionAcademyAccessCommand(
                                 "Dono Academia",
@@ -153,6 +169,13 @@ class AccessProvisioningServiceTest {
         assertThat(result.activationRequired()).isTrue();
         assertThat(result.role()).isEqualTo(MembershipRole.PROFESSIONAL);
         assertThat(result.activationToken()).isNotBlank();
+        verify(auditService)
+                .recordMembershipAction(
+                        ACTOR_ID,
+                        AuditOrigin.PLATFORM_ADMIN,
+                        academy.getId(),
+                        result.membershipId(),
+                        AdministrativeAction.PROFESSIONAL_LINKED);
     }
 
     @Test
@@ -166,7 +189,7 @@ class AccessProvisioningServiceTest {
                 new ProvisionAcademyAccessCommand(
                         "Pessoa", "pessoa@fitmanager.com", MembershipRole.STUDENT);
 
-        assertThatThrownBy(() -> service.provisionInAcademy(missingScope, command))
+        assertThatThrownBy(() -> service.provisionInAcademy(missingScope, ACTOR_ID, command))
                 .isInstanceOf(ResourceNotFoundException.class);
 
         Academy inactiveAcademy = Academy.create("Academia Encerrada");
@@ -176,9 +199,10 @@ class AccessProvisioningServiceTest {
         when(academyRepository.findById(inactiveAcademy.getId()))
                 .thenReturn(Optional.of(inactiveAcademy));
 
-        assertThatThrownBy(() -> service.provisionInAcademy(inactiveScope, command))
+        assertThatThrownBy(() -> service.provisionInAcademy(inactiveScope, ACTOR_ID, command))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("Academia inativa não pode receber novos acessos.");
+        verifyNoInteractions(auditService);
     }
 
     @Test
@@ -203,7 +227,7 @@ class AccessProvisioningServiceTest {
 
         ProvisionAccessResult linked =
                 service.provisionInAcademy(
-                        scopeB,
+                        scopeB, ACTOR_ID,
                         new ProvisionAcademyAccessCommand(
                                 "Carlos", "carlos@fitmanager.com", MembershipRole.PROFESSIONAL));
 
@@ -214,6 +238,13 @@ class AccessProvisioningServiceTest {
         assertThat(linked.activationToken()).isNull();
         assertThat(linked.expiresAt()).isNull();
         verify(activationTokenRepository, never()).save(any());
+        verify(auditService)
+                .recordMembershipAction(
+                        ACTOR_ID,
+                        AuditOrigin.ACADEMY_SCOPE,
+                        academyB.getId(),
+                        linked.membershipId(),
+                        AdministrativeAction.PROFESSIONAL_LINKED);
 
         UserAcademyMembership inactiveMembership =
                 UserAcademyMembership.grant(activeUser, academyB, MembershipRole.STUDENT);
@@ -224,7 +255,7 @@ class AccessProvisioningServiceTest {
 
         ProvisionAccessResult reactivatedMembershipResult =
                 service.provisionInAcademy(
-                        scopeB,
+                        scopeB, ACTOR_ID,
                         new ProvisionAcademyAccessCommand(
                                 "Carlos", "carlos@fitmanager.com", MembershipRole.STUDENT));
 
@@ -234,6 +265,13 @@ class AccessProvisioningServiceTest {
         assertThat(inactiveMembership.isActive()).isTrue();
         assertThat(inactiveMembership.getDeactivatedAt()).isNull();
         assertThat(inactiveMembership.getUpdatedAt()).isEqualTo(FIXED_NOW);
+        verify(auditService)
+                .recordMembershipAction(
+                        ACTOR_ID,
+                        AuditOrigin.ACADEMY_SCOPE,
+                        academyB.getId(),
+                        inactiveMembership.getId(),
+                        AdministrativeAction.STUDENT_LINKED);
 
         UserAcademyMembership duplicate =
                 UserAcademyMembership.grant(activeUser, academyB, MembershipRole.PROFESSIONAL);
@@ -244,7 +282,7 @@ class AccessProvisioningServiceTest {
         assertThatThrownBy(
                         () ->
                                 service.provisionInAcademy(
-                                        scopeB,
+                                        scopeB, ACTOR_ID,
                                         new ProvisionAcademyAccessCommand(
                                                 "Carlos",
                                                 "carlos@fitmanager.com",
@@ -264,13 +302,14 @@ class AccessProvisioningServiceTest {
         assertThatThrownBy(
                         () ->
                                 service.provisionInAcademy(
-                                        scopeB,
+                                        scopeB, ACTOR_ID,
                                         new ProvisionAcademyAccessCommand(
                                                 "Inativo",
                                                 "inativo@fitmanager.com",
                                                 MembershipRole.STUDENT)))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("Conta desativada não pode receber novos acessos.");
+        verifyNoMoreInteractions(auditService);
     }
 
     @Test

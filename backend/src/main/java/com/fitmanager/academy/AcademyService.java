@@ -1,5 +1,7 @@
 package com.fitmanager.academy;
 
+import com.fitmanager.audit.AdministrativeAction;
+import com.fitmanager.audit.AdministrativeAuditService;
 import com.fitmanager.common.exception.ResourceNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
@@ -9,20 +11,29 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Caso de uso administrativo para cadastro, consulta, atualização e estado de academias. */
+/**
+ * Caso de uso administrativo para cadastro, consulta, atualização e estado de academias, com
+ * registro das ações administrativas (ACA-06).
+ */
 @Service
 @Transactional
 public class AcademyService {
 
     private final AcademyRepository academyRepository;
+    private final AdministrativeAuditService auditService;
     private final Clock clock;
 
-    public AcademyService(AcademyRepository academyRepository, Clock clock) {
+    public AcademyService(
+            AcademyRepository academyRepository,
+            AdministrativeAuditService auditService,
+            Clock clock) {
         this.academyRepository = academyRepository;
+        this.auditService = auditService;
         this.clock = clock;
     }
 
-    public AcademyResponse create(SaveAcademyCommand command) {
+    public AcademyResponse create(UUID actorUserId, SaveAcademyCommand command) {
+        requireActor(actorUserId);
         Objects.requireNonNull(command, "command não pode ser nulo.");
         Academy academy =
                 Academy.create(
@@ -31,7 +42,7 @@ public class AcademyService {
                         command.phone(),
                         command.address(),
                         Instant.now(clock));
-        return AcademyResponse.from(academyRepository.save(academy));
+        return saveAndRecord(actorUserId, academy, AdministrativeAction.ACADEMY_CREATED);
     }
 
     @Transactional(readOnly = true)
@@ -48,7 +59,9 @@ public class AcademyService {
         return AcademyResponse.from(findAcademyOrThrow(academyId));
     }
 
-    public AcademyResponse update(UUID academyId, SaveAcademyCommand command) {
+    public AcademyResponse update(
+            UUID actorUserId, UUID academyId, SaveAcademyCommand command) {
+        requireActor(actorUserId);
         Objects.requireNonNull(command, "command não pode ser nulo.");
         Academy academy = findAcademyOrThrow(academyId);
         academy.updateDetails(
@@ -57,19 +70,28 @@ public class AcademyService {
                 command.phone(),
                 command.address(),
                 Instant.now(clock));
-        return AcademyResponse.from(academyRepository.save(academy));
+        return saveAndRecord(actorUserId, academy, AdministrativeAction.ACADEMY_UPDATED);
     }
 
-    public AcademyResponse deactivate(UUID academyId) {
+    public AcademyResponse deactivate(UUID actorUserId, UUID academyId) {
+        requireActor(actorUserId);
         Academy academy = findAcademyOrThrow(academyId);
         academy.deactivate(Instant.now(clock));
-        return AcademyResponse.from(academyRepository.save(academy));
+        return saveAndRecord(actorUserId, academy, AdministrativeAction.ACADEMY_DEACTIVATED);
     }
 
-    public AcademyResponse reactivate(UUID academyId) {
+    public AcademyResponse reactivate(UUID actorUserId, UUID academyId) {
+        requireActor(actorUserId);
         Academy academy = findAcademyOrThrow(academyId);
         academy.reactivate(Instant.now(clock));
-        return AcademyResponse.from(academyRepository.save(academy));
+        return saveAndRecord(actorUserId, academy, AdministrativeAction.ACADEMY_REACTIVATED);
+    }
+
+    private AcademyResponse saveAndRecord(
+            UUID actorUserId, Academy academy, AdministrativeAction action) {
+        Academy saved = academyRepository.save(academy);
+        auditService.recordAcademyAction(actorUserId, saved.getId(), action);
+        return AcademyResponse.from(saved);
     }
 
     private Academy findAcademyOrThrow(UUID academyId) {
@@ -77,5 +99,9 @@ public class AcademyService {
         return academyRepository
                 .findById(academyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Academia não encontrada."));
+    }
+
+    private static void requireActor(UUID actorUserId) {
+        Objects.requireNonNull(actorUserId, "actorUserId não pode ser nulo.");
     }
 }

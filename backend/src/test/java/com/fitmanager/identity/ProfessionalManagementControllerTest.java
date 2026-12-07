@@ -297,6 +297,9 @@ class ProfessionalManagementControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.membershipId").value(membershipId.toString()));
 
+        UUID professionalActorId =
+                ((AuthenticatedUser) professionalAuth.getPrincipal()).getUserId();
+        UUID adminActorId = ((AuthenticatedUser) adminAuth.getPrincipal()).getUserId();
         ProfessionalResponse updatedSummary =
                 new ProfessionalResponse(
                         membershipId,
@@ -312,6 +315,7 @@ class ProfessionalManagementControllerTest {
                         null);
         when(professionalManagementService.updateInAcademy(
                         eq(academyAScope),
+                        eq(professionalActorId),
                         eq(membershipId),
                         eq(new UpdateProfessionalCommand("Ana Atualizada"))))
                 .thenReturn(updatedSummary);
@@ -325,6 +329,7 @@ class ProfessionalManagementControllerTest {
 
         when(professionalManagementService.updateByPlatformAdmin(
                         eq(true),
+                        eq(adminActorId),
                         eq(academyA.getId()),
                         eq(membershipId),
                         eq(new UpdateProfessionalCommand("Ana Admin"))))
@@ -351,7 +356,8 @@ class ProfessionalManagementControllerTest {
                 .contains(membershipId.toString())
                 .doesNotContain(secretInviteToken);
 
-        when(professionalManagementService.reissueInviteInAcademy(academyAScope, membershipId))
+        when(professionalManagementService.reissueInviteInAcademy(
+                        academyAScope, professionalActorId, membershipId))
                 .thenReturn(reissueResponse);
         mockMvc.perform(
                         post("/api/v1/professionals/{id}/reissue-invite", membershipId)
@@ -363,7 +369,7 @@ class ProfessionalManagementControllerTest {
                 .andExpect(jsonPath("$.expiresAt").value(expiresAt.toString()));
 
         when(professionalManagementService.reissueInviteByPlatformAdmin(
-                        true, academyA.getId(), membershipId))
+                        true, adminActorId, academyA.getId(), membershipId))
                 .thenReturn(reissueResponse);
         mockMvc.perform(
                         post(
@@ -413,7 +419,7 @@ class ProfessionalManagementControllerTest {
                 .andExpect(jsonPath("$.status").value(404));
 
         when(professionalManagementService.updateInAcademy(
-                        eq(academyAScope), eq(membershipId), any()))
+                        eq(academyAScope), eq(professionalActorId), eq(membershipId), any()))
                 .thenThrow(
                         new BusinessRuleException(
                                 "Não é permitido alterar os dados de usuário vinculado a outra"
@@ -429,8 +435,6 @@ class ProfessionalManagementControllerTest {
         verify(professionalManagementService)
                 .listInAcademy(academyBScope, true);
 
-        UUID actingUserId =
-                ((AuthenticatedUser) professionalAuth.getPrincipal()).getUserId();
         Instant deactivatedAt = updatedAt.plusSeconds(120);
         ProfessionalResponse deactivatedSummary =
                 new ProfessionalResponse(
@@ -446,7 +450,7 @@ class ProfessionalManagementControllerTest {
                         deactivatedAt,
                         deactivatedAt);
         when(professionalManagementService.deactivateInAcademy(
-                        academyAScope, actingUserId, membershipId))
+                        academyAScope, professionalActorId, membershipId))
                 .thenReturn(deactivatedSummary);
         mockMvc.perform(
                         patch("/api/v1/professionals/{id}/deactivate", membershipId)
@@ -455,7 +459,8 @@ class ProfessionalManagementControllerTest {
                 .andExpect(jsonPath("$.active").value(false))
                 .andExpect(jsonPath("$.deactivatedAt").value(deactivatedAt.toString()));
 
-        when(professionalManagementService.reactivateInAcademy(academyAScope, membershipId))
+        when(professionalManagementService.reactivateInAcademy(
+                        academyAScope, professionalActorId, membershipId))
                 .thenReturn(updatedSummary);
         mockMvc.perform(
                         patch("/api/v1/professionals/{id}/reactivate", membershipId)
@@ -465,7 +470,7 @@ class ProfessionalManagementControllerTest {
                 .andExpect(jsonPath("$.deactivatedAt").value(Matchers.nullValue()));
 
         when(professionalManagementService.deactivateByPlatformAdmin(
-                        true, academyA.getId(), membershipId))
+                        true, adminActorId, academyA.getId(), membershipId))
                 .thenReturn(deactivatedSummary);
         mockMvc.perform(
                         patch(
@@ -477,7 +482,7 @@ class ProfessionalManagementControllerTest {
                 .andExpect(jsonPath("$.active").value(false));
 
         when(professionalManagementService.reactivateByPlatformAdmin(
-                        true, academyA.getId(), membershipId))
+                        true, adminActorId, academyA.getId(), membershipId))
                 .thenReturn(updatedSummary);
         mockMvc.perform(
                         patch(
@@ -503,7 +508,7 @@ class ProfessionalManagementControllerTest {
                 .andExpect(jsonPath("$.active").value(false));
 
         when(professionalManagementService.deactivateInAcademy(
-                        academyAScope, actingUserId, foreignMembershipId))
+                        academyAScope, professionalActorId, foreignMembershipId))
                 .thenThrow(new ResourceNotFoundException("Profissional não encontrado."));
         mockMvc.perform(
                         patch("/api/v1/professionals/{id}/deactivate", foreignMembershipId)
@@ -512,7 +517,7 @@ class ProfessionalManagementControllerTest {
                 .andExpect(jsonPath("$.status").value(404));
 
         when(professionalManagementService.deactivateInAcademy(
-                        academyAScope, actingUserId, membershipId))
+                        academyAScope, professionalActorId, membershipId))
                 .thenThrow(
                         new BusinessRuleException(
                                 "Não é permitido desativar o próprio vínculo profissional pelo"

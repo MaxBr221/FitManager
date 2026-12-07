@@ -119,6 +119,7 @@ class AdminAcademyControllerTest {
     @Test
     void handlesCrudRequestsValidationErrorsAndNotFoundAsPlatformAdmin() throws Exception {
         Authentication adminAuth = platformAdminAuth();
+        UUID adminId = ((AuthenticatedUser) adminAuth.getPrincipal()).getUserId();
         UUID academyId = UUID.fromString("11111111-1111-1111-1111-111111111111");
         Instant now = Instant.parse("2026-12-04T15:30:00Z");
 
@@ -132,7 +133,7 @@ class AdminAcademyControllerTest {
                         true,
                         now,
                         now);
-        when(academyService.create(any(SaveAcademyCommand.class))).thenReturn(response);
+        when(academyService.create(eq(adminId), any(SaveAcademyCommand.class))).thenReturn(response);
 
         mockMvc.perform(
                         post("/api/v1/admin/academies")
@@ -258,7 +259,7 @@ class AdminAcademyControllerTest {
         AcademyResponse updated =
                 new AcademyResponse(
                         academyId, "FitManager Atualizada", null, null, null, true, now, now);
-        when(academyService.update(eq(academyId), any(SaveAcademyCommand.class)))
+        when(academyService.update(eq(adminId), eq(academyId), any(SaveAcademyCommand.class)))
                 .thenReturn(updated);
         mockMvc.perform(
                         put("/api/v1/admin/academies/{id}", academyId)
@@ -271,22 +272,22 @@ class AdminAcademyControllerTest {
         AcademyResponse deactivated =
                 new AcademyResponse(
                         academyId, "FitManager Atualizada", null, null, null, false, now, now);
-        when(academyService.deactivate(academyId)).thenReturn(deactivated);
+        when(academyService.deactivate(adminId, academyId)).thenReturn(deactivated);
         mockMvc.perform(
                         patch("/api/v1/admin/academies/{id}/deactivate", academyId)
                                 .with(authentication(adminAuth)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.active").value(false));
 
-        when(academyService.reactivate(academyId)).thenReturn(updated);
+        when(academyService.reactivate(adminId, academyId)).thenReturn(updated);
         mockMvc.perform(
                         patch("/api/v1/admin/academies/{id}/reactivate", academyId)
                                 .with(authentication(adminAuth)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.active").value(true));
 
-        verify(academyService).deactivate(academyId);
-        verify(academyService).reactivate(academyId);
+        verify(academyService).deactivate(adminId, academyId);
+        verify(academyService).reactivate(adminId, academyId);
     }
 
     private static Authentication platformAdminAuth() {

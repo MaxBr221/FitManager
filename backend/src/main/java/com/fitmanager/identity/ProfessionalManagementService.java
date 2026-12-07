@@ -2,6 +2,9 @@ package com.fitmanager.identity;
 
 import com.fitmanager.academy.Academy;
 import com.fitmanager.academy.AcademyRepository;
+import com.fitmanager.audit.AdministrativeAction;
+import com.fitmanager.audit.AdministrativeAuditService;
+import com.fitmanager.audit.AuditOrigin;
 import com.fitmanager.common.exception.BusinessRuleException;
 import com.fitmanager.common.exception.ForbiddenException;
 import com.fitmanager.common.exception.ResourceNotFoundException;
@@ -26,16 +29,19 @@ public class ProfessionalManagementService {
     private final AcademyRepository academyRepository;
     private final UserAcademyMembershipRepository membershipRepository;
     private final AccessProvisioningService accessProvisioningService;
+    private final AdministrativeAuditService auditService;
     private final Clock clock;
 
     public ProfessionalManagementService(
             AcademyRepository academyRepository,
             UserAcademyMembershipRepository membershipRepository,
             AccessProvisioningService accessProvisioningService,
+            AdministrativeAuditService auditService,
             Clock clock) {
         this.academyRepository = academyRepository;
         this.membershipRepository = membershipRepository;
         this.accessProvisioningService = accessProvisioningService;
+        this.auditService = auditService;
         this.clock = clock;
     }
 
@@ -72,72 +78,80 @@ public class ProfessionalManagementService {
     }
 
     public ProfessionalResponse updateInAcademy(
-            AcademyScope scope, UUID membershipId, UpdateProfessionalCommand command) {
+            AcademyScope scope,
+            UUID actorUserId,
+            UUID membershipId,
+            UpdateProfessionalCommand command) {
         Objects.requireNonNull(scope, "scope não pode ser nulo.");
         requireProfessionalRole(scope);
+        AuditContext audit = AuditContext.academyScope(actorUserId, scope.academyId());
         Objects.requireNonNull(membershipId, "membershipId não pode ser nulo.");
         Objects.requireNonNull(command, "command não pode ser nulo.");
-        return updateProfessional(scope.academyId(), membershipId, command, false);
+        return updateProfessional(audit, membershipId, command, false);
     }
 
     public ProfessionalResponse updateByPlatformAdmin(
             boolean platformAdmin,
+            UUID actorUserId,
             UUID academyId,
             UUID membershipId,
             UpdateProfessionalCommand command) {
         requirePlatformAdmin(platformAdmin);
-        Objects.requireNonNull(academyId, "academyId não pode ser nulo.");
+        AuditContext audit = AuditContext.platformAdmin(actorUserId, academyId);
         Objects.requireNonNull(membershipId, "membershipId não pode ser nulo.");
         Objects.requireNonNull(command, "command não pode ser nulo.");
-        return updateProfessional(academyId, membershipId, command, true);
+        return updateProfessional(audit, membershipId, command, true);
     }
 
     public ReissueProfessionalInviteResponse reissueInviteInAcademy(
-            AcademyScope scope, UUID membershipId) {
+            AcademyScope scope, UUID actorUserId, UUID membershipId) {
         Objects.requireNonNull(scope, "scope não pode ser nulo.");
         requireProfessionalRole(scope);
+        AuditContext audit = AuditContext.academyScope(actorUserId, scope.academyId());
         Objects.requireNonNull(membershipId, "membershipId não pode ser nulo.");
-        return reissueInviteForAcademy(scope.academyId(), membershipId);
+        return reissueInviteForAcademy(audit, membershipId);
     }
 
     public ReissueProfessionalInviteResponse reissueInviteByPlatformAdmin(
-            boolean platformAdmin, UUID academyId, UUID membershipId) {
+            boolean platformAdmin, UUID actorUserId, UUID academyId, UUID membershipId) {
         requirePlatformAdmin(platformAdmin);
-        Objects.requireNonNull(academyId, "academyId não pode ser nulo.");
+        AuditContext audit = AuditContext.platformAdmin(actorUserId, academyId);
         Objects.requireNonNull(membershipId, "membershipId não pode ser nulo.");
-        return reissueInviteForAcademy(academyId, membershipId);
+        return reissueInviteForAcademy(audit, membershipId);
     }
 
     public ProfessionalResponse deactivateInAcademy(
-            AcademyScope scope, UUID actingUserId, UUID membershipId) {
+            AcademyScope scope, UUID actorUserId, UUID membershipId) {
         Objects.requireNonNull(scope, "scope não pode ser nulo.");
         requireProfessionalRole(scope);
-        Objects.requireNonNull(actingUserId, "actingUserId não pode ser nulo.");
+        AuditContext audit = AuditContext.academyScope(actorUserId, scope.academyId());
         Objects.requireNonNull(membershipId, "membershipId não pode ser nulo.");
-        return deactivateProfessional(scope.academyId(), membershipId, actingUserId);
+        return deactivateProfessional(audit, membershipId, true);
     }
 
     public ProfessionalResponse deactivateByPlatformAdmin(
-            boolean platformAdmin, UUID academyId, UUID membershipId) {
+            boolean platformAdmin, UUID actorUserId, UUID academyId, UUID membershipId) {
         requirePlatformAdmin(platformAdmin);
-        Objects.requireNonNull(academyId, "academyId não pode ser nulo.");
+        AuditContext audit = AuditContext.platformAdmin(actorUserId, academyId);
         Objects.requireNonNull(membershipId, "membershipId não pode ser nulo.");
-        return deactivateProfessional(academyId, membershipId, null);
+        return deactivateProfessional(audit, membershipId, false);
     }
 
-    public ProfessionalResponse reactivateInAcademy(AcademyScope scope, UUID membershipId) {
+    public ProfessionalResponse reactivateInAcademy(
+            AcademyScope scope, UUID actorUserId, UUID membershipId) {
         Objects.requireNonNull(scope, "scope não pode ser nulo.");
         requireProfessionalRole(scope);
+        AuditContext audit = AuditContext.academyScope(actorUserId, scope.academyId());
         Objects.requireNonNull(membershipId, "membershipId não pode ser nulo.");
-        return reactivateProfessional(scope.academyId(), membershipId);
+        return reactivateProfessional(audit, membershipId);
     }
 
     public ProfessionalResponse reactivateByPlatformAdmin(
-            boolean platformAdmin, UUID academyId, UUID membershipId) {
+            boolean platformAdmin, UUID actorUserId, UUID academyId, UUID membershipId) {
         requirePlatformAdmin(platformAdmin);
-        Objects.requireNonNull(academyId, "academyId não pode ser nulo.");
+        AuditContext audit = AuditContext.platformAdmin(actorUserId, academyId);
         Objects.requireNonNull(membershipId, "membershipId não pode ser nulo.");
-        return reactivateProfessional(academyId, membershipId);
+        return reactivateProfessional(audit, membershipId);
     }
 
     private List<ProfessionalResponse> listForAcademy(UUID academyId, Boolean activeFilter) {
@@ -160,10 +174,11 @@ public class ProfessionalManagementService {
     }
 
     private ProfessionalResponse updateProfessional(
-            UUID academyId,
+            AuditContext audit,
             UUID membershipId,
             UpdateProfessionalCommand command,
             boolean allowMultiAcademyRename) {
+        UUID academyId = audit.academyId();
         UserAcademyMembership membership =
                 requireActiveAcademyAndProfessionalMembership(academyId, membershipId);
         if (!membership.isActive()) {
@@ -182,15 +197,18 @@ public class ProfessionalManagementService {
         Instant now = Instant.now(clock);
         user.rename(command.name(), now);
         membership.markUpdated(now);
+        record(audit, membership, AdministrativeAction.PROFESSIONAL_UPDATED);
         return ProfessionalResponse.from(membership);
     }
 
     private ReissueProfessionalInviteResponse reissueInviteForAcademy(
-            UUID academyId, UUID membershipId) {
-        requireExistingAcademy(academyId);
-        UserAcademyMembership membership = requireProfessionalMembership(academyId, membershipId);
+            AuditContext audit, UUID membershipId) {
+        requireExistingAcademy(audit.academyId());
+        UserAcademyMembership membership =
+                requireProfessionalMembership(audit.academyId(), membershipId);
         ReissueActivationResult result =
                 accessProvisioningService.reissueActivationInviteForPendingMembership(membership);
+        record(audit, membership, AdministrativeAction.PROFESSIONAL_INVITE_REISSUED);
         return new ReissueProfessionalInviteResponse(
                 membership.getId(),
                 result.userId(),
@@ -201,28 +219,36 @@ public class ProfessionalManagementService {
     }
 
     private ProfessionalResponse deactivateProfessional(
-            UUID academyId, UUID membershipId, UUID restrictedSelfUserId) {
+            AuditContext audit, UUID membershipId, boolean forbidSelfDeactivation) {
         UserAcademyMembership membership =
-                requireActiveAcademyAndProfessionalMembership(academyId, membershipId);
-        if (restrictedSelfUserId != null
-                && restrictedSelfUserId.equals(membership.getUser().getId())) {
+                requireActiveAcademyAndProfessionalMembership(audit.academyId(), membershipId);
+        if (forbidSelfDeactivation
+                && audit.actorUserId().equals(membership.getUser().getId())) {
             throw new BusinessRuleException(
                     "Não é permitido desativar o próprio vínculo profissional pelo escopo da"
                             + " academia.");
         }
         membership.deactivate(Instant.now(clock));
+        record(audit, membership, AdministrativeAction.PROFESSIONAL_DEACTIVATED);
         return ProfessionalResponse.from(membership);
     }
 
-    private ProfessionalResponse reactivateProfessional(UUID academyId, UUID membershipId) {
+    private ProfessionalResponse reactivateProfessional(AuditContext audit, UUID membershipId) {
         UserAcademyMembership membership =
-                requireActiveAcademyAndProfessionalMembership(academyId, membershipId);
+                requireActiveAcademyAndProfessionalMembership(audit.academyId(), membershipId);
         if (membership.getUser().getStatus() == UserStatus.INACTIVE) {
             throw new BusinessRuleException(
                     "Conta desativada não pode ter vínculo profissional reativado.");
         }
         membership.reactivate(Instant.now(clock));
+        record(audit, membership, AdministrativeAction.PROFESSIONAL_REACTIVATED);
         return ProfessionalResponse.from(membership);
+    }
+
+    private void record(
+            AuditContext audit, UserAcademyMembership membership, AdministrativeAction action) {
+        auditService.recordMembershipAction(
+                audit.actorUserId(), audit.origin(), audit.academyId(), membership.getId(), action);
     }
 
     private UserAcademyMembership requireActiveAcademyAndProfessionalMembership(
@@ -260,6 +286,23 @@ public class ProfessionalManagementService {
             throw new ForbiddenException(
                     "Apenas administrador da plataforma pode gerenciar profissionais por este"
                             + " acesso.");
+        }
+    }
+
+    /** Ator, origem e academia de uma operação mutável, validados antes de tocar repositórios. */
+    private record AuditContext(UUID actorUserId, AuditOrigin origin, UUID academyId) {
+
+        AuditContext {
+            Objects.requireNonNull(actorUserId, "actorUserId não pode ser nulo.");
+            Objects.requireNonNull(academyId, "academyId não pode ser nulo.");
+        }
+
+        static AuditContext academyScope(UUID actorUserId, UUID academyId) {
+            return new AuditContext(actorUserId, AuditOrigin.ACADEMY_SCOPE, academyId);
+        }
+
+        static AuditContext platformAdmin(UUID actorUserId, UUID academyId) {
+            return new AuditContext(actorUserId, AuditOrigin.PLATFORM_ADMIN, academyId);
         }
     }
 }

@@ -250,7 +250,24 @@ uma vez.
     academia desativada), e suíte unitária, `@WebMvcTest` e Testcontainers
     PostgreSQL validando isolamento e atualização imediata após
     desativação/reativação.)*
--   [ ] ACA-06 (P1) Registrar ações administrativas relevantes.
+-   [x] ACA-06 (P1) Registrar ações administrativas relevantes. *(Concluído
+    com migration Flyway `V5` criando a tabela append-only
+    `administrative_audit_events` sem chaves estrangeiras nem PII, pacote
+    `com.fitmanager.audit` (`AdministrativeAuditEvent`, enums
+    `AdministrativeAction`, `AuditOrigin` e `AuditTargetType`,
+    `AdministrativeAuditEventRepository`, `AdministrativeAuditService`
+    com propagação `MANDATORY` na mesma transação da ação e limites de
+    paginação), captura explícita de `actorUserId` em `AcademyService`,
+    `AccessProvisioningService`, `ProfessionalManagementService` e
+    controllers (incluindo operações idempotentes e sem registro em
+    falhas de regra), consulta paginada para `Administrador da
+    Plataforma` em `AcademyAuditQueryService` e
+    `AdminAcademyAuditController` (`GET
+    /api/v1/admin/academies/{academyId}/audit-events`, inclusive para
+    academia desativada), e suíte unitária, `@WebMvcTest` e Testcontainers
+    PostgreSQL validando ordenação reversa, isolamento por academia,
+    ausência de PII/segredos e reversão transacional em falha da
+    auditoria.)*
 
 ## 4. Alunos (ALU)
 
