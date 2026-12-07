@@ -1,5 +1,8 @@
 package com.fitmanager.student;
 
+import com.fitmanager.audit.AdministrativeAction;
+import com.fitmanager.audit.AdministrativeAuditService;
+import com.fitmanager.audit.AuditOrigin;
 import com.fitmanager.common.exception.BusinessRuleException;
 import com.fitmanager.common.exception.ForbiddenException;
 import com.fitmanager.common.exception.ResourceNotFoundException;
@@ -15,12 +18,13 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Casos de uso de cadastro, consulta, pesquisa paginada e atualização cadastral de alunos dentro do
- * escopo autenticado de uma academia (ALU-01 a ALU-04).
+ * Casos de uso de cadastro, consulta, pesquisa paginada, atualização cadastral e ciclo de vida de
+ * alunos dentro do escopo autenticado de uma academia (ALU-01 a ALU-05).
  */
 @Service
 @Transactional
@@ -29,16 +33,19 @@ public class StudentService {
     private final AccessProvisioningService accessProvisioningService;
     private final StudentRepository studentRepository;
     private final UserAcademyMembershipRepository membershipRepository;
+    private final AdministrativeAuditService auditService;
     private final Clock clock;
 
     public StudentService(
             AccessProvisioningService accessProvisioningService,
             StudentRepository studentRepository,
             UserAcademyMembershipRepository membershipRepository,
+            AdministrativeAuditService auditService,
             Clock clock) {
         this.accessProvisioningService = accessProvisioningService;
         this.studentRepository = studentRepository;
         this.membershipRepository = membershipRepository;
+        this.auditService = auditService;
         this.clock = clock;
     }
 
@@ -113,30 +120,94 @@ public class StudentService {
         requireProfessionalRole(
                 scope, "Apenas profissionais ativos da academia podem editar alunos.");
 
+        StudentMembership target =
+                requireStudentMembershipWithActiveAcademy(scope.academyId(), studentId);
+        if (!target.membership().isActive()) {
+            throw new BusinessRuleException("Vínculo de aluno inativo não pode ser editado.");
+        }
+        if (target.isUserInactive()) {
+            throw new BusinessRuleException("Conta desativada não pode ser editada.");
+        }
+
+        target.student()
+                .updateRegistrationDetails(command.name(), command.phone(), Instant.now(clock));
+        return StudentResponse.from(
+                studentRepository.save(target.student()), target.membership());
+    }
+
+    public StudentResponse deactivate(AcademyScope scope, UUID actorUserId, UUID studentId) {
+        return transitionMembership(
+                scope,
+                actorUserId,
+                studentId,
+                "Apenas profissionais ativos da academia podem desativar alunos.",
+                AdministrativeAction.STUDENT_DEACTIVATED,
+                target -> target.membership().deactivate(Instant.now(clock)));
+    }
+
+    public StudentResponse reactivate(AcademyScope scope, UUID actorUserId, UUID studentId) {
+        return transitionMembership(
+                scope,
+                actorUserId,
+                studentId,
+                "Apenas profissionais ativos da academia podem reativar alunos.",
+                AdministrativeAction.STUDENT_REACTIVATED,
+                target -> {
+                    if (target.isUserInactive()) {
+                        throw new BusinessRuleException(
+                                "Conta desativada não pode ter vínculo de aluno reativado.");
+                    }
+                    target.membership().reactivate(Instant.now(clock));
+                });
+    }
+
+    private StudentResponse transitionMembership(
+            AcademyScope scope,
+            UUID actorUserId,
+            UUID studentId,
+            String forbiddenMessage,
+            AdministrativeAction action,
+            Consumer<StudentMembership> transition) {
+        Objects.requireNonNull(scope, "scope não pode ser nulo.");
+        Objects.requireNonNull(actorUserId, "actorUserId não pode ser nulo.");
+        Objects.requireNonNull(studentId, "studentId não pode ser nulo.");
+        requireProfessionalRole(scope, forbiddenMessage);
+
+        StudentMembership target =
+                requireStudentMembershipWithActiveAcademy(scope.academyId(), studentId);
+        transition.accept(target);
+        auditService.recordMembershipAction(
+                actorUserId,
+                AuditOrigin.ACADEMY_SCOPE,
+                scope.academyId(),
+                target.membership().getId(),
+                action);
+        return StudentResponse.from(target.student(), target.membership());
+    }
+
+    private StudentMembership requireStudentMembershipWithActiveAcademy(
+            UUID academyId, UUID studentId) {
         Student student =
                 studentRepository
-                        .findByIdAndAcademyId(studentId, scope.academyId())
+                        .findByIdAndAcademyId(studentId, academyId)
                         .orElseThrow(() -> new ResourceNotFoundException("Aluno não encontrado."));
         UserAcademyMembership membership =
                 membershipRepository
                         .findWithUserAndAcademyByIdAndAcademyIdAndRole(
-                                student.getMembershipId(),
-                                scope.academyId(),
-                                MembershipRole.STUDENT)
+                                student.getMembershipId(), academyId, MembershipRole.STUDENT)
                         .orElseThrow(() -> new ResourceNotFoundException("Aluno não encontrado."));
 
         if (!membership.getAcademy().isActive()) {
             throw new BusinessRuleException("Academia inativa não permite alterar alunos.");
         }
-        if (!membership.isActive()) {
-            throw new BusinessRuleException("Vínculo de aluno inativo não pode ser editado.");
-        }
-        if (membership.getUser().getStatus() == UserStatus.INACTIVE) {
-            throw new BusinessRuleException("Conta desativada não pode ser editada.");
-        }
+        return new StudentMembership(student, membership);
+    }
 
-        student.updateRegistrationDetails(command.name(), command.phone(), Instant.now(clock));
-        return StudentResponse.from(studentRepository.save(student), membership);
+    private record StudentMembership(Student student, UserAcademyMembership membership) {
+
+        boolean isUserInactive() {
+            return membership.getUser().getStatus() == UserStatus.INACTIVE;
+        }
     }
 
     private static void requireProfessionalRole(AcademyScope scope, String message) {

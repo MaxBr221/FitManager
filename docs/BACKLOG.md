@@ -328,7 +328,21 @@ uma vez.
     Validation (`400 ProblemDetail`), `StudentSearchQuery` sem expor o
     termo buscado em logs e cobertura unitária, `@WebMvcTest` e
     Testcontainers PostgreSQL.)*
--   [ ] ALU-05 (P0) Ativar/desativar aluno sem apagar histórico.
+-   [x] ALU-05 (P0) Ativar/desativar aluno sem apagar histórico. *(Concluído em
+    2026-12-07 — criada migration Flyway `V7` estendendo a constraint de
+    auditoria para `STUDENT_DEACTIVATED` e `STUDENT_REACTIVATED` sem
+    alterar `V5`, adicionadas operações transacionais idempotentes
+    `deactivate` e `reactivate` em `StudentService` operando sobre
+    `UserAcademyMembership` com `Clock` UTC, guarda `422` para conta
+    `UserStatus.INACTIVE`/academia inativa, permissão para desativar
+    papel `STUDENT` em duplo papel e auditoria `ACA-06` sem PII na mesma
+    transação, além dos endpoints `PATCH
+    /api/v1/students/{studentId}/deactivate` e `/reactivate` em
+    `StudentController` sob `@RequireAcademyProfessional` com
+    `X-Academy-Id` opcional e suíte unitária, `@WebMvcTest` e
+    Testcontainers PostgreSQL validando histórico, cascata `/auth/me`,
+    `ACA-05` `/overview`, rollback em falha de auditoria e isolamento
+    `401`/`403`/`404`/`422`.)*
 -   [ ] ALU-06 (P0) Registrar objetivo de treino.
 -   [ ] ALU-07 (P1) Registrar nível de experiência, disponibilidade e
     observações relevantes.

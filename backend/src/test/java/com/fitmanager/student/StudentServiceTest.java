@@ -3,13 +3,19 @@ package com.fitmanager.student;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fitmanager.academy.Academy;
+import com.fitmanager.audit.AdministrativeAction;
+import com.fitmanager.audit.AdministrativeAuditService;
+import com.fitmanager.audit.AuditOrigin;
 import com.fitmanager.common.exception.BadRequestException;
 import com.fitmanager.common.exception.BusinessRuleException;
 import com.fitmanager.common.exception.ConflictException;
@@ -50,11 +56,13 @@ class StudentServiceTest {
     private final StudentRepository studentRepository = mock(StudentRepository.class);
     private final UserAcademyMembershipRepository membershipRepository =
             mock(UserAcademyMembershipRepository.class);
+    private final AdministrativeAuditService auditService = mock(AdministrativeAuditService.class);
     private final StudentService service =
             new StudentService(
                     accessProvisioningService,
                     studentRepository,
                     membershipRepository,
+                    auditService,
                     Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
 
     @Test
@@ -744,5 +752,226 @@ class StudentServiceTest {
                 .doesNotContain("Lucas Silva")
                 .doesNotContain("lucas@fit.com")
                 .doesNotContain("98888-1111");
+    }
+
+    @Test
+    void deactivatesAndReactivatesStudentsIdempotentlyWhileAuditingAndEnforcingGuards() {
+        Academy activeAcademy =
+                Academy.create(
+                        "Academia Centro", null, null, null, FIXED_NOW.minusSeconds(3600));
+        UUID academyId = activeAcademy.getId();
+        AcademyScope professionalScope =
+                new AcademyScope(academyId, Set.of(MembershipRole.PROFESSIONAL));
+        AcademyScope studentScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
+
+        User studentUser =
+                User.createActive(
+                        "Lucas Silva",
+                        "lucas@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership membership =
+                UserAcademyMembership.grant(
+                        studentUser,
+                        activeAcademy,
+                        MembershipRole.STUDENT,
+                        FIXED_NOW.minusSeconds(1800));
+        Instant createdAt = FIXED_NOW.minusSeconds(1800);
+        Student student =
+                Student.register(
+                        academyId,
+                        membership.getId(),
+                        studentUser.getId(),
+                        "Lucas Silva",
+                        "lucas@fitmanager.com",
+                        "+55 11 98888-1111",
+                        createdAt);
+
+        assertThatThrownBy(() -> service.deactivate(null, ACTOR_ID, student.getId()))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.deactivate(professionalScope, null, student.getId()))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.deactivate(professionalScope, ACTOR_ID, null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.reactivate(null, ACTOR_ID, student.getId()))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.reactivate(professionalScope, null, student.getId()))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.reactivate(professionalScope, ACTOR_ID, null))
+                .isInstanceOf(NullPointerException.class);
+
+        assertThatThrownBy(() -> service.deactivate(studentScope, ACTOR_ID, student.getId()))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Apenas profissionais ativos da academia podem desativar alunos.");
+        assertThatThrownBy(() -> service.reactivate(studentScope, ACTOR_ID, student.getId()))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Apenas profissionais ativos da academia podem reativar alunos.");
+        verifyNoInteractions(studentRepository, membershipRepository, auditService);
+
+        UUID missingId = UUID.randomUUID();
+        when(studentRepository.findByIdAndAcademyId(missingId, academyId))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.deactivate(professionalScope, ACTOR_ID, missingId))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Aluno não encontrado.");
+        assertThatThrownBy(() -> service.reactivate(professionalScope, ACTOR_ID, missingId))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Aluno não encontrado.");
+        verifyNoInteractions(auditService);
+
+        when(studentRepository.findByIdAndAcademyId(student.getId(), academyId))
+                .thenReturn(Optional.of(student));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        membership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(membership));
+
+        // Permite desativar próprio vínculo STUDENT em usuário com duplo papel (actor == student.userId)
+        StudentResponse deactivated =
+                service.deactivate(professionalScope, studentUser.getId(), student.getId());
+        assertThat(deactivated.active()).isFalse();
+        assertThat(deactivated.deactivatedAt()).isEqualTo(FIXED_NOW);
+        assertThat(deactivated.createdAt()).isEqualTo(createdAt);
+        assertThat(deactivated.updatedAt()).isEqualTo(createdAt);
+        assertThat(deactivated.name()).isEqualTo("Lucas Silva");
+        verify(auditService)
+                .recordMembershipAction(
+                        studentUser.getId(),
+                        AuditOrigin.ACADEMY_SCOPE,
+                        academyId,
+                        membership.getId(),
+                        AdministrativeAction.STUDENT_DEACTIVATED);
+
+        // Idempotência preserva deactivatedAt original
+        StudentService laterService =
+                new StudentService(
+                        accessProvisioningService,
+                        studentRepository,
+                        membershipRepository,
+                        auditService,
+                        Clock.fixed(FIXED_NOW.plusSeconds(600), ZoneOffset.UTC));
+        StudentResponse deactivatedAgain =
+                laterService.deactivate(professionalScope, ACTOR_ID, student.getId());
+        assertThat(deactivatedAgain.active()).isFalse();
+        assertThat(deactivatedAgain.deactivatedAt()).isEqualTo(FIXED_NOW);
+        verify(auditService)
+                .recordMembershipAction(
+                        ACTOR_ID,
+                        AuditOrigin.ACADEMY_SCOPE,
+                        academyId,
+                        membership.getId(),
+                        AdministrativeAction.STUDENT_DEACTIVATED);
+
+        StudentResponse reactivated =
+                laterService.reactivate(professionalScope, ACTOR_ID, student.getId());
+        assertThat(reactivated.active()).isTrue();
+        assertThat(reactivated.deactivatedAt()).isNull();
+        assertThat(reactivated.createdAt()).isEqualTo(createdAt);
+        assertThat(reactivated.updatedAt()).isEqualTo(createdAt);
+
+        StudentResponse reactivatedAgain =
+                laterService.reactivate(professionalScope, ACTOR_ID, student.getId());
+        assertThat(reactivatedAgain.active()).isTrue();
+        assertThat(reactivatedAgain.deactivatedAt()).isNull();
+        verify(auditService, times(2))
+                .recordMembershipAction(
+                        ACTOR_ID,
+                        AuditOrigin.ACADEMY_SCOPE,
+                        academyId,
+                        membership.getId(),
+                        AdministrativeAction.STUDENT_REACTIVATED);
+
+        // Conta global INACTIVE bloqueia reativação (422) sem auditar nem ativar vínculo
+        User inactiveUser =
+                User.createActive(
+                        "Conta Inativa",
+                        "inativa@fitmanager.com",
+                        TestPasswordHashes.ALTERNATE_BCRYPT_HASH,
+                        false);
+        inactiveUser.deactivate();
+        UserAcademyMembership inactiveUserMembership =
+                UserAcademyMembership.grant(
+                        inactiveUser, activeAcademy, MembershipRole.STUDENT, createdAt);
+        inactiveUserMembership.deactivate(FIXED_NOW);
+        Student inactiveUserStudent =
+                Student.register(
+                        academyId,
+                        inactiveUserMembership.getId(),
+                        inactiveUser.getId(),
+                        "Conta Inativa",
+                        "inativa@fitmanager.com",
+                        null,
+                        createdAt);
+        when(studentRepository.findByIdAndAcademyId(inactiveUserStudent.getId(), academyId))
+                .thenReturn(Optional.of(inactiveUserStudent));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        inactiveUserMembership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(inactiveUserMembership));
+
+        assertThatThrownBy(
+                        () ->
+                                laterService.reactivate(
+                                        professionalScope, ACTOR_ID, inactiveUserStudent.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Conta desativada não pode ter vínculo de aluno reativado.");
+        assertThat(inactiveUserMembership.isActive()).isFalse();
+        verify(auditService, never())
+                .recordMembershipAction(
+                        ACTOR_ID,
+                        AuditOrigin.ACADEMY_SCOPE,
+                        academyId,
+                        inactiveUserMembership.getId(),
+                        AdministrativeAction.STUDENT_REACTIVATED);
+
+        // Academia inativa bloqueia mutação (422) sem auditar e propagação de falha de auditoria
+        activeAcademy.deactivate(FIXED_NOW);
+        assertThatThrownBy(() -> laterService.deactivate(professionalScope, ACTOR_ID, student.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Academia inativa não permite alterar alunos.");
+        assertThat(membership.isActive()).isTrue();
+        assertThatThrownBy(
+                        () ->
+                                laterService.reactivate(
+                                        professionalScope, ACTOR_ID, inactiveUserStudent.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Academia inativa não permite alterar alunos.");
+        assertThat(inactiveUserMembership.isActive()).isFalse();
+        verifyNoMoreInteractions(auditService);
+
+        Academy otherActiveAcademy = Academy.create("Ativa");
+        UserAcademyMembership rollbackMembership =
+                UserAcademyMembership.grant(
+                        studentUser, otherActiveAcademy, MembershipRole.STUDENT, createdAt);
+        Student rollbackStudent =
+                Student.register(
+                        otherActiveAcademy.getId(),
+                        rollbackMembership.getId(),
+                        studentUser.getId(),
+                        "Lucas",
+                        "lucas@fitmanager.com",
+                        null,
+                        createdAt);
+        AcademyScope otherScope =
+                new AcademyScope(otherActiveAcademy.getId(), Set.of(MembershipRole.PROFESSIONAL));
+        when(studentRepository.findByIdAndAcademyId(
+                        rollbackStudent.getId(), otherActiveAcademy.getId()))
+                .thenReturn(Optional.of(rollbackStudent));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        rollbackMembership.getId(),
+                        otherActiveAcademy.getId(),
+                        MembershipRole.STUDENT))
+                .thenReturn(Optional.of(rollbackMembership));
+        doThrow(new IllegalStateException("Falha auditoria"))
+                .when(auditService)
+                .recordMembershipAction(
+                        ACTOR_ID,
+                        AuditOrigin.ACADEMY_SCOPE,
+                        otherActiveAcademy.getId(),
+                        rollbackMembership.getId(),
+                        AdministrativeAction.STUDENT_DEACTIVATED);
+        assertThatThrownBy(
+                        () ->
+                                laterService.deactivate(
+                                        otherScope, ACTOR_ID, rollbackStudent.getId()))
+                .isInstanceOf(IllegalStateException.class);
     }
 }

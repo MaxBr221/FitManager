@@ -1,0 +1,16 @@
+ALTER TABLE administrative_audit_events
+  DROP CONSTRAINT chk_administrative_audit_events_action,
+  ADD CONSTRAINT chk_administrative_audit_events_action CHECK (action IN (
+    'ACADEMY_CREATED',
+    'ACADEMY_UPDATED',
+    'ACADEMY_DEACTIVATED',
+    'ACADEMY_REACTIVATED',
+    'PROFESSIONAL_LINKED',
+    'STUDENT_LINKED',
+    'PROFESSIONAL_UPDATED',
+    'PROFESSIONAL_INVITE_REISSUED',
+    'PROFESSIONAL_DEACTIVATED',
+    'PROFESSIONAL_REACTIVATED',
+    'STUDENT_DEACTIVATED',
+    'STUDENT_REACTIVATED'
+  ));

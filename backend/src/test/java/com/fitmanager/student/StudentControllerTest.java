@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -278,6 +279,54 @@ class StudentControllerTest {
                 .doesNotContain("rejectedValue")
                 .doesNotContain(rejectedSearchMarker);
         assertThat(output.getOut().substring(logBaseline)).doesNotContain(rejectedSearchMarker);
+
+        for (String action : List.of("deactivate", "reactivate")) {
+            mockMvc.perform(patch("/api/v1/students/{id}/" + action, anyStudentId))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(
+                            content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+            mockMvc.perform(
+                            patch("/api/v1/students/{id}/" + action, anyStudentId)
+                                    .with(authentication(studentAuth)))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.status").value(403));
+            mockMvc.perform(
+                            patch("/api/v1/students/{id}/" + action, anyStudentId)
+                                    .with(authentication(adminAuth)))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(
+                            patch("/api/v1/students/{id}/" + action, anyStudentId)
+                                    .with(authentication(multiAcademyAuth)))
+                    .andExpect(status().isUnprocessableEntity());
+            mockMvc.perform(
+                            patch("/api/v1/students/{id}/" + action, anyStudentId)
+                                    .with(authentication(multiAcademyAuth))
+                                    .header(
+                                            SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                            academyA.getId().toString()))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(
+                            patch("/api/v1/students/{id}/" + action, anyStudentId)
+                                    .with(authentication(multiAcademyAuth))
+                                    .header(
+                                            SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                            UUID.randomUUID().toString()))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(
+                            patch("/api/v1/students/{id}/" + action, "nao-e-uuid")
+                                    .with(authentication(multiAcademyAuth))
+                                    .header(
+                                            SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                            academyB.getId().toString()))
+                    .andExpect(status().isBadRequest());
+            mockMvc.perform(
+                            patch("/api/v1/students/{id}/" + action, anyStudentId)
+                                    .with(authentication(multiAcademyAuth))
+                                    .header(
+                                            SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                            "uuid-invalido"))
+                    .andExpect(status().isBadRequest());
+        }
 
         verifyNoInteractions(studentService);
     }
@@ -802,6 +851,140 @@ class StudentControllerTest {
                 .doesNotContain("bruno.inativo@fitmanager.com")
                 .doesNotContain("BuscarAnaSecreta")
                 .doesNotContain("+55 11 98888-0001");
+    }
+
+    @Test
+    void deactivatesAndReactivatesStudentsWithinAcademyScopeWithoutLeakingPii(
+            CapturedOutput output) throws Exception {
+        int logBaseline = output.getOut().length();
+        Academy academyA = Academy.create("Academia A");
+        Academy academyB = Academy.create("Academia B");
+        Authentication professionalAuth = singleRoleAuth(academyA, MembershipRole.PROFESSIONAL);
+        Authentication multiAcademyAuth = multiAcademyAuth(academyA, academyB);
+        UUID professionalActorId =
+                ((AuthenticatedUser) professionalAuth.getPrincipal()).getUserId();
+        UUID multiActorId = ((AuthenticatedUser) multiAcademyAuth.getPrincipal()).getUserId();
+
+        UUID studentId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        UUID membershipId = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        UUID userId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+        Instant createdAt = Instant.parse("2026-12-06T22:15:00Z");
+        Instant deactivatedAt = Instant.parse("2026-12-07T15:30:00Z");
+
+        StudentResponse deactivated =
+                new StudentResponse(
+                        studentId,
+                        membershipId,
+                        userId,
+                        academyA.getId(),
+                        "Lucas Desativado",
+                        "lucas.desativado@fitmanager.com",
+                        "+55 11 97777-0001",
+                        false,
+                        UserStatus.ACTIVE,
+                        createdAt,
+                        createdAt,
+                        deactivatedAt);
+        StudentResponse reactivated =
+                new StudentResponse(
+                        studentId,
+                        membershipId,
+                        userId,
+                        academyB.getId(),
+                        "Lucas Desativado",
+                        "lucas.desativado@fitmanager.com",
+                        "+55 11 97777-0001",
+                        true,
+                        UserStatus.ACTIVE,
+                        createdAt,
+                        createdAt,
+                        null);
+
+        when(studentService.deactivate(
+                        new AcademyScope(academyA.getId(), Set.of(MembershipRole.PROFESSIONAL)),
+                        professionalActorId,
+                        studentId))
+                .thenReturn(deactivated);
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/deactivate", studentId)
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.studentId").value(studentId.toString()))
+                .andExpect(jsonPath("$.membershipId").value(membershipId.toString()))
+                .andExpect(jsonPath("$.active").value(false))
+                .andExpect(jsonPath("$.deactivatedAt").value(deactivatedAt.toString()));
+
+        when(studentService.reactivate(
+                        new AcademyScope(academyB.getId(), Set.of(MembershipRole.PROFESSIONAL)),
+                        multiActorId,
+                        studentId))
+                .thenReturn(reactivated);
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/reactivate", studentId)
+                                .with(authentication(multiAcademyAuth))
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyB.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.studentId").value(studentId.toString()))
+                .andExpect(jsonPath("$.academyId").value(academyB.getId().toString()))
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.deactivatedAt").value(Matchers.nullValue()));
+
+        UUID missingId = UUID.randomUUID();
+        when(studentService.deactivate(
+                        new AcademyScope(academyA.getId(), Set.of(MembershipRole.PROFESSIONAL)),
+                        professionalActorId,
+                        missingId))
+                .thenThrow(new ResourceNotFoundException("Aluno não encontrado."));
+        when(studentService.reactivate(
+                        new AcademyScope(academyA.getId(), Set.of(MembershipRole.PROFESSIONAL)),
+                        professionalActorId,
+                        missingId))
+                .thenThrow(new ResourceNotFoundException("Aluno não encontrado."));
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/deactivate", missingId)
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(404));
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/reactivate", missingId)
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(404));
+
+        when(studentService.deactivate(
+                        new AcademyScope(academyA.getId(), Set.of(MembershipRole.PROFESSIONAL)),
+                        professionalActorId,
+                        studentId))
+                .thenThrow(new BusinessRuleException("Academia inativa não permite alterar alunos."));
+        when(studentService.reactivate(
+                        new AcademyScope(academyA.getId(), Set.of(MembershipRole.PROFESSIONAL)),
+                        professionalActorId,
+                        studentId))
+                .thenThrow(
+                        new BusinessRuleException(
+                                "Conta desativada não pode ter vínculo de aluno reativado."));
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/deactivate", studentId)
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(422));
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/reactivate", studentId)
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(422));
+
+        String logs = output.getOut().substring(logBaseline);
+        assertThat(logs)
+                .doesNotContain("Lucas Desativado")
+                .doesNotContain("lucas.desativado@fitmanager.com")
+                .doesNotContain("+55 11 97777-0001");
     }
 
     private static Authentication platformAdminAuth() {

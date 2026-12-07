@@ -24,6 +24,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -34,8 +35,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Cadastro, pesquisa paginada, consulta e atualização cadastral de alunos restritos a profissionais
- * ativos no escopo da academia (ALU-01 a ALU-04).
+ * Cadastro, pesquisa paginada, consulta, atualização cadastral e ciclo de vida de alunos restritos
+ * a profissionais ativos no escopo da academia (ALU-01 a ALU-05).
  */
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -96,10 +97,8 @@ public class StudentController {
             @Parameter(hidden = true) AcademyScope academyScope,
             @Valid @RequestBody RegisterStudentRequest request,
             @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
-        UUID actorUserId =
-                SecurityAuthorizationService.requireAuthenticatedPrincipal(authenticatedUser)
-                        .getUserId();
-        return studentService.register(academyScope, actorUserId, request.toCommand());
+        return studentService.register(
+                academyScope, actorId(authenticatedUser), request.toCommand());
     }
 
     @PutMapping("/{studentId}")
@@ -250,5 +249,102 @@ public class StudentController {
     public StudentResponse getById(
             @Parameter(hidden = true) AcademyScope academyScope, @PathVariable UUID studentId) {
         return studentService.getById(academyScope, studentId);
+    }
+
+    @PatchMapping("/{studentId}/deactivate")
+    @RequireAcademyProfessional
+    @Operation(
+            summary = "Desativar vínculo de aluno na academia preservando histórico",
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                            required = false,
+                            description =
+                                    "UUID da academia quando o profissional possui múltiplos"
+                                            + " vínculos ativos."))
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Vínculo do aluno desativado."),
+        @ApiResponse(
+                responseCode = "400",
+                description = "Identificador ou cabeçalho X-Academy-Id inválidos.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token Bearer ausente ou inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description =
+                        "Acesso restrito a profissional ativo na academia selecionada (ou"
+                                + " academia desativada).",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "404",
+                description = "Aluno não encontrado.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description =
+                        "Academia inativa ou escopo ambíguo sem X-Academy-Id (academia inativa no"
+                                + " escopo retorna 403).",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public StudentResponse deactivate(
+            @Parameter(hidden = true) AcademyScope academyScope,
+            @PathVariable UUID studentId,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        return studentService.deactivate(academyScope, actorId(authenticatedUser), studentId);
+    }
+
+    @PatchMapping("/{studentId}/reactivate")
+    @RequireAcademyProfessional
+    @Operation(
+            summary = "Reativar vínculo de aluno desativado na academia",
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                            required = false,
+                            description =
+                                    "UUID da academia quando o profissional possui múltiplos"
+                                            + " vínculos ativos."))
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Vínculo do aluno reativado."),
+        @ApiResponse(
+                responseCode = "400",
+                description = "Identificador ou cabeçalho X-Academy-Id inválidos.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token Bearer ausente ou inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description =
+                        "Acesso restrito a profissional ativo na academia selecionada (ou"
+                                + " academia desativada).",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "404",
+                description = "Aluno não encontrado.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description =
+                        "Conta de usuário desativada, academia inativa ou escopo ambíguo sem"
+                                + " X-Academy-Id (academia inativa no escopo retorna 403).",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public StudentResponse reactivate(
+            @Parameter(hidden = true) AcademyScope academyScope,
+            @PathVariable UUID studentId,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        return studentService.reactivate(academyScope, actorId(authenticatedUser), studentId);
+    }
+
+    private static UUID actorId(AuthenticatedUser authenticatedUser) {
+        return SecurityAuthorizationService.requireAuthenticatedPrincipal(authenticatedUser)
+                .getUserId();
     }
 }
