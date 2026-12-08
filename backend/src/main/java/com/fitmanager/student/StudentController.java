@@ -35,9 +35,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Cadastro, pesquisa paginada, consulta, atualização cadastral, objetivo e contexto de treino e
- * ciclo de vida de alunos restritos a profissionais ativos no escopo da academia (ALU-01 a
- * ALU-07).
+ * Cadastro, pesquisa paginada, consulta, perfil consolidado, atualização cadastral, objetivo e
+ * contexto de treino e ciclo de vida de alunos restritos a profissionais ativos no escopo da
+ * academia (ALU-01 a ALU-08).
  */
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -250,6 +250,48 @@ public class StudentController {
     public StudentResponse getById(
             @Parameter(hidden = true) AcademyScope academyScope, @PathVariable UUID studentId) {
         return studentService.getById(academyScope, studentId);
+    }
+
+    @GetMapping("/{studentId}/profile")
+    @RequireAcademyProfessional
+    @Operation(
+            summary = "Consultar perfil consolidado do aluno na academia",
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                            required = false,
+                            description =
+                                    "UUID da academia quando o profissional possui múltiplos"
+                                            + " vínculos ativos."))
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Perfil do aluno encontrado."),
+        @ApiResponse(
+                responseCode = "400",
+                description = "Identificador ou cabeçalho X-Academy-Id inválidos.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token Bearer ausente ou inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description =
+                        "Acesso restrito a profissional ativo na academia selecionada (ou"
+                                + " academia desativada).",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "404",
+                description = "Aluno não encontrado.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description = "Escopo ambíguo sem X-Academy-Id.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public StudentProfileResponse getProfile(
+            @Parameter(hidden = true) AcademyScope academyScope, @PathVariable UUID studentId) {
+        return studentService.getProfile(academyScope, studentId);
     }
 
     @PatchMapping("/{studentId}/deactivate")

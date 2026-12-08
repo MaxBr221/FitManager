@@ -188,21 +188,11 @@ class StudentControllerTest {
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(get("/api/v1/students")).andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/api/v1/students/{id}", anyStudentId))
-                .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/students").with(authentication(studentAuth)))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/v1/students/{id}", anyStudentId).with(authentication(studentAuth)))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/students").with(authentication(adminAuth)))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/v1/students/{id}", anyStudentId).with(authentication(adminAuth)))
-                .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/students").with(authentication(multiAcademyAuth)))
-                .andExpect(status().isUnprocessableEntity());
-        mockMvc.perform(
-                        get("/api/v1/students/{id}", anyStudentId)
-                                .with(authentication(multiAcademyAuth)))
                 .andExpect(status().isUnprocessableEntity());
         mockMvc.perform(
                         get("/api/v1/students")
@@ -218,13 +208,46 @@ class StudentControllerTest {
                                         SecurityAuthorizationService.ACADEMY_ID_HEADER,
                                         academyA.getId().toString()))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(
-                        get("/api/v1/students/{id}", "nao-e-uuid")
-                                .with(authentication(multiAcademyAuth))
-                                .header(
-                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
-                                        academyB.getId().toString()))
-                .andExpect(status().isBadRequest());
+
+        for (String path :
+                List.of("/api/v1/students/{id}", "/api/v1/students/{id}/profile")) {
+            mockMvc.perform(get(path, anyStudentId))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(
+                            content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+            mockMvc.perform(get(path, anyStudentId).with(authentication(studentAuth)))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.status").value(403));
+            mockMvc.perform(get(path, anyStudentId).with(authentication(adminAuth)))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(get(path, anyStudentId).with(authentication(multiAcademyAuth)))
+                    .andExpect(status().isUnprocessableEntity());
+            mockMvc.perform(
+                            get(path, anyStudentId)
+                                    .with(authentication(multiAcademyAuth))
+                                    .header(
+                                            SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                            "uuid-invalido"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(
+                            content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+            mockMvc.perform(
+                            get(path, anyStudentId)
+                                    .with(authentication(multiAcademyAuth))
+                                    .header(
+                                            SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                            academyA.getId().toString()))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(
+                            get(path, "nao-e-uuid")
+                                    .with(authentication(multiAcademyAuth))
+                                    .header(
+                                            SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                            academyB.getId().toString()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(
+                            content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        }
 
         Authentication professionalAuth = singleRoleAuth(academyA, MembershipRole.PROFESSIONAL);
         mockMvc.perform(
@@ -1469,6 +1492,147 @@ class StudentControllerTest {
                 .doesNotContain(rejectedAvailabilityMarker)
                 .doesNotContain(rejectedObservationsMarker)
                 .doesNotContain("INVALID_ENUM_MARKER");
+    }
+
+    @Test
+    void returnsConsolidatedStudentProfileWithinAcademyScopeWithoutLeakingPii(
+            CapturedOutput output) throws Exception {
+        int logBaseline = output.getOut().length();
+        Academy academyA = Academy.create("Academia Matriz");
+        Academy academyB = Academy.create("Academia Filial");
+        Authentication professionalAuth = singleRoleAuth(academyA, MembershipRole.PROFESSIONAL);
+        Authentication multiAcademyAuth = multiAcademyAuth(academyA, academyB);
+
+        UUID studentId1 = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        UUID membershipId1 = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        UUID userId1 = UUID.fromString("33333333-3333-3333-3333-333333333333");
+        UUID studentId2 = UUID.fromString("44444444-4444-4444-4444-444444444444");
+        UUID membershipId2 = UUID.fromString("55555555-5555-5555-5555-555555555555");
+        UUID userId2 = UUID.fromString("66666666-6666-6666-6666-666666666666");
+        Instant createdAt = Instant.parse("2026-12-06T22:15:00Z");
+        Instant updatedAt = Instant.parse("2026-12-08T10:30:00Z");
+        Instant deactivatedAt = Instant.parse("2026-12-08T11:00:00Z");
+        Instant generatedAt = Instant.parse("2026-12-08T12:25:00Z");
+
+        AcademyScope scopeA =
+                new AcademyScope(academyA.getId(), Set.of(MembershipRole.PROFESSIONAL));
+        AcademyScope scopeB =
+                new AcademyScope(academyB.getId(), Set.of(MembershipRole.PROFESSIONAL));
+
+        StudentProfileResponse activeProfile =
+                new StudentProfileResponse(
+                        studentId1,
+                        membershipId1,
+                        userId1,
+                        new StudentProfileResponse.AcademySummary(
+                                academyA.getId(), "Academia Matriz", true),
+                        new StudentProfileResponse.RegistrationDetails(
+                                "Ana Perfil",
+                                "ana.perfil@fitmanager.com",
+                                "+55 11 98888-1234",
+                                createdAt,
+                                updatedAt),
+                        new StudentProfileResponse.MembershipDetails(
+                                true, UserStatus.ACTIVE, createdAt, updatedAt, null),
+                        new StudentProfileResponse.TrainingProfile(
+                                "Hipertrofia",
+                                ExperienceLevel.INTERMEDIATE,
+                                "Seg/Qua/Sex 18h",
+                                "Condromalácia leve"),
+                        generatedAt);
+        when(studentService.getProfile(eq(scopeA), eq(studentId1))).thenReturn(activeProfile);
+
+        mockMvc.perform(
+                        get("/api/v1/students/{id}/profile", studentId1)
+                                .with(authentication(professionalAuth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.studentId").value(studentId1.toString()))
+                .andExpect(jsonPath("$.membershipId").value(membershipId1.toString()))
+                .andExpect(jsonPath("$.userId").value(userId1.toString()))
+                .andExpect(jsonPath("$.academy.academyId").value(academyA.getId().toString()))
+                .andExpect(jsonPath("$.academy.name").value("Academia Matriz"))
+                .andExpect(jsonPath("$.academy.active").value(true))
+                .andExpect(jsonPath("$.registration.name").value("Ana Perfil"))
+                .andExpect(jsonPath("$.registration.email").value("ana.perfil@fitmanager.com"))
+                .andExpect(jsonPath("$.registration.phone").value("+55 11 98888-1234"))
+                .andExpect(jsonPath("$.registration.createdAt").value(createdAt.toString()))
+                .andExpect(jsonPath("$.registration.updatedAt").value(updatedAt.toString()))
+                .andExpect(jsonPath("$.membership.active").value(true))
+                .andExpect(jsonPath("$.membership.userStatus").value("ACTIVE"))
+                .andExpect(jsonPath("$.membership.linkedAt").value(createdAt.toString()))
+                .andExpect(jsonPath("$.membership.updatedAt").value(updatedAt.toString()))
+                .andExpect(jsonPath("$.membership.deactivatedAt").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.trainingProfile.trainingGoal").value("Hipertrofia"))
+                .andExpect(jsonPath("$.trainingProfile.experienceLevel").value("INTERMEDIATE"))
+                .andExpect(jsonPath("$.trainingProfile.availability").value("Seg/Qua/Sex 18h"))
+                .andExpect(
+                        jsonPath("$.trainingProfile.observations").value("Condromalácia leve"))
+                .andExpect(jsonPath("$.generatedAt").value(generatedAt.toString()));
+
+        StudentProfileResponse inactiveProfile =
+                new StudentProfileResponse(
+                        studentId2,
+                        membershipId2,
+                        userId2,
+                        new StudentProfileResponse.AcademySummary(
+                                academyB.getId(), "Academia Filial", true),
+                        new StudentProfileResponse.RegistrationDetails(
+                                "Bruno Histórico",
+                                "bruno.hist@fitmanager.com",
+                                null,
+                                createdAt,
+                                deactivatedAt),
+                        new StudentProfileResponse.MembershipDetails(
+                                false,
+                                UserStatus.INACTIVE,
+                                createdAt,
+                                deactivatedAt,
+                                deactivatedAt),
+                        new StudentProfileResponse.TrainingProfile(null, null, null, null),
+                        generatedAt);
+        when(studentService.getProfile(eq(scopeB), eq(studentId2))).thenReturn(inactiveProfile);
+
+        mockMvc.perform(
+                        get("/api/v1/students/{id}/profile", studentId2)
+                                .with(authentication(multiAcademyAuth))
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyB.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.academy.academyId").value(academyB.getId().toString()))
+                .andExpect(jsonPath("$.registration.phone").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.membership.active").value(false))
+                .andExpect(jsonPath("$.membership.userStatus").value("INACTIVE"))
+                .andExpect(jsonPath("$.membership.deactivatedAt").value(deactivatedAt.toString()))
+                .andExpect(jsonPath("$.trainingProfile.trainingGoal").value(Matchers.nullValue()))
+                .andExpect(
+                        jsonPath("$.trainingProfile.experienceLevel").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.trainingProfile.availability").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.trainingProfile.observations").value(Matchers.nullValue()));
+
+        UUID missingId = UUID.randomUUID();
+        when(studentService.getProfile(eq(scopeB), eq(missingId)))
+                .thenThrow(new ResourceNotFoundException("Aluno não encontrado."));
+        mockMvc.perform(
+                        get("/api/v1/students/{id}/profile", missingId)
+                                .with(authentication(multiAcademyAuth))
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyB.getId().toString()))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(404));
+
+        String logs = output.getOut().substring(logBaseline);
+        assertThat(logs)
+                .doesNotContain("Ana Perfil")
+                .doesNotContain("ana.perfil@fitmanager.com")
+                .doesNotContain("+55 11 98888-1234")
+                .doesNotContain("Hipertrofia")
+                .doesNotContain("Seg/Qua/Sex 18h")
+                .doesNotContain("Condromalácia leve")
+                .doesNotContain("Bruno Histórico")
+                .doesNotContain("bruno.hist@fitmanager.com");
     }
 
     private static MockHttpServletRequestBuilder patchStudentRequest(

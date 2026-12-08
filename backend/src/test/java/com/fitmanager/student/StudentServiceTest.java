@@ -1422,4 +1422,195 @@ class StudentServiceTest {
         // 1 updateTrainingContext + 1 update + 1 updateTrainingGoal + 2 updateTrainingContext + 1 register = 6 saves
         verify(studentRepository, times(6)).save(any(Student.class));
     }
+
+    @Test
+    void returnsConsolidatedStudentProfileForActiveAndInactiveStudentsEnforcingScopeAndMasking() {
+        UUID academyId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        UUID membershipId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        AcademyScope professionalScope =
+                new AcademyScope(academyId, Set.of(MembershipRole.PROFESSIONAL));
+        AcademyScope studentScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
+
+        assertThatThrownBy(() -> service.getProfile(null, studentId))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.getProfile(professionalScope, null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.getProfile(studentScope, studentId))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Apenas profissionais ativos da academia podem consultar perfil de alunos.");
+        verifyNoInteractions(studentRepository, membershipRepository, auditService);
+
+        when(studentRepository.findProfileByIdAndAcademyIdAndRole(
+                        studentId, academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.getProfile(professionalScope, studentId))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Aluno não encontrado.");
+
+        Instant studentCreatedAt = FIXED_NOW.minusSeconds(7200);
+        Instant studentUpdatedAt = FIXED_NOW.minusSeconds(1800);
+        Instant linkedAt = FIXED_NOW.minusSeconds(7200);
+        Instant membershipUpdatedAt = FIXED_NOW.minusSeconds(900);
+        StudentProfileRow activeRow =
+                new StudentProfileRow(
+                        studentId,
+                        membershipId,
+                        userId,
+                        academyId,
+                        "FitManager Centro",
+                        true,
+                        "Lucas Silva",
+                        "lucas@fitmanager.com",
+                        "+55 11 98888-1111",
+                        studentCreatedAt,
+                        studentUpdatedAt,
+                        true,
+                        UserStatus.ACTIVE,
+                        linkedAt,
+                        membershipUpdatedAt,
+                        null,
+                        "Hipertrofia",
+                        ExperienceLevel.INTERMEDIATE,
+                        "Seg/Qua/Sex 18h",
+                        "Histórico de ombro");
+        assertThat(activeRow.toString())
+                .doesNotContain("Lucas Silva")
+                .doesNotContain("lucas@fitmanager.com")
+                .doesNotContain("+55 11 98888-1111")
+                .doesNotContain("Hipertrofia")
+                .doesNotContain("INTERMEDIATE")
+                .doesNotContain("Seg/Qua/Sex 18h")
+                .doesNotContain("Histórico de ombro");
+
+        when(studentRepository.findProfileByIdAndAcademyIdAndRole(
+                        studentId, academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(activeRow));
+
+        StudentProfileResponse activeProfile = service.getProfile(professionalScope, studentId);
+        assertThat(activeProfile.studentId()).isEqualTo(studentId);
+        assertThat(activeProfile.membershipId()).isEqualTo(membershipId);
+        assertThat(activeProfile.userId()).isEqualTo(userId);
+        assertThat(activeProfile.academy())
+                .isEqualTo(
+                        new StudentProfileResponse.AcademySummary(
+                                academyId, "FitManager Centro", true));
+        assertThat(activeProfile.registration())
+                .isEqualTo(
+                        new StudentProfileResponse.RegistrationDetails(
+                                "Lucas Silva",
+                                "lucas@fitmanager.com",
+                                "+55 11 98888-1111",
+                                studentCreatedAt,
+                                studentUpdatedAt));
+        assertThat(activeProfile.membership())
+                .isEqualTo(
+                        new StudentProfileResponse.MembershipDetails(
+                                true,
+                                UserStatus.ACTIVE,
+                                linkedAt,
+                                membershipUpdatedAt,
+                                null));
+        assertThat(activeProfile.trainingProfile())
+                .isEqualTo(
+                        new StudentProfileResponse.TrainingProfile(
+                                "Hipertrofia",
+                                ExperienceLevel.INTERMEDIATE,
+                                "Seg/Qua/Sex 18h",
+                                "Histórico de ombro"));
+        assertThat(activeProfile.generatedAt()).isEqualTo(FIXED_NOW);
+        assertThat(activeProfile.toString())
+                .doesNotContain("Lucas Silva")
+                .doesNotContain("lucas@fitmanager.com")
+                .doesNotContain("+55 11 98888-1111")
+                .doesNotContain("Hipertrofia")
+                .doesNotContain("Seg/Qua/Sex 18h")
+                .doesNotContain("Histórico de ombro");
+        assertThat(activeProfile.registration().toString())
+                .doesNotContain("Lucas Silva")
+                .doesNotContain("lucas@fitmanager.com")
+                .doesNotContain("+55 11 98888-1111");
+        assertThat(activeProfile.trainingProfile().toString())
+                .doesNotContain("Hipertrofia")
+                .doesNotContain("INTERMEDIATE")
+                .doesNotContain("Seg/Qua/Sex 18h")
+                .doesNotContain("Histórico de ombro");
+
+        // Consulta histórica permanece acessível quando vínculo e conta estão inativos e campos opcionais são nulos
+        Instant deactivatedAt = FIXED_NOW.minusSeconds(300);
+        UUID inactiveStudentId = UUID.randomUUID();
+        StudentProfileRow inactiveRow =
+                new StudentProfileRow(
+                        inactiveStudentId,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        academyId,
+                        "FitManager Centro",
+                        true,
+                        "Bruno Inativo",
+                        "bruno@fitmanager.com",
+                        null,
+                        studentCreatedAt,
+                        deactivatedAt,
+                        false,
+                        UserStatus.INACTIVE,
+                        linkedAt,
+                        deactivatedAt,
+                        deactivatedAt,
+                        null,
+                        null,
+                        null,
+                        null);
+        when(studentRepository.findProfileByIdAndAcademyIdAndRole(
+                        inactiveStudentId, academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(inactiveRow));
+
+        StudentProfileResponse inactiveProfile =
+                service.getProfile(professionalScope, inactiveStudentId);
+        assertThat(inactiveProfile.membership().active()).isFalse();
+        assertThat(inactiveProfile.membership().userStatus()).isEqualTo(UserStatus.INACTIVE);
+        assertThat(inactiveProfile.membership().deactivatedAt()).isEqualTo(deactivatedAt);
+        assertThat(inactiveProfile.registration().phone()).isNull();
+        assertThat(inactiveProfile.trainingProfile())
+                .isEqualTo(new StudentProfileResponse.TrainingProfile(null, null, null, null));
+
+        UUID pendingStudentId = UUID.randomUUID();
+        StudentProfileRow pendingRow =
+                new StudentProfileRow(
+                        pendingStudentId,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        academyId,
+                        "FitManager Centro",
+                        true,
+                        "Pedro Pendente",
+                        "pedro@fitmanager.com",
+                        null,
+                        studentCreatedAt,
+                        studentCreatedAt,
+                        true,
+                        UserStatus.PENDING_ACTIVATION,
+                        linkedAt,
+                        linkedAt,
+                        null,
+                        "Condicionamento",
+                        ExperienceLevel.BEGINNER,
+                        null,
+                        null);
+        when(studentRepository.findProfileByIdAndAcademyIdAndRole(
+                        pendingStudentId, academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(pendingRow));
+
+        StudentProfileResponse pendingProfile =
+                service.getProfile(professionalScope, pendingStudentId);
+        assertThat(pendingProfile.membership().active()).isTrue();
+        assertThat(pendingProfile.membership().userStatus())
+                .isEqualTo(UserStatus.PENDING_ACTIVATION);
+        assertThat(pendingProfile.membership().deactivatedAt()).isNull();
+        assertThat(pendingProfile.trainingProfile().experienceLevel())
+                .isEqualTo(ExperienceLevel.BEGINNER);
+
+        verifyNoInteractions(auditService);
+    }
 }

@@ -30,6 +30,13 @@ class StudentRepositoryImpl implements StudentRepositoryCustom {
                     + "m.active, u.status, "
                     + "s.createdAt, s.updatedAt, m.deactivatedAt) ";
 
+    private static final String SELECT_PROFILE_PROJECTION =
+            "SELECT new com.fitmanager.student.StudentProfileRow("
+                    + "s.id, s.membershipId, s.userId, a.id, a.name, a.active, "
+                    + "s.name, s.email, s.phone, s.createdAt, s.updatedAt, "
+                    + "m.active, u.status, m.createdAt, m.updatedAt, m.deactivatedAt, "
+                    + "s.trainingGoal, s.experienceLevel, s.availability, s.observations) ";
+
     private static final String SELECT_COUNT = "SELECT COUNT(s.id) ";
 
     private static final String ORDER_BY_NAME =
@@ -44,21 +51,48 @@ class StudentRepositoryImpl implements StudentRepositoryCustom {
     @Override
     public Optional<StudentResponse> findResponseByIdAndAcademyIdAndRole(
             UUID studentId, UUID academyId, MembershipRole role) {
+        return findSingleByIdAndAcademyIdAndRole(
+                SELECT_RESPONSE_PROJECTION,
+                false,
+                StudentResponse.class,
+                studentId,
+                academyId,
+                role);
+    }
+
+    @Override
+    public Optional<StudentProfileRow> findProfileByIdAndAcademyIdAndRole(
+            UUID studentId, UUID academyId, MembershipRole role) {
+        return findSingleByIdAndAcademyIdAndRole(
+                SELECT_PROFILE_PROJECTION,
+                true,
+                StudentProfileRow.class,
+                studentId,
+                academyId,
+                role);
+    }
+
+    private <T> Optional<T> findSingleByIdAndAcademyIdAndRole(
+            String selectProjection,
+            boolean includeAcademyJoin,
+            Class<T> resultType,
+            UUID studentId,
+            UUID academyId,
+            MembershipRole role) {
         Objects.requireNonNull(studentId, "studentId não pode ser nulo.");
         Objects.requireNonNull(academyId, "academyId não pode ser nulo.");
         Objects.requireNonNull(role, "role não pode ser nulo.");
 
         StringBuilder fromWhere = new StringBuilder();
         Map<String, Object> params = new LinkedHashMap<>();
-        appendBaseFromWhere(fromWhere, params, academyId, role);
+        appendBaseFromWhere(fromWhere, params, academyId, role, includeAcademyJoin);
         fromWhere.append(" AND s.id = :studentId");
         params.put("studentId", studentId);
 
-        TypedQuery<StudentResponse> query =
-                entityManager.createQuery(
-                        SELECT_RESPONSE_PROJECTION + fromWhere, StudentResponse.class);
+        TypedQuery<T> query = entityManager.createQuery(selectProjection + fromWhere, resultType);
         applyParameters(query, params);
-        return query.getResultStream().findFirst();
+        query.setMaxResults(1);
+        return query.getResultList().stream().findFirst();
     }
 
     @Override
@@ -70,7 +104,7 @@ class StudentRepositoryImpl implements StudentRepositoryCustom {
 
         StringBuilder fromWhere = new StringBuilder();
         Map<String, Object> params = new LinkedHashMap<>();
-        appendBaseFromWhere(fromWhere, params, academyId, role);
+        appendBaseFromWhere(fromWhere, params, academyId, role, false);
         appendSearchFilters(fromWhere, params, criteria);
 
         Pageable pageable = PageRequest.of(criteria.page(), criteria.size());
@@ -100,11 +134,18 @@ class StudentRepositoryImpl implements StudentRepositoryCustom {
     }
 
     private static void appendBaseFromWhere(
-            StringBuilder jpql, Map<String, Object> params, UUID academyId, MembershipRole role) {
+            StringBuilder jpql,
+            Map<String, Object> params,
+            UUID academyId,
+            MembershipRole role,
+            boolean includeAcademyJoin) {
         jpql.append("FROM Student s ")
                 .append("JOIN UserAcademyMembership m ON m.id = s.membershipId ")
-                .append("JOIN m.user u ")
-                .append("WHERE s.academyId = :academyId ")
+                .append("JOIN m.user u ");
+        if (includeAcademyJoin) {
+            jpql.append("JOIN m.academy a ");
+        }
+        jpql.append("WHERE s.academyId = :academyId ")
                 .append("AND m.academy.id = :academyId ")
                 .append("AND m.role = :role");
         params.put("academyId", academyId);

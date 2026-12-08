@@ -377,7 +377,20 @@ uma vez.
     em `StudentController` sob `@RequireAcademyProfessional` com
     `X-Academy-Id` opcional e suíte unitária, `@WebMvcTest` e
     Testcontainers PostgreSQL validada.)*
--   [ ] ALU-08 (P1) Disponibilizar perfil do aluno.
+-   [x] ALU-08 (P1) Disponibilizar perfil do aluno. *(Concluído em 2026-12-08
+    — adicionados `StudentProfileResponse` (com sub-registros estruturados
+    `AcademySummary`, `RegistrationDetails`, `MembershipDetails` e
+    `TrainingProfile` + `generatedAt` UTC e mascaramento completo de
+    PII/contexto de treino em `toString()` via `SEG-06`) e projeção JPQL
+    única `StudentProfileRow` sem nova migration SQL, compartilhada em
+    `StudentRepositoryImpl` com `LIMIT 1` (`setMaxResults(1)`) e zero
+    N+1, implementado `StudentService.getProfile` somente leitura com
+    `Clock` UTC, isolamento multi-academia `404` (`ADR-0001`), leitura
+    histórica para vínculos/contas inativas e sem gerar eventos `V5`,
+    exposto `GET /api/v1/students/{studentId}/profile` em
+    `StudentController` sob `@RequireAcademyProfessional` com
+    `X-Academy-Id` opcional e suíte unitária, `@WebMvcTest` e
+    Testcontainers PostgreSQL validada.)*
 -   [ ] ALU-09 (P0) Permitir que o aluno consulte seus próprios dados
     básicos.
 

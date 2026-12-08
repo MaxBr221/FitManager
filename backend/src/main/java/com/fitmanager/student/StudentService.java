@@ -24,8 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Casos de uso de cadastro, consulta, pesquisa paginada, atualização cadastral, objetivo e
- * contexto de treino e ciclo de vida de alunos dentro do escopo autenticado de uma academia (ALU-01
- * a ALU-07).
+ * contexto de treino, perfil consolidado e ciclo de vida de alunos dentro do escopo autenticado de
+ * uma academia (ALU-01 a ALU-08).
  */
 @Service
 @Transactional
@@ -110,6 +110,19 @@ public class StudentService {
         return studentRepository
                 .findResponseByIdAndAcademyIdAndRole(
                         studentId, scope.academyId(), MembershipRole.STUDENT)
+                .orElseThrow(() -> new ResourceNotFoundException("Aluno não encontrado."));
+    }
+
+    @Transactional(readOnly = true)
+    public StudentProfileResponse getProfile(AcademyScope scope, UUID studentId) {
+        Objects.requireNonNull(scope, "scope não pode ser nulo.");
+        Objects.requireNonNull(studentId, "studentId não pode ser nulo.");
+        requireProfessionalRole(
+                scope, "Apenas profissionais ativos da academia podem consultar perfil de alunos.");
+        return studentRepository
+                .findProfileByIdAndAcademyIdAndRole(
+                        studentId, scope.academyId(), MembershipRole.STUDENT)
+                .map(row -> row.toResponse(Instant.now(clock)))
                 .orElseThrow(() -> new ResourceNotFoundException("Aluno não encontrado."));
     }
 

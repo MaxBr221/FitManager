@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fitmanager.academy.AcademyRepository;
 import com.fitmanager.audit.AdministrativeAuditEventRepository;
+import com.fitmanager.common.tenancy.MembershipRole;
 import com.fitmanager.identity.ActivationTokenRepository;
 import com.fitmanager.identity.User;
 import com.fitmanager.identity.UserAcademyMembership;
@@ -25,10 +26,13 @@ import com.fitmanager.identity.UserRepository;
 import com.fitmanager.security.SecurityAuthorizationService;
 import com.fitmanager.support.IntegrationTest;
 import com.fitmanager.support.TestPasswordHashes;
+import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.hamcrest.Matchers;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,6 +64,7 @@ class StudentIntegrationTest {
     @Autowired private AcademyRepository academyRepository;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private EntityManagerFactory entityManagerFactory;
 
     @MockitoSpyBean private AdministrativeAuditEventRepository auditEventRepository;
     @MockitoSpyBean private StudentRepository studentRepository;
@@ -1281,43 +1286,21 @@ class StudentIntegrationTest {
     void updatesClearsAndPreservesStudentTrainingGoalWithIsolationAndSecurity(
             CapturedOutput output) throws Exception {
         int logBaseline = output.getOut().length();
-        String adminPassword = "AdminPassword!2026";
-        String anaPassword = "AnaPassword!2026";
-        String lucasPassword = "LucasPassword!2026";
-
-        String adminToken = registerAdminAndLogin(adminPassword);
-        UUID academyAId = createAcademy(adminToken, "{\"name\":\"FitManager Matriz\"}");
-        UUID academyBId = createAcademy(adminToken, "{\"name\":\"FitManager Filial\"}");
-
-        JsonNode anaLink = linkProfessional(adminToken, academyAId, "Ana Souza", "ana@fit.com");
-        String anaInvite = anaLink.path("activationToken").asText();
-        String anaToken = activateAndLogin("ana@fit.com", anaInvite, anaPassword);
-        linkProfessional(adminToken, academyBId, "Ana Souza", "ana@fit.com");
-
-        JsonNode lucasANode =
-                registerStudent(
-                        anaToken,
-                        academyAId,
-                        "{\"name\":\"Lucas Matriz\",\"email\":\"lucas@fit.com\","
-                                + "\"phone\":\"+55 11 97777-1111\"}");
-        UUID lucasStudentAId = UUID.fromString(lucasANode.path("studentId").asText());
-        String lucasInvite = lucasANode.path("activationToken").asText();
-        String lucasToken = activateAndLogin("lucas@fit.com", lucasInvite, lucasPassword);
-
-        JsonNode lucasBNode =
-                registerStudent(
-                        anaToken,
-                        academyBId,
-                        "{\"name\":\"Lucas Filial\",\"email\":\"lucas@fit.com\"}");
-        UUID lucasStudentBId = UUID.fromString(lucasBNode.path("studentId").asText());
-
-        JsonNode pedroANode =
-                registerStudent(
-                        anaToken,
-                        academyAId,
-                        "{\"name\":\"Pedro Pendente\",\"email\":\"pedro@fit.com\"}");
-        UUID pedroStudentAId = UUID.fromString(pedroANode.path("studentId").asText());
-        UUID pedroUserId = UUID.fromString(pedroANode.path("userId").asText());
+        TwoAcademyStudentFixture fx = createTwoAcademyStudentFixture();
+        String adminPassword = fx.adminPassword();
+        String anaPassword = fx.anaPassword();
+        String lucasPassword = fx.lucasPassword();
+        String adminToken = fx.adminToken();
+        UUID academyAId = fx.academyAId();
+        UUID academyBId = fx.academyBId();
+        String anaInvite = fx.anaInvite();
+        String anaToken = fx.anaToken();
+        UUID lucasStudentAId = fx.lucasStudentAId();
+        String lucasInvite = fx.lucasInvite();
+        String lucasToken = fx.lucasToken();
+        UUID lucasStudentBId = fx.lucasStudentBId();
+        UUID pedroStudentAId = fx.pedroStudentAId();
+        UUID pedroUserId = fx.pedroUserId();
 
         // 1. Inicia nulo, grava em ativo e pendente com trim, sem auditoria V5 e sem vazar para Academia B
         mockMvc.perform(
@@ -1576,43 +1559,21 @@ class StudentIntegrationTest {
     void updatesClearsAndPreservesStudentTrainingContextWithIsolationAndSecurity(
             CapturedOutput output) throws Exception {
         int logBaseline = output.getOut().length();
-        String adminPassword = "AdminPassword!2026";
-        String anaPassword = "AnaPassword!2026";
-        String lucasPassword = "LucasPassword!2026";
-
-        String adminToken = registerAdminAndLogin(adminPassword);
-        UUID academyAId = createAcademy(adminToken, "{\"name\":\"FitManager Matriz\"}");
-        UUID academyBId = createAcademy(adminToken, "{\"name\":\"FitManager Filial\"}");
-
-        JsonNode anaLink = linkProfessional(adminToken, academyAId, "Ana Souza", "ana@fit.com");
-        String anaInvite = anaLink.path("activationToken").asText();
-        String anaToken = activateAndLogin("ana@fit.com", anaInvite, anaPassword);
-        linkProfessional(adminToken, academyBId, "Ana Souza", "ana@fit.com");
-
-        JsonNode lucasANode =
-                registerStudent(
-                        anaToken,
-                        academyAId,
-                        "{\"name\":\"Lucas Matriz\",\"email\":\"lucas@fit.com\","
-                                + "\"phone\":\"+55 11 97777-1111\"}");
-        UUID lucasStudentAId = UUID.fromString(lucasANode.path("studentId").asText());
-        String lucasInvite = lucasANode.path("activationToken").asText();
-        String lucasToken = activateAndLogin("lucas@fit.com", lucasInvite, lucasPassword);
-
-        JsonNode lucasBNode =
-                registerStudent(
-                        anaToken,
-                        academyBId,
-                        "{\"name\":\"Lucas Filial\",\"email\":\"lucas@fit.com\"}");
-        UUID lucasStudentBId = UUID.fromString(lucasBNode.path("studentId").asText());
-
-        JsonNode pedroANode =
-                registerStudent(
-                        anaToken,
-                        academyAId,
-                        "{\"name\":\"Pedro Pendente\",\"email\":\"pedro@fit.com\"}");
-        UUID pedroStudentAId = UUID.fromString(pedroANode.path("studentId").asText());
-        UUID pedroUserId = UUID.fromString(pedroANode.path("userId").asText());
+        TwoAcademyStudentFixture fx = createTwoAcademyStudentFixture();
+        String adminPassword = fx.adminPassword();
+        String anaPassword = fx.anaPassword();
+        String lucasPassword = fx.lucasPassword();
+        String adminToken = fx.adminToken();
+        UUID academyAId = fx.academyAId();
+        UUID academyBId = fx.academyBId();
+        String anaInvite = fx.anaInvite();
+        String anaToken = fx.anaToken();
+        UUID lucasStudentAId = fx.lucasStudentAId();
+        String lucasInvite = fx.lucasInvite();
+        String lucasToken = fx.lucasToken();
+        UUID lucasStudentBId = fx.lucasStudentBId();
+        UUID pedroStudentAId = fx.pedroStudentAId();
+        UUID pedroUserId = fx.pedroUserId();
 
         // 1. Inicia nulo, grava em ativo (INTERMEDIATE) e pendente (BEGINNER) com trim, sem V5 e sem vazar para Academia B
         mockMvc.perform(
@@ -1979,6 +1940,241 @@ class StudentIntegrationTest {
                 .doesNotContain("PRO_ATHLETE");
     }
 
+    @Test
+    void retrievesConsolidatedStudentProfileInSingleQueryAcrossStatesIsolationAndSecurity(
+            CapturedOutput output) throws Exception {
+        int logBaseline = output.getOut().length();
+        TwoAcademyStudentFixture fx = createTwoAcademyStudentFixture();
+        String adminPassword = fx.adminPassword();
+        String anaPassword = fx.anaPassword();
+        String lucasPassword = fx.lucasPassword();
+        String adminToken = fx.adminToken();
+        UUID academyAId = fx.academyAId();
+        UUID academyBId = fx.academyBId();
+        String anaInvite = fx.anaInvite();
+        String anaToken = fx.anaToken();
+        UUID lucasStudentAId = fx.lucasStudentAId();
+        UUID lucasMembershipAId = fx.lucasMembershipAId();
+        UUID lucasUserId = fx.lucasUserId();
+        String lucasInvite = fx.lucasInvite();
+        String lucasToken = fx.lucasToken();
+        UUID lucasStudentBId = fx.lucasStudentBId();
+        UUID pedroStudentAId = fx.pedroStudentAId();
+        UUID pedroUserId = fx.pedroUserId();
+
+        mockMvc.perform(
+                        authenticatedRequest(
+                                        put("/api/v1/students/{id}", lucasStudentAId),
+                                        anaToken,
+                                        academyAId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Lucas Perfil\",\"phone\":\"+55 11 98888-2222\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentAId, "training-goal")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trainingGoal\":\"Força e mobilidade\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentAId, "training-context")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"experienceLevel\":\"ADVANCED\","
+                                                + "\"availability\":\"Ter/Qui 07h\","
+                                                + "\"observations\":\"Sem restrições"
+                                                + " articulares\"}"))
+                .andExpect(status().isOk());
+
+        long auditsBeforeProfileReads = auditEventRepository.count();
+
+        // 1. Consulta única no repositório (zero N+1) e resposta consolidada para aluno ativo
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        boolean previousStatsEnabled = statistics.isStatisticsEnabled();
+        statistics.setStatisticsEnabled(true);
+        try {
+            statistics.clear();
+            assertThat(
+                            studentRepository.findProfileByIdAndAcademyIdAndRole(
+                                    lucasStudentAId, academyAId, MembershipRole.STUDENT))
+                    .isPresent();
+            assertThat(statistics.getPrepareStatementCount()).isEqualTo(1L);
+        } finally {
+            statistics.setStatisticsEnabled(previousStatsEnabled);
+        }
+
+        MvcResult activeProfileResult =
+                mockMvc.perform(
+                                authenticatedRequest(
+                                        get("/api/v1/students/{id}/profile", lucasStudentAId),
+                                        anaToken,
+                                        academyAId))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.studentId").value(lucasStudentAId.toString()))
+                        .andExpect(jsonPath("$.membershipId").value(lucasMembershipAId.toString()))
+                        .andExpect(jsonPath("$.userId").value(lucasUserId.toString()))
+                        .andExpect(jsonPath("$.academy.academyId").value(academyAId.toString()))
+                        .andExpect(jsonPath("$.academy.name").value("FitManager Matriz"))
+                        .andExpect(jsonPath("$.academy.active").value(true))
+                        .andExpect(jsonPath("$.registration.name").value("Lucas Perfil"))
+                        .andExpect(jsonPath("$.registration.email").value("lucas@fit.com"))
+                        .andExpect(jsonPath("$.registration.phone").value("+55 11 98888-2222"))
+                        .andExpect(jsonPath("$.membership.active").value(true))
+                        .andExpect(jsonPath("$.membership.userStatus").value("ACTIVE"))
+                        .andExpect(jsonPath("$.membership.deactivatedAt").value(Matchers.nullValue()))
+                        .andExpect(
+                                jsonPath("$.trainingProfile.trainingGoal")
+                                        .value("Força e mobilidade"))
+                        .andExpect(jsonPath("$.trainingProfile.experienceLevel").value("ADVANCED"))
+                        .andExpect(jsonPath("$.trainingProfile.availability").value("Ter/Qui 07h"))
+                        .andExpect(
+                                jsonPath("$.trainingProfile.observations")
+                                        .value("Sem restrições articulares"))
+                        .andExpect(jsonPath("$.generatedAt").isNotEmpty())
+                        .andReturn();
+        JsonNode activeProfileJson =
+                objectMapper.readTree(activeProfileResult.getResponse().getContentAsString());
+        assertThat(Instant.parse(activeProfileJson.path("generatedAt").asText()))
+                .isAfterOrEqualTo(
+                        Instant.parse(activeProfileJson.path("registration").path("updatedAt").asText()));
+
+        // 2. Estados PENDING_ACTIVATION, desativado, reativado e usuário INACTIVE
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}/profile", pedroStudentAId),
+                                anaToken,
+                                academyAId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.registration.name").value("Pedro Pendente"))
+                .andExpect(jsonPath("$.membership.active").value(true))
+                .andExpect(jsonPath("$.membership.userStatus").value("PENDING_ACTIVATION"))
+                .andExpect(jsonPath("$.membership.deactivatedAt").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.trainingProfile.trainingGoal").value(Matchers.nullValue()));
+
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                anaToken, academyAId, lucasStudentAId, "deactivate"))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}/profile", lucasStudentAId),
+                                anaToken,
+                                academyAId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.membership.active").value(false))
+                .andExpect(jsonPath("$.membership.deactivatedAt").isNotEmpty())
+                .andExpect(jsonPath("$.trainingProfile.trainingGoal").value("Força e mobilidade"))
+                .andExpect(jsonPath("$.trainingProfile.experienceLevel").value("ADVANCED"));
+
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                anaToken, academyAId, lucasStudentAId, "reactivate"))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}/profile", lucasStudentAId),
+                                anaToken,
+                                academyAId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.membership.active").value(true))
+                .andExpect(jsonPath("$.membership.deactivatedAt").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.trainingProfile.trainingGoal").value("Força e mobilidade"))
+                .andExpect(jsonPath("$.trainingProfile.experienceLevel").value("ADVANCED"));
+
+        User pedroUser = userRepository.findById(pedroUserId).orElseThrow();
+        pedroUser.deactivate();
+        userRepository.saveAndFlush(pedroUser);
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}/profile", pedroStudentAId),
+                                anaToken,
+                                academyAId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.registration.name").value("Pedro Pendente"))
+                .andExpect(jsonPath("$.membership.userStatus").value("INACTIVE"))
+                .andExpect(jsonPath("$.trainingProfile.trainingGoal").value(Matchers.nullValue()))
+                .andExpect(
+                        jsonPath("$.trainingProfile.experienceLevel").value(Matchers.nullValue()));
+
+        // Academia B mantém perfil próprio independente e isolado
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}/profile", lucasStudentBId),
+                                anaToken,
+                                academyBId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.academy.academyId").value(academyBId.toString()))
+                .andExpect(jsonPath("$.academy.name").value("FitManager Filial"))
+                .andExpect(jsonPath("$.registration.name").value("Lucas Filial"))
+                .andExpect(jsonPath("$.trainingProfile.trainingGoal").value(Matchers.nullValue()));
+
+        // 3. Segurança (401/403/422), cross-academy 404, 400 e sem novos eventos V5
+        mockMvc.perform(get("/api/v1/students/{id}/profile", lucasStudentAId))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}/profile", lucasStudentAId),
+                                lucasToken,
+                                academyAId))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        get("/api/v1/students/{id}/profile", lucasStudentAId)
+                                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        get("/api/v1/students/{id}/profile", lucasStudentAId)
+                                .header("Authorization", "Bearer " + anaToken))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}/profile", lucasStudentBId),
+                                anaToken,
+                                academyAId))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}/profile", "invalido"),
+                                anaToken,
+                                academyAId))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+
+        mockMvc.perform(
+                        patch("/api/v1/admin/academies/{id}/deactivate", academyBId)
+                                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}/profile", lucasStudentBId),
+                                anaToken,
+                                academyBId))
+                .andExpect(status().isForbidden());
+
+        // Leituras de perfil não geram eventos V5 adicionais (apenas deactivate, reactivate e academy/deactivate somam 3)
+        assertThat(auditEventRepository.count()).isEqualTo(auditsBeforeProfileReads + 3L);
+
+        String logs = output.getOut().substring(logBaseline);
+        assertThat(logs)
+                .doesNotContain(adminPassword)
+                .doesNotContain(anaPassword)
+                .doesNotContain(lucasPassword)
+                .doesNotContain(adminToken)
+                .doesNotContain(anaToken)
+                .doesNotContain(lucasToken)
+                .doesNotContain(anaInvite)
+                .doesNotContain(lucasInvite)
+                .doesNotContain("Lucas Perfil")
+                .doesNotContain("lucas@fit.com")
+                .doesNotContain("+55 11 98888-2222")
+                .doesNotContain("Pedro Pendente")
+                .doesNotContain("pedro@fit.com")
+                .doesNotContain("Força e mobilidade")
+                .doesNotContain("Ter/Qui 07h")
+                .doesNotContain("Sem restrições articulares");
+    }
+
     private MockHttpServletRequestBuilder authenticatedStudentsGet(String token, UUID academyId) {
         return authenticatedRequest(get("/api/v1/students"), token, academyId);
     }
@@ -2072,4 +2268,82 @@ class StudentIntegrationTest {
                         .andReturn();
         return objectMapper.readTree(result.getResponse().getContentAsString());
     }
+
+    private TwoAcademyStudentFixture createTwoAcademyStudentFixture() throws Exception {
+        String adminPassword = "AdminPassword!2026";
+        String anaPassword = "AnaPassword!2026";
+        String lucasPassword = "LucasPassword!2026";
+
+        String adminToken = registerAdminAndLogin(adminPassword);
+        UUID academyAId = createAcademy(adminToken, "{\"name\":\"FitManager Matriz\"}");
+        UUID academyBId = createAcademy(adminToken, "{\"name\":\"FitManager Filial\"}");
+
+        JsonNode anaLink = linkProfessional(adminToken, academyAId, "Ana Souza", "ana@fit.com");
+        String anaInvite = anaLink.path("activationToken").asText();
+        String anaToken = activateAndLogin("ana@fit.com", anaInvite, anaPassword);
+        linkProfessional(adminToken, academyBId, "Ana Souza", "ana@fit.com");
+
+        JsonNode lucasANode =
+                registerStudent(
+                        anaToken,
+                        academyAId,
+                        "{\"name\":\"Lucas Matriz\",\"email\":\"lucas@fit.com\","
+                                + "\"phone\":\"+55 11 97777-1111\"}");
+        UUID lucasStudentAId = UUID.fromString(lucasANode.path("studentId").asText());
+        UUID lucasMembershipAId = UUID.fromString(lucasANode.path("membershipId").asText());
+        UUID lucasUserId = UUID.fromString(lucasANode.path("userId").asText());
+        String lucasInvite = lucasANode.path("activationToken").asText();
+        String lucasToken = activateAndLogin("lucas@fit.com", lucasInvite, lucasPassword);
+
+        JsonNode lucasBNode =
+                registerStudent(
+                        anaToken,
+                        academyBId,
+                        "{\"name\":\"Lucas Filial\",\"email\":\"lucas@fit.com\"}");
+        UUID lucasStudentBId = UUID.fromString(lucasBNode.path("studentId").asText());
+
+        JsonNode pedroANode =
+                registerStudent(
+                        anaToken,
+                        academyAId,
+                        "{\"name\":\"Pedro Pendente\",\"email\":\"pedro@fit.com\"}");
+        UUID pedroStudentAId = UUID.fromString(pedroANode.path("studentId").asText());
+        UUID pedroUserId = UUID.fromString(pedroANode.path("userId").asText());
+
+        return new TwoAcademyStudentFixture(
+                adminPassword,
+                anaPassword,
+                lucasPassword,
+                adminToken,
+                academyAId,
+                academyBId,
+                anaInvite,
+                anaToken,
+                lucasStudentAId,
+                lucasMembershipAId,
+                lucasUserId,
+                lucasInvite,
+                lucasToken,
+                lucasStudentBId,
+                pedroStudentAId,
+                pedroUserId);
+    }
+
+    private record TwoAcademyStudentFixture(
+            String adminPassword,
+            String anaPassword,
+            String lucasPassword,
+            String adminToken,
+            UUID academyAId,
+            UUID academyBId,
+            String anaInvite,
+            String anaToken,
+            UUID lucasStudentAId,
+            UUID lucasMembershipAId,
+            UUID lucasUserId,
+            String lucasInvite,
+            String lucasToken,
+            UUID lucasStudentBId,
+            UUID pedroStudentAId,
+            UUID pedroUserId) {}
 }

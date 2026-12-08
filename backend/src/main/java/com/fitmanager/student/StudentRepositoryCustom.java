@@ -11,6 +11,9 @@ public interface StudentRepositoryCustom {
     Optional<StudentResponse> findResponseByIdAndAcademyIdAndRole(
             UUID studentId, UUID academyId, MembershipRole role);
 
+    Optional<StudentProfileRow> findProfileByIdAndAcademyIdAndRole(
+            UUID studentId, UUID academyId, MembershipRole role);
+
     Page<StudentResponse> searchResponses(
             UUID academyId, MembershipRole role, StudentSearchQuery criteria);
 }
