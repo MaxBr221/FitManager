@@ -2175,6 +2175,252 @@ class StudentIntegrationTest {
                 .doesNotContain("Sem restrições articulares");
     }
 
+    @Test
+    void allowsStudentSelfConsultationInSingleQueryHidingObservationsAndEnforcingScope(
+            CapturedOutput output) throws Exception {
+        int logBaseline = output.getOut().length();
+        TwoAcademyStudentFixture fx = createTwoAcademyStudentFixture();
+        String adminPassword = fx.adminPassword();
+        String anaPassword = fx.anaPassword();
+        String lucasPassword = fx.lucasPassword();
+        String adminToken = fx.adminToken();
+        UUID academyAId = fx.academyAId();
+        UUID academyBId = fx.academyBId();
+        String anaInvite = fx.anaInvite();
+        String anaToken = fx.anaToken();
+        UUID lucasStudentAId = fx.lucasStudentAId();
+        UUID lucasMembershipAId = fx.lucasMembershipAId();
+        UUID lucasUserId = fx.lucasUserId();
+        String lucasInvite = fx.lucasInvite();
+        String lucasToken = fx.lucasToken();
+        UUID lucasStudentBId = fx.lucasStudentBId();
+        String claraPassword = "ClaraPassword!2026";
+
+        // Cadastra aluna exclusiva da Academia A (sem X-Academy-Id) e usuário duplo papel na mesma Academia A
+        JsonNode claraANode =
+                registerStudent(
+                        anaToken,
+                        academyAId,
+                        "{\"name\":\"Clara Unica\",\"email\":\"clara@fit.com\","
+                                + "\"phone\":\"+55 11 98888-7777\"}");
+        UUID claraStudentAId = UUID.fromString(claraANode.path("studentId").asText());
+        String claraInvite = claraANode.path("activationToken").asText();
+        String claraToken = activateAndLogin("clara@fit.com", claraInvite, claraPassword);
+
+        // Promove Ana (já PROFESSIONAL na Matriz) também a STUDENT na Matriz para validar duplo papel
+        JsonNode anaDualNode =
+                registerStudent(
+                        anaToken,
+                        academyAId,
+                        "{\"name\":\"Ana Aluna Dupla\",\"email\":\"ana@fit.com\"}");
+        UUID anaStudentAId = UUID.fromString(anaDualNode.path("studentId").asText());
+
+        // Preenche objetivo, contexto e OBSERVAÇÕES em Lucas Matriz e Clara Unica
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentAId, "training-goal")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trainingGoal\":\"Hipertrofia limpa\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentAId, "training-context")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"experienceLevel\":\"INTERMEDIATE\","
+                                                + "\"availability\":\"Seg/Qua/Sex 19h\","
+                                                + "\"observations\":\"Nota privada restrita ao"
+                                                + " instrutor\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, claraStudentAId, "training-goal")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trainingGoal\":\"Condicionamento geral\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, claraStudentAId, "training-context")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"experienceLevel\":\"BEGINNER\","
+                                                + "\"availability\":\"Ter/Qui manhã\","
+                                                + "\"observations\":\"Observação confidencial"
+                                                + " interna\"}"))
+                .andExpect(status().isOk());
+
+        long auditsBeforeSelfReads = auditEventRepository.count();
+
+        // 1. Query única sem N+1 e sem SELECT em observations
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        boolean previousStatsEnabled = statistics.isStatisticsEnabled();
+        statistics.setStatisticsEnabled(true);
+        try {
+            statistics.clear();
+            assertThat(
+                            studentRepository.findSelfByUserIdAndAcademyIdAndRole(
+                                    lucasUserId, academyAId, MembershipRole.STUDENT))
+                    .isPresent();
+            assertThat(statistics.getPrepareStatementCount()).isEqualTo(1L);
+        } finally {
+            statistics.setStatisticsEnabled(previousStatsEnabled);
+        }
+
+        // 2. Aluna única resolve academia automaticamente sem header e não recebe observations
+        mockMvc.perform(
+                        get("/api/v1/students/me")
+                                .header("Authorization", "Bearer " + claraToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.studentId").value(claraStudentAId.toString()))
+                .andExpect(jsonPath("$.academy.academyId").value(academyAId.toString()))
+                .andExpect(jsonPath("$.academy.name").value("FitManager Matriz"))
+                .andExpect(jsonPath("$.registration.name").value("Clara Unica"))
+                .andExpect(jsonPath("$.registration.email").value("clara@fit.com"))
+                .andExpect(jsonPath("$.registration.phone").value("+55 11 98888-7777"))
+                .andExpect(jsonPath("$.membership.active").value(true))
+                .andExpect(jsonPath("$.membership.userStatus").value("ACTIVE"))
+                .andExpect(jsonPath("$.trainingGoal").value("Condicionamento geral"))
+                .andExpect(jsonPath("$.experienceLevel").value("BEGINNER"))
+                .andExpect(jsonPath("$.availability").value("Ter/Qui manhã"))
+                .andExpect(jsonPath("$.observations").doesNotExist())
+                .andExpect(jsonPath("$.generatedAt").isNotEmpty());
+
+        // 3. Multi-academia (422 sem header) e seleção isolada por X-Academy-Id
+        mockMvc.perform(
+                        get("/api/v1/students/me")
+                                .header("Authorization", "Bearer " + lucasToken))
+                .andExpect(status().isUnprocessableEntity());
+
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/me"), lucasToken, academyAId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.studentId").value(lucasStudentAId.toString()))
+                .andExpect(jsonPath("$.membershipId").value(lucasMembershipAId.toString()))
+                .andExpect(jsonPath("$.userId").value(lucasUserId.toString()))
+                .andExpect(jsonPath("$.academy.academyId").value(academyAId.toString()))
+                .andExpect(jsonPath("$.registration.name").value("Lucas Matriz"))
+                .andExpect(jsonPath("$.trainingGoal").value("Hipertrofia limpa"))
+                .andExpect(jsonPath("$.experienceLevel").value("INTERMEDIATE"))
+                .andExpect(jsonPath("$.availability").value("Seg/Qua/Sex 19h"))
+                .andExpect(jsonPath("$.observations").doesNotExist());
+
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/me"), lucasToken, academyBId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.studentId").value(lucasStudentBId.toString()))
+                .andExpect(jsonPath("$.academy.academyId").value(academyBId.toString()))
+                .andExpect(jsonPath("$.academy.name").value("FitManager Filial"))
+                .andExpect(jsonPath("$.registration.name").value("Lucas Filial"))
+                .andExpect(jsonPath("$.trainingGoal").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.observations").doesNotExist());
+
+        // Duplo papel (Ana é STUDENT+PROFESSIONAL na Matriz -> 200; apenas PROFESSIONAL na Filial -> 403)
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/me"), anaToken, academyAId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.studentId").value(anaStudentAId.toString()))
+                .andExpect(jsonPath("$.registration.name").value("Ana Aluna Dupla"))
+                .andExpect(jsonPath("$.observations").doesNotExist());
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/me"), anaToken, academyBId))
+                .andExpect(status().isForbidden());
+
+        // Roteamento literal /me vs /{studentId} e bloqueios 401/403
+        mockMvc.perform(get("/api/v1/students/me")).andExpect(status().isUnauthorized());
+        mockMvc.perform(
+                        get("/api/v1/students/me")
+                                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}", "nao-e-uuid"),
+                                anaToken,
+                                academyAId))
+                .andExpect(status().isBadRequest());
+
+        // Desativação do vínculo de aluno (ALU-05) bloqueia /me imediatamente (403); reativação restaura 200
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                anaToken, academyAId, lucasStudentAId, "deactivate"))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/me"), lucasToken, academyAId))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                anaToken, academyAId, lucasStudentAId, "reactivate"))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/me"), lucasToken, academyAId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.studentId").value(lucasStudentAId.toString()));
+
+        // Desativação da conta de usuário bloqueia com 401; desativação da academia bloqueia com 403
+        User claraUser =
+                userRepository
+                        .findByEmailIgnoreCase("clara@fit.com")
+                        .orElseThrow();
+        claraUser.deactivate();
+        userRepository.saveAndFlush(claraUser);
+        mockMvc.perform(
+                        get("/api/v1/students/me")
+                                .header("Authorization", "Bearer " + claraToken))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(
+                        patch("/api/v1/admin/academies/{id}/deactivate", academyBId)
+                                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/me"), lucasToken, academyBId))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        patch("/api/v1/admin/academies/{id}/reactivate", academyBId)
+                                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/me"), lucasToken, academyBId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.studentId").value(lucasStudentBId.toString()));
+
+        // Leituras de autoatendimento não geram eventos V5 adicionais (deactivate + reactivate + academy/deactivate + academy/reactivate = +4)
+        assertThat(auditEventRepository.count()).isEqualTo(auditsBeforeSelfReads + 4L);
+
+        String logs = output.getOut().substring(logBaseline);
+        assertThat(logs)
+                .doesNotContain(adminPassword)
+                .doesNotContain(anaPassword)
+                .doesNotContain(lucasPassword)
+                .doesNotContain(claraPassword)
+                .doesNotContain(adminToken)
+                .doesNotContain(anaToken)
+                .doesNotContain(lucasToken)
+                .doesNotContain(claraToken)
+                .doesNotContain(anaInvite)
+                .doesNotContain(lucasInvite)
+                .doesNotContain(claraInvite)
+                .doesNotContain("Clara Unica")
+                .doesNotContain("clara@fit.com")
+                .doesNotContain("+55 11 98888-7777")
+                .doesNotContain("Lucas Matriz")
+                .doesNotContain("lucas@fit.com")
+                .doesNotContain("Ana Aluna Dupla")
+                .doesNotContain("Hipertrofia limpa")
+                .doesNotContain("Condicionamento geral")
+                .doesNotContain("Seg/Qua/Sex 19h")
+                .doesNotContain("Ter/Qui manhã")
+                .doesNotContain("Nota privada restrita ao instrutor")
+                .doesNotContain("Observação confidencial interna");
+    }
+
     private MockHttpServletRequestBuilder authenticatedStudentsGet(String token, UUID academyId) {
         return authenticatedRequest(get("/api/v1/students"), token, academyId);
     }

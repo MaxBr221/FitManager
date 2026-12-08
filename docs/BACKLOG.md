@@ -391,8 +391,19 @@ uma vez.
     `StudentController` sob `@RequireAcademyProfessional` com
     `X-Academy-Id` opcional e suíte unitária, `@WebMvcTest` e
     Testcontainers PostgreSQL validada.)*
--   [ ] ALU-09 (P0) Permitir que o aluno consulte seus próprios dados
-    básicos.
+-   [x] ALU-09 (P0) Permitir que o aluno consulte seus próprios dados
+    básicos. *(Concluído em 2026-12-08 — adicionados
+    `SecurityAuthorizationService.isAcademyStudent` e meta-anotação
+    `@RequireAcademyStudent` suportando duplo papel e seleção via
+    `X-Academy-Id`, DTO `StudentSelfResponse` e projeção JPQL única
+    `StudentSelfRow` (reaproveitando `AcademySummary`,
+    `RegistrationDetails` e `MembershipDetails` sem selecionar nem expor
+    `observations` e com `toString()` mascarado via `SEG-06`), método
+    `StudentService.getOwnProfile` resolvendo o aluno exclusivamente por
+    `(userId, academyId, MembershipRole.STUDENT)` em `Clock` UTC com
+    guardas `401`/`403`/`404` e zero eventos `V5`, endpoint literal
+    `GET /api/v1/students/me` em `StudentController` e suíte unitária,
+    `@WebMvcTest` de segurança e Testcontainers PostgreSQL validada.)*
 
 ## 5. Avaliação inicial (AVA)
 

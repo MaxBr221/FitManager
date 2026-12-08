@@ -30,12 +30,21 @@ class StudentRepositoryImpl implements StudentRepositoryCustom {
                     + "m.active, u.status, "
                     + "s.createdAt, s.updatedAt, m.deactivatedAt) ";
 
-    private static final String SELECT_PROFILE_PROJECTION =
-            "SELECT new com.fitmanager.student.StudentProfileRow("
-                    + "s.id, s.membershipId, s.userId, a.id, a.name, a.active, "
+    private static final String SELECT_COMMON_PROFILE_FIELDS =
+            "s.id, s.membershipId, s.userId, a.id, a.name, a.active, "
                     + "s.name, s.email, s.phone, s.createdAt, s.updatedAt, "
                     + "m.active, u.status, m.createdAt, m.updatedAt, m.deactivatedAt, "
-                    + "s.trainingGoal, s.experienceLevel, s.availability, s.observations) ";
+                    + "s.trainingGoal, s.experienceLevel, s.availability";
+
+    private static final String SELECT_PROFILE_PROJECTION =
+            "SELECT new com.fitmanager.student.StudentProfileRow("
+                    + SELECT_COMMON_PROFILE_FIELDS
+                    + ", s.observations) ";
+
+    private static final String SELECT_SELF_PROJECTION =
+            "SELECT new com.fitmanager.student.StudentSelfRow("
+                    + SELECT_COMMON_PROFILE_FIELDS
+                    + ") ";
 
     private static final String SELECT_COUNT = "SELECT COUNT(s.id) ";
 
@@ -44,6 +53,17 @@ class StudentRepositoryImpl implements StudentRepositoryCustom {
 
     private final EntityManager entityManager;
 
+    private enum ScopedLookupKey {
+        STUDENT_ID("s.id"),
+        USER_ID("s.userId");
+
+        private final String jpqlField;
+
+        ScopedLookupKey(String jpqlField) {
+            this.jpqlField = jpqlField;
+        }
+    }
+
     StudentRepositoryImpl(EntityManager entityManager) {
         this.entityManager = entityManager;
     }
@@ -51,10 +71,11 @@ class StudentRepositoryImpl implements StudentRepositoryCustom {
     @Override
     public Optional<StudentResponse> findResponseByIdAndAcademyIdAndRole(
             UUID studentId, UUID academyId, MembershipRole role) {
-        return findSingleByIdAndAcademyIdAndRole(
+        return findSingleByScopedIdAndRole(
                 SELECT_RESPONSE_PROJECTION,
                 false,
                 StudentResponse.class,
+                ScopedLookupKey.STUDENT_ID,
                 studentId,
                 academyId,
                 role);
@@ -63,31 +84,46 @@ class StudentRepositoryImpl implements StudentRepositoryCustom {
     @Override
     public Optional<StudentProfileRow> findProfileByIdAndAcademyIdAndRole(
             UUID studentId, UUID academyId, MembershipRole role) {
-        return findSingleByIdAndAcademyIdAndRole(
+        return findSingleByScopedIdAndRole(
                 SELECT_PROFILE_PROJECTION,
                 true,
                 StudentProfileRow.class,
+                ScopedLookupKey.STUDENT_ID,
                 studentId,
                 academyId,
                 role);
     }
 
-    private <T> Optional<T> findSingleByIdAndAcademyIdAndRole(
+    @Override
+    public Optional<StudentSelfRow> findSelfByUserIdAndAcademyIdAndRole(
+            UUID userId, UUID academyId, MembershipRole role) {
+        return findSingleByScopedIdAndRole(
+                SELECT_SELF_PROJECTION,
+                true,
+                StudentSelfRow.class,
+                ScopedLookupKey.USER_ID,
+                userId,
+                academyId,
+                role);
+    }
+
+    private <T> Optional<T> findSingleByScopedIdAndRole(
             String selectProjection,
             boolean includeAcademyJoin,
             Class<T> resultType,
-            UUID studentId,
+            ScopedLookupKey lookupKey,
+            UUID targetId,
             UUID academyId,
             MembershipRole role) {
-        Objects.requireNonNull(studentId, "studentId não pode ser nulo.");
+        Objects.requireNonNull(targetId, "Identificador de busca não pode ser nulo.");
         Objects.requireNonNull(academyId, "academyId não pode ser nulo.");
         Objects.requireNonNull(role, "role não pode ser nulo.");
 
         StringBuilder fromWhere = new StringBuilder();
         Map<String, Object> params = new LinkedHashMap<>();
         appendBaseFromWhere(fromWhere, params, academyId, role, includeAcademyJoin);
-        fromWhere.append(" AND s.id = :studentId");
-        params.put("studentId", studentId);
+        fromWhere.append(" AND ").append(lookupKey.jpqlField).append(" = :targetId");
+        params.put("targetId", targetId);
 
         TypedQuery<T> query = entityManager.createQuery(selectProjection + fromWhere, resultType);
         applyParameters(query, params);

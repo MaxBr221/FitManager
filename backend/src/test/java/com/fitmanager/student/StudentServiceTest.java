@@ -1613,4 +1613,142 @@ class StudentServiceTest {
 
         verifyNoInteractions(auditService);
     }
+
+    @Test
+    void returnsOwnBasicProfileForActiveStudentEnforcingRoleStateAndMasking() {
+        UUID academyId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        UUID membershipId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        AcademyScope studentScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
+        AcademyScope dualSameAcademyScope =
+                new AcademyScope(
+                        academyId, Set.of(MembershipRole.PROFESSIONAL, MembershipRole.STUDENT));
+        AcademyScope professionalOnlyScope =
+                new AcademyScope(academyId, Set.of(MembershipRole.PROFESSIONAL));
+
+        assertThatThrownBy(() -> service.getOwnProfile(null, studentScope))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.getOwnProfile(userId, null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.getOwnProfile(userId, professionalOnlyScope))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Apenas alunos ativos da academia podem consultar seus próprios dados.");
+        verifyNoInteractions(studentRepository, membershipRepository, auditService);
+
+        when(studentRepository.findSelfByUserIdAndAcademyIdAndRole(
+                        userId, academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.getOwnProfile(userId, studentScope))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Aluno não encontrado.");
+
+        Instant studentCreatedAt = FIXED_NOW.minusSeconds(7200);
+        Instant studentUpdatedAt = FIXED_NOW.minusSeconds(1800);
+        Instant linkedAt = FIXED_NOW.minusSeconds(7200);
+        Instant membershipUpdatedAt = FIXED_NOW.minusSeconds(900);
+
+        StudentSelfRow activeRow =
+                new StudentSelfRow(
+                        studentId,
+                        membershipId,
+                        userId,
+                        academyId,
+                        "FitManager Centro",
+                        true,
+                        "Lucas Silva",
+                        "lucas@fitmanager.com",
+                        "+55 11 98888-1111",
+                        studentCreatedAt,
+                        studentUpdatedAt,
+                        true,
+                        UserStatus.ACTIVE,
+                        linkedAt,
+                        membershipUpdatedAt,
+                        null,
+                        "Hipertrofia",
+                        ExperienceLevel.INTERMEDIATE,
+                        "Seg/Qua/Sex 18h");
+        assertThat(activeRow.toString())
+                .doesNotContain("Lucas Silva")
+                .doesNotContain("lucas@fitmanager.com")
+                .doesNotContain("+55 11 98888-1111")
+                .doesNotContain("Hipertrofia")
+                .doesNotContain("INTERMEDIATE")
+                .doesNotContain("Seg/Qua/Sex 18h");
+
+        when(studentRepository.findSelfByUserIdAndAcademyIdAndRole(
+                        userId, academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(activeRow));
+
+        StudentSelfResponse selfProfile = service.getOwnProfile(userId, dualSameAcademyScope);
+        assertThat(selfProfile.studentId()).isEqualTo(studentId);
+        assertThat(selfProfile.membershipId()).isEqualTo(membershipId);
+        assertThat(selfProfile.userId()).isEqualTo(userId);
+        assertThat(selfProfile.academy())
+                .isEqualTo(
+                        new StudentProfileResponse.AcademySummary(
+                                academyId, "FitManager Centro", true));
+        assertThat(selfProfile.registration())
+                .isEqualTo(
+                        new StudentProfileResponse.RegistrationDetails(
+                                "Lucas Silva",
+                                "lucas@fitmanager.com",
+                                "+55 11 98888-1111",
+                                studentCreatedAt,
+                                studentUpdatedAt));
+        assertThat(selfProfile.membership())
+                .isEqualTo(
+                        new StudentProfileResponse.MembershipDetails(
+                                true,
+                                UserStatus.ACTIVE,
+                                linkedAt,
+                                membershipUpdatedAt,
+                                null));
+        assertThat(selfProfile.trainingGoal()).isEqualTo("Hipertrofia");
+        assertThat(selfProfile.experienceLevel()).isEqualTo(ExperienceLevel.INTERMEDIATE);
+        assertThat(selfProfile.availability()).isEqualTo("Seg/Qua/Sex 18h");
+        assertThat(selfProfile.generatedAt()).isEqualTo(FIXED_NOW);
+        assertThat(selfProfile.toString())
+                .doesNotContain("Lucas Silva")
+                .doesNotContain("lucas@fitmanager.com")
+                .doesNotContain("+55 11 98888-1111")
+                .doesNotContain("Hipertrofia")
+                .doesNotContain("INTERMEDIATE")
+                .doesNotContain("Seg/Qua/Sex 18h");
+
+        // Campos opcionais ausentes permanecem nulos sem expor observações
+        StudentSelfRow minimalRow =
+                new StudentSelfRow(
+                        studentId,
+                        membershipId,
+                        userId,
+                        academyId,
+                        "FitManager Centro",
+                        true,
+                        "Lucas Silva",
+                        "lucas@fitmanager.com",
+                        null,
+                        studentCreatedAt,
+                        studentUpdatedAt,
+                        true,
+                        UserStatus.ACTIVE,
+                        linkedAt,
+                        membershipUpdatedAt,
+                        null,
+                        null,
+                        null,
+                        null);
+        when(studentRepository.findSelfByUserIdAndAcademyIdAndRole(
+                        userId, academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(minimalRow));
+
+        StudentSelfResponse minimalResponse = service.getOwnProfile(userId, studentScope);
+        assertThat(minimalResponse.registration().phone()).isNull();
+        assertThat(minimalResponse.trainingGoal()).isNull();
+        assertThat(minimalResponse.experienceLevel()).isNull();
+        assertThat(minimalResponse.availability()).isNull();
+
+        verifyNoInteractions(auditService);
+    }
 }

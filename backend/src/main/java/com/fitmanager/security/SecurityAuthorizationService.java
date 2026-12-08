@@ -43,6 +43,10 @@ public class SecurityAuthorizationService {
         return hasAcademyRole(authentication, MembershipRole.PROFESSIONAL);
     }
 
+    public boolean isAcademyStudent(Authentication authentication) {
+        return hasAcademyRole(authentication, MembershipRole.STUDENT);
+    }
+
     public boolean isAcademyMember(Authentication authentication) {
         return hasAcademyRole(authentication, MembershipRole.PROFESSIONAL, MembershipRole.STUDENT);
     }

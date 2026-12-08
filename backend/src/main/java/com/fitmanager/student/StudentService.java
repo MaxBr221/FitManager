@@ -24,8 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Casos de uso de cadastro, consulta, pesquisa paginada, atualização cadastral, objetivo e
- * contexto de treino, perfil consolidado e ciclo de vida de alunos dentro do escopo autenticado de
- * uma academia (ALU-01 a ALU-08).
+ * contexto de treino, perfil consolidado, autoatendimento do aluno e ciclo de vida de alunos dentro
+ * do escopo autenticado de uma academia (ALU-01 a ALU-09).
  */
 @Service
 @Transactional
@@ -122,6 +122,21 @@ public class StudentService {
         return studentRepository
                 .findProfileByIdAndAcademyIdAndRole(
                         studentId, scope.academyId(), MembershipRole.STUDENT)
+                .map(row -> row.toResponse(Instant.now(clock)))
+                .orElseThrow(() -> new ResourceNotFoundException("Aluno não encontrado."));
+    }
+
+    @Transactional(readOnly = true)
+    public StudentSelfResponse getOwnProfile(UUID userId, AcademyScope scope) {
+        Objects.requireNonNull(userId, "userId não pode ser nulo.");
+        Objects.requireNonNull(scope, "scope não pode ser nulo.");
+        requireRole(
+                scope,
+                MembershipRole.STUDENT,
+                "Apenas alunos ativos da academia podem consultar seus próprios dados.");
+        return studentRepository
+                .findSelfByUserIdAndAcademyIdAndRole(
+                        userId, scope.academyId(), MembershipRole.STUDENT)
                 .map(row -> row.toResponse(Instant.now(clock)))
                 .orElseThrow(() -> new ResourceNotFoundException("Aluno não encontrado."));
     }
@@ -269,7 +284,12 @@ public class StudentService {
     }
 
     private static void requireProfessionalRole(AcademyScope scope, String message) {
-        if (!scope.hasRole(MembershipRole.PROFESSIONAL)) {
+        requireRole(scope, MembershipRole.PROFESSIONAL, message);
+    }
+
+    private static void requireRole(
+            AcademyScope scope, MembershipRole requiredRole, String message) {
+        if (!scope.hasRole(requiredRole)) {
             throw new ForbiddenException(message);
         }
     }

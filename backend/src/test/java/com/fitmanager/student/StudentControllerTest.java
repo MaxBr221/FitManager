@@ -371,6 +371,51 @@ class StudentControllerTest {
     }
 
     @Test
+    void enforcesStudentSelfEndpointAuthorizationAndRoutingWithoutCallingService() throws Exception {
+        Academy academyA = Academy.create("Academia A");
+        Academy academyB = Academy.create("Academia B");
+
+        Authentication professionalOnlyAuth = singleRoleAuth(academyA, MembershipRole.PROFESSIONAL);
+        Authentication adminAuth = platformAdminAuth();
+        Authentication multiAcademyAuth = multiAcademyAuth(academyA, academyB);
+
+        mockMvc.perform(get("/api/v1/students/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        mockMvc.perform(get("/api/v1/students/me").with(authentication(professionalOnlyAuth)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+        mockMvc.perform(get("/api/v1/students/me").with(authentication(adminAuth)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/students/me").with(authentication(multiAcademyAuth)))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        get("/api/v1/students/me")
+                                .with(authentication(multiAcademyAuth))
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        "uuid-invalido"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        mockMvc.perform(
+                        get("/api/v1/students/me")
+                                .with(authentication(multiAcademyAuth))
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyB.getId().toString()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        get("/api/v1/students/me")
+                                .with(authentication(multiAcademyAuth))
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        UUID.randomUUID().toString()))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(studentService);
+    }
+
+    @Test
     void registersStudentsValidatesPayloadsPropagatesDomainErrorsAndProtectsLogs(
             CapturedOutput output) throws Exception {
         int logBaseline = output.getOut().length();
@@ -1635,6 +1680,136 @@ class StudentControllerTest {
                 .doesNotContain("bruno.hist@fitmanager.com");
     }
 
+    @Test
+    void returnsOwnStudentBasicDataExcludingObservationsAndProtectingLogs(
+            CapturedOutput output) throws Exception {
+        int logBaseline = output.getOut().length();
+        Academy academyA = Academy.create("Academia Matriz");
+        Academy academyB = Academy.create("Academia Filial");
+        Authentication studentAuth = singleRoleAuth(academyA, MembershipRole.STUDENT);
+        Authentication dualSameAcademyAuth = dualSameAcademyAuth(academyA);
+        Authentication multiAcademyAuth = multiAcademyAuth(academyA, academyB);
+
+        UUID studentActorId = ((AuthenticatedUser) studentAuth.getPrincipal()).getUserId();
+        UUID dualActorId = ((AuthenticatedUser) dualSameAcademyAuth.getPrincipal()).getUserId();
+        UUID multiActorId = ((AuthenticatedUser) multiAcademyAuth.getPrincipal()).getUserId();
+
+        UUID studentId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        UUID membershipId = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        Instant createdAt = Instant.parse("2026-12-06T22:15:00Z");
+        Instant updatedAt = Instant.parse("2026-12-08T10:30:00Z");
+        Instant generatedAt = Instant.parse("2026-12-08T13:30:00Z");
+
+        AcademyScope studentScopeA =
+                new AcademyScope(academyA.getId(), Set.of(MembershipRole.STUDENT));
+        AcademyScope dualScopeA =
+                new AcademyScope(
+                        academyA.getId(),
+                        Set.of(MembershipRole.PROFESSIONAL, MembershipRole.STUDENT));
+
+        StudentSelfResponse selfResponse =
+                new StudentSelfResponse(
+                        studentId,
+                        membershipId,
+                        studentActorId,
+                        new StudentProfileResponse.AcademySummary(
+                                academyA.getId(), "Academia Matriz", true),
+                        new StudentProfileResponse.RegistrationDetails(
+                                "Ana AutoConsulta",
+                                "ana.self@fitmanager.com",
+                                "+55 11 98888-5555",
+                                createdAt,
+                                updatedAt),
+                        new StudentProfileResponse.MembershipDetails(
+                                true, UserStatus.ACTIVE, createdAt, updatedAt, null),
+                        "Resistência",
+                        ExperienceLevel.BEGINNER,
+                        "Manhãs",
+                        generatedAt);
+        when(studentService.getOwnProfile(eq(studentActorId), eq(studentScopeA)))
+                .thenReturn(selfResponse);
+
+        mockMvc.perform(get("/api/v1/students/me").with(authentication(studentAuth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.studentId").value(studentId.toString()))
+                .andExpect(jsonPath("$.membershipId").value(membershipId.toString()))
+                .andExpect(jsonPath("$.userId").value(studentActorId.toString()))
+                .andExpect(jsonPath("$.academy.academyId").value(academyA.getId().toString()))
+                .andExpect(jsonPath("$.academy.name").value("Academia Matriz"))
+                .andExpect(jsonPath("$.academy.active").value(true))
+                .andExpect(jsonPath("$.registration.name").value("Ana AutoConsulta"))
+                .andExpect(jsonPath("$.registration.email").value("ana.self@fitmanager.com"))
+                .andExpect(jsonPath("$.registration.phone").value("+55 11 98888-5555"))
+                .andExpect(jsonPath("$.membership.active").value(true))
+                .andExpect(jsonPath("$.membership.userStatus").value("ACTIVE"))
+                .andExpect(jsonPath("$.trainingGoal").value("Resistência"))
+                .andExpect(jsonPath("$.experienceLevel").value("BEGINNER"))
+                .andExpect(jsonPath("$.availability").value("Manhãs"))
+                .andExpect(jsonPath("$.observations").doesNotExist())
+                .andExpect(jsonPath("$.trainingProfile").doesNotExist())
+                .andExpect(jsonPath("$.generatedAt").value(generatedAt.toString()));
+
+        when(studentService.getOwnProfile(eq(dualActorId), eq(dualScopeA)))
+                .thenReturn(
+                        new StudentSelfResponse(
+                                studentId,
+                                membershipId,
+                                dualActorId,
+                                selfResponse.academy(),
+                                selfResponse.registration(),
+                                selfResponse.membership(),
+                                null,
+                                null,
+                                null,
+                                generatedAt));
+        mockMvc.perform(get("/api/v1/students/me").with(authentication(dualSameAcademyAuth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(dualActorId.toString()))
+                .andExpect(jsonPath("$.trainingGoal").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.observations").doesNotExist());
+
+        when(studentService.getOwnProfile(eq(multiActorId), eq(studentScopeA)))
+                .thenReturn(
+                        new StudentSelfResponse(
+                                studentId,
+                                membershipId,
+                                multiActorId,
+                                selfResponse.academy(),
+                                selfResponse.registration(),
+                                selfResponse.membership(),
+                                "Condicionamento",
+                                ExperienceLevel.INTERMEDIATE,
+                                "Noites",
+                                generatedAt));
+        mockMvc.perform(
+                        get("/api/v1/students/me")
+                                .with(authentication(multiAcademyAuth))
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyA.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(multiActorId.toString()))
+                .andExpect(jsonPath("$.trainingGoal").value("Condicionamento"))
+                .andExpect(jsonPath("$.observations").doesNotExist());
+
+        when(studentService.getOwnProfile(eq(studentActorId), eq(studentScopeA)))
+                .thenThrow(new ResourceNotFoundException("Aluno não encontrado."));
+        mockMvc.perform(get("/api/v1/students/me").with(authentication(studentAuth)))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(404));
+
+        String logs = output.getOut().substring(logBaseline);
+        assertThat(logs)
+                .doesNotContain("Ana AutoConsulta")
+                .doesNotContain("ana.self@fitmanager.com")
+                .doesNotContain("+55 11 98888-5555")
+                .doesNotContain("Resistência")
+                .doesNotContain("Condicionamento")
+                .doesNotContain("Manhãs")
+                .doesNotContain("Noites");
+    }
+
     private static MockHttpServletRequestBuilder patchStudentRequest(
             String action, String studentId, String jsonBody) {
         MockHttpServletRequestBuilder builder =
@@ -1770,6 +1945,24 @@ class StudentControllerTest {
                                         user, academyA, MembershipRole.STUDENT),
                                 UserAcademyMembership.grant(
                                         user, academyB, MembershipRole.PROFESSIONAL)));
+        return UsernamePasswordAuthenticationToken.authenticated(
+                principal, null, principal.getAuthorities());
+    }
+
+    private static Authentication dualSameAcademyAuth(Academy academy) {
+        User user =
+                User.createActive(
+                        "Duplo Papel",
+                        "duplo@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        AuthenticatedUser principal =
+                AuthenticatedUser.from(
+                        user,
+                        List.of(
+                                UserAcademyMembership.grant(
+                                        user, academy, MembershipRole.PROFESSIONAL),
+                                UserAcademyMembership.grant(user, academy, MembershipRole.STUDENT)));
         return UsernamePasswordAuthenticationToken.authenticated(
                 principal, null, principal.getAuthorities());
     }

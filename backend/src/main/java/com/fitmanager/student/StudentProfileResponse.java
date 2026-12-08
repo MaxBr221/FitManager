@@ -32,18 +32,39 @@ public record StudentProfileResponse(
 
     @Override
     public String toString() {
-        return "StudentProfileResponse[studentId="
+        return formatMaskedSummary(
+                "StudentProfileResponse",
+                studentId,
+                membershipId,
+                userId,
+                academy.academyId(),
+                membership.active(),
+                membership.userStatus(),
+                generatedAt);
+    }
+
+    static String formatMaskedSummary(
+            String recordName,
+            UUID studentId,
+            UUID membershipId,
+            UUID userId,
+            UUID academyId,
+            boolean active,
+            UserStatus userStatus,
+            Instant generatedAt) {
+        return recordName
+                + "[studentId="
                 + studentId
                 + ", membershipId="
                 + membershipId
                 + ", userId="
                 + userId
                 + ", academyId="
-                + academy.academyId()
+                + academyId
                 + ", active="
-                + membership.active()
+                + active
                 + ", userStatus="
-                + membership.userStatus()
+                + userStatus
                 + ", generatedAt="
                 + generatedAt
                 + "]";

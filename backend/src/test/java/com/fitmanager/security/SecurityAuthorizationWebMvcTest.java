@@ -73,6 +73,12 @@ class SecurityAuthorizationWebMvcTest {
             return scope.academyId().toString();
         }
 
+        @RequireAcademyStudent
+        @GetMapping("/api/v1/academy-student-probe")
+        String academyStudentOnly(AcademyScope scope) {
+            return scope.academyId().toString();
+        }
+
         @RequireAcademyMember
         @GetMapping("/api/v1/academy-member-probe")
         String academyMemberOnly(AcademyScope scope) {
@@ -175,5 +181,27 @@ class SecurityAuthorizationWebMvcTest {
         mockMvc.perform(get("/api/v1/academy-professional-probe").with(authentication(adminAuth)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.status").value(403));
+
+        mockMvc.perform(
+                        get("/api/v1/academy-student-probe")
+                                .with(authentication(multiRoleAuth))
+                                .header("X-Academy-Id", academyA.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(academyA.getId().toString()));
+
+        mockMvc.perform(
+                        get("/api/v1/academy-student-probe")
+                                .with(authentication(multiRoleAuth))
+                                .header("X-Academy-Id", academyB.getId().toString()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        mockMvc.perform(get("/api/v1/academy-student-probe").with(authentication(adminAuth)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        mockMvc.perform(get("/api/v1/academy-student-probe").with(authentication(multiRoleAuth)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value(422));
     }
 }

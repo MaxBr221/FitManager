@@ -207,6 +207,142 @@ class SecurityAuthorizationServiceTest {
                 .isInstanceOf(NullPointerException.class);
     }
 
+    @Test
+    void grantsAcademyStudentAccessWhileBlockingAdminAndProfessionalOnlyScopes() {
+        Academy academyA = Academy.create("Academia Alpha");
+        Academy academyB = Academy.create("Academia Beta");
+
+        User admin =
+                User.createActive(
+                        "Admin Global",
+                        "admin@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        true);
+        AuthenticatedUser adminPrincipal = AuthenticatedUser.from(admin, List.of());
+        Authentication adminAuth =
+                UsernamePasswordAuthenticationToken.authenticated(
+                        adminPrincipal, null, adminPrincipal.getAuthorities());
+
+        setHeader(null);
+        assertThatThrownBy(() -> authz.isAcademyStudent(adminAuth))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Usuário não possui vínculo ativo com nenhuma academia.");
+
+        User singleStudent =
+                User.createActive(
+                        "Sofia Aluna",
+                        "sofia@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        AuthenticatedUser singleStudentPrincipal =
+                AuthenticatedUser.from(
+                        singleStudent,
+                        List.of(
+                                UserAcademyMembership.grant(
+                                        singleStudent, academyA, MembershipRole.STUDENT)));
+        Authentication singleStudentAuth =
+                UsernamePasswordAuthenticationToken.authenticated(
+                        singleStudentPrincipal, null, singleStudentPrincipal.getAuthorities());
+        assertThat(authz.isAcademyStudent(singleStudentAuth)).isTrue();
+        assertThat(authz.resolveCurrentRequestAcademyScope(singleStudentPrincipal).academyId())
+                .isEqualTo(academyA.getId());
+
+        RequestContextHolder.resetRequestAttributes();
+
+        User singleProfessionalOnly =
+                User.createActive(
+                        "Rafael Prof",
+                        "rafael@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        AuthenticatedUser singleProPrincipal =
+                AuthenticatedUser.from(
+                        singleProfessionalOnly,
+                        List.of(
+                                UserAcademyMembership.grant(
+                                        singleProfessionalOnly,
+                                        academyA,
+                                        MembershipRole.PROFESSIONAL)));
+        Authentication singleProAuth =
+                UsernamePasswordAuthenticationToken.authenticated(
+                        singleProPrincipal, null, singleProPrincipal.getAuthorities());
+        setHeader(null);
+        assertThatThrownBy(() -> authz.isAcademyStudent(singleProAuth))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Acesso negado para o papel informado nesta academia.");
+
+        RequestContextHolder.resetRequestAttributes();
+
+        User dualRoleSameAcademy =
+                User.createActive(
+                        "Lucas Duplo",
+                        "lucas@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        AuthenticatedUser dualPrincipal =
+                AuthenticatedUser.from(
+                        dualRoleSameAcademy,
+                        List.of(
+                                UserAcademyMembership.grant(
+                                        dualRoleSameAcademy,
+                                        academyA,
+                                        MembershipRole.PROFESSIONAL),
+                                UserAcademyMembership.grant(
+                                        dualRoleSameAcademy, academyA, MembershipRole.STUDENT)));
+        Authentication dualAuth =
+                UsernamePasswordAuthenticationToken.authenticated(
+                        dualPrincipal, null, dualPrincipal.getAuthorities());
+
+        assertThat(authz.isAcademyStudent(dualAuth)).isTrue();
+        AcademyScope resolvedDual = authz.resolveCurrentRequestAcademyScope(dualPrincipal);
+        assertThat(resolvedDual.academyId()).isEqualTo(academyA.getId());
+        assertThat(resolvedDual.hasRole(MembershipRole.STUDENT)).isTrue();
+
+        RequestContextHolder.resetRequestAttributes();
+
+        User multiAcademy =
+                User.createActive(
+                        "Marcos Multi",
+                        "marcos@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        AuthenticatedUser multiPrincipal =
+                AuthenticatedUser.from(
+                        multiAcademy,
+                        List.of(
+                                UserAcademyMembership.grant(
+                                        multiAcademy, academyA, MembershipRole.STUDENT),
+                                UserAcademyMembership.grant(
+                                        multiAcademy, academyB, MembershipRole.PROFESSIONAL)));
+        Authentication multiAuth =
+                UsernamePasswordAuthenticationToken.authenticated(
+                        multiPrincipal, null, multiPrincipal.getAuthorities());
+
+        setHeader(null);
+        assertThatThrownBy(() -> authz.isAcademyStudent(multiAuth))
+                .isInstanceOf(BusinessRuleException.class);
+
+        setHeader("invalido");
+        assertThatThrownBy(() -> authz.isAcademyStudent(multiAuth))
+                .isInstanceOf(BadRequestException.class);
+
+        setHeader(academyB.getId().toString());
+        assertThatThrownBy(() -> authz.isAcademyStudent(multiAuth))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Acesso negado para o papel informado nesta academia.");
+
+        setHeader(academyA.getId().toString());
+        assertThat(authz.isAcademyStudent(multiAuth)).isTrue();
+
+        multiAcademy.deactivate();
+        AuthenticatedUser inactiveStudent = AuthenticatedUser.from(multiAcademy, List.of());
+        Authentication inactiveAuth =
+                UsernamePasswordAuthenticationToken.authenticated(
+                        inactiveStudent, null, inactiveStudent.getAuthorities());
+        assertThatThrownBy(() -> authz.isAcademyStudent(inactiveAuth))
+                .isInstanceOf(UnauthorizedException.class);
+    }
+
     private static void setHeader(String rawAcademyId) {
         MockHttpServletRequest request = new MockHttpServletRequest();
         if (rawAcademyId != null) {

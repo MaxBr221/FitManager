@@ -4,6 +4,7 @@ import com.fitmanager.common.tenancy.AcademyScope;
 import com.fitmanager.identity.UserStatus;
 import com.fitmanager.security.AuthenticatedUser;
 import com.fitmanager.security.RequireAcademyProfessional;
+import com.fitmanager.security.RequireAcademyStudent;
 import com.fitmanager.security.SecurityAuthorizationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -36,8 +37,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Cadastro, pesquisa paginada, consulta, perfil consolidado, atualização cadastral, objetivo e
- * contexto de treino e ciclo de vida de alunos restritos a profissionais ativos no escopo da
- * academia (ALU-01 a ALU-08).
+ * contexto de treino, ciclo de vida de alunos (profissional) e autoatendimento de dados básicos do
+ * aluno dentro do escopo autenticado da academia (ALU-01 a ALU-09).
  */
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -208,6 +209,53 @@ public class StudentController {
                     int size) {
         return studentService.list(
                 academyScope, new StudentSearchQuery(q, active, userStatus, page, size));
+    }
+
+    @GetMapping("/me")
+    @RequireAcademyStudent
+    @Operation(
+            summary = "Consultar os próprios dados básicos do aluno autenticado na academia",
+            description =
+                    "Identifica o aluno exclusivamente pelo usuário autenticado e pelo"
+                            + " Escopo de Academia, omitindo observações internas do"
+                            + " profissional.",
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                            required = false,
+                            description =
+                                    "UUID da academia quando o usuário possui múltiplos vínculos"
+                                            + " ativos."))
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Dados básicos do aluno retornados."),
+        @ApiResponse(
+                responseCode = "400",
+                description = "Cabeçalho X-Academy-Id inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token Bearer ausente, inválido ou usuário inativo.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description =
+                        "Acesso restrito a aluno ativo na academia selecionada (ou academia"
+                                + " desativada).",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "404",
+                description = "Aluno não encontrado.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description = "Escopo ambíguo sem X-Academy-Id.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public StudentSelfResponse getOwnProfile(
+            @Parameter(hidden = true) AcademyScope academyScope,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        return studentService.getOwnProfile(actorId(authenticatedUser), academyScope);
     }
 
     @GetMapping("/{studentId}")
