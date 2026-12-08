@@ -23,8 +23,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Casos de uso de cadastro, consulta, pesquisa paginada, atualização cadastral e ciclo de vida de
- * alunos dentro do escopo autenticado de uma academia (ALU-01 a ALU-05).
+ * Casos de uso de cadastro, consulta, pesquisa paginada, atualização cadastral, objetivo de treino
+ * e ciclo de vida de alunos dentro do escopo autenticado de uma academia (ALU-01 a ALU-06).
  */
 @Service
 @Transactional
@@ -114,23 +114,41 @@ public class StudentService {
 
     public StudentResponse update(
             AcademyScope scope, UUID studentId, UpdateStudentCommand command) {
+        return editStudent(
+                scope,
+                studentId,
+                "Apenas profissionais ativos da academia podem editar alunos.",
+                command,
+                student ->
+                        student.updateRegistrationDetails(
+                                command.name(), command.phone(), Instant.now(clock)));
+    }
+
+    public StudentResponse updateTrainingGoal(
+            AcademyScope scope, UUID studentId, UpdateStudentTrainingGoalCommand command) {
+        return editStudent(
+                scope,
+                studentId,
+                "Apenas profissionais ativos da academia podem atualizar objetivo de treino.",
+                command,
+                student ->
+                        student.updateTrainingGoal(command.trainingGoal(), Instant.now(clock)));
+    }
+
+    private StudentResponse editStudent(
+            AcademyScope scope,
+            UUID studentId,
+            String forbiddenMessage,
+            Object command,
+            Consumer<Student> mutation) {
         Objects.requireNonNull(scope, "scope não pode ser nulo.");
         Objects.requireNonNull(studentId, "studentId não pode ser nulo.");
         Objects.requireNonNull(command, "command não pode ser nulo.");
-        requireProfessionalRole(
-                scope, "Apenas profissionais ativos da academia podem editar alunos.");
+        requireProfessionalRole(scope, forbiddenMessage);
 
         StudentMembership target =
-                requireStudentMembershipWithActiveAcademy(scope.academyId(), studentId);
-        if (!target.membership().isActive()) {
-            throw new BusinessRuleException("Vínculo de aluno inativo não pode ser editado.");
-        }
-        if (target.isUserInactive()) {
-            throw new BusinessRuleException("Conta desativada não pode ser editada.");
-        }
-
-        target.student()
-                .updateRegistrationDetails(command.name(), command.phone(), Instant.now(clock));
+                requireEditableStudentMembership(scope.academyId(), studentId);
+        mutation.accept(target.student());
         return StudentResponse.from(
                 studentRepository.save(target.student()), target.membership());
     }
@@ -183,6 +201,17 @@ public class StudentService {
                 target.membership().getId(),
                 action);
         return StudentResponse.from(target.student(), target.membership());
+    }
+
+    private StudentMembership requireEditableStudentMembership(UUID academyId, UUID studentId) {
+        StudentMembership target = requireStudentMembershipWithActiveAcademy(academyId, studentId);
+        if (!target.membership().isActive()) {
+            throw new BusinessRuleException("Vínculo de aluno inativo não pode ser editado.");
+        }
+        if (target.isUserInactive()) {
+            throw new BusinessRuleException("Conta desativada não pode ser editada.");
+        }
+        return target;
     }
 
     private StudentMembership requireStudentMembershipWithActiveAcademy(

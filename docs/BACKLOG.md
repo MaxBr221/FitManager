@@ -343,7 +343,21 @@ uma vez.
     Testcontainers PostgreSQL validando histórico, cascata `/auth/me`,
     `ACA-05` `/overview`, rollback em falha de auditoria e isolamento
     `401`/`403`/`404`/`422`.)*
--   [ ] ALU-06 (P0) Registrar objetivo de treino.
+-   [x] ALU-06 (P0) Registrar objetivo de treino. *(Concluído em 2026-12-07 —
+    criada migration Flyway imutável `V8` adicionando a coluna opcional
+    `training_goal VARCHAR(200)` em `students`, estendida a entidade
+    `Student` (`normalizeTrainingGoal` e `updateTrainingGoal` em `Clock`
+    UTC), atualizados `StudentResponse` e a projeção JPQL de
+    `StudentRepositoryImpl` sem N+1, criados
+    `UpdateStudentTrainingGoalRequest`/`Command` com remoção via `null`/em
+    branco e mascaramento em `toString()`, implementado
+    `StudentService.updateTrainingGoal` sobre helper compartilhado de
+    edição exigindo vínculo ativo, usuário não `INACTIVE` e academia
+    ativa (`422`), preservando `trainingGoal` em `ALU-01`/`ALU-02`/`ALU-05`
+    e sem gerar eventos `V5`, adicionado `PATCH
+    /api/v1/students/{studentId}/training-goal` em `StudentController`
+    sob `@RequireAcademyProfessional` com `X-Academy-Id` opcional e suíte
+    unitária, `@WebMvcTest` e Testcontainers PostgreSQL validada.)*
 -   [ ] ALU-07 (P1) Registrar nível de experiência, disponibilidade e
     observações relevantes.
 -   [ ] ALU-08 (P1) Disponibilizar perfil do aluno.

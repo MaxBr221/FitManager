@@ -17,6 +17,7 @@ public class Student {
     public static final int MAX_NAME_LENGTH = DomainText.MAX_NAME_LENGTH;
     public static final int MAX_EMAIL_LENGTH = DomainText.MAX_EMAIL_LENGTH;
     public static final int MAX_PHONE_LENGTH = DomainText.MAX_PHONE_LENGTH;
+    public static final int MAX_TRAINING_GOAL_LENGTH = 200;
     public static final String EMAIL_REGEX = DomainText.EMAIL_REGEX;
 
     @Id
@@ -40,6 +41,9 @@ public class Student {
 
     @Column(name = "phone", length = MAX_PHONE_LENGTH)
     private String phone;
+
+    @Column(name = "training_goal", length = MAX_TRAINING_GOAL_LENGTH)
+    private String trainingGoal;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -112,6 +116,12 @@ public class Student {
         this.updatedAt = now;
     }
 
+    public void updateTrainingGoal(String trainingGoal, Instant now) {
+        Objects.requireNonNull(now, "now não pode ser nulo.");
+        this.trainingGoal = normalizeTrainingGoal(trainingGoal);
+        this.updatedAt = now;
+    }
+
     public static String normalizeName(String rawName) {
         return DomainText.requireNonBlankWithMaxLength(
                 rawName,
@@ -131,6 +141,13 @@ public class Student {
     public static String normalizePhone(String rawPhone) {
         return DomainText.normalizeOptionalWithMaxLength(
                 rawPhone, MAX_PHONE_LENGTH, "Telefone do aluno deve ter no máximo 30 caracteres.");
+    }
+
+    public static String normalizeTrainingGoal(String rawTrainingGoal) {
+        return DomainText.normalizeOptionalWithMaxLength(
+                rawTrainingGoal,
+                MAX_TRAINING_GOAL_LENGTH,
+                "Objetivo de treino deve ter no máximo 200 caracteres.");
     }
 
     public UUID getId() {
@@ -159,6 +176,10 @@ public class Student {
 
     public String getPhone() {
         return phone;
+    }
+
+    public String getTrainingGoal() {
+        return trainingGoal;
     }
 
     public Instant getCreatedAt() {

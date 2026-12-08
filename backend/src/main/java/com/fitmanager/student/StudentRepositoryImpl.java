@@ -25,7 +25,7 @@ class StudentRepositoryImpl implements StudentRepositoryCustom {
     private static final String SELECT_RESPONSE_PROJECTION =
             "SELECT new com.fitmanager.student.StudentResponse("
                     + "s.id, s.membershipId, s.userId, s.academyId, "
-                    + "s.name, s.email, s.phone, m.active, u.status, "
+                    + "s.name, s.email, s.phone, s.trainingGoal, m.active, u.status, "
                     + "s.createdAt, s.updatedAt, m.deactivatedAt) ";
 
     private static final String SELECT_COUNT = "SELECT COUNT(s.id) ";

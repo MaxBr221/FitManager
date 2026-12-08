@@ -78,7 +78,7 @@ class StudentIntegrationTest {
         int logBaseline = output.getOut().length();
         assertThat(flyway.info().applied())
                 .extracting(m -> m.getVersion().getVersion())
-                .contains("1", "2", "3", "4", "5", "6", "7");
+                .contains("1", "2", "3", "4", "5", "6", "7", "8");
 
         String adminPassword = "AdminPassword!2026";
         String anaPassword = "AnaPassword!2026";
@@ -1271,6 +1271,301 @@ class StudentIntegrationTest {
                 .doesNotContain("+55 11 97777-1111")
                 .doesNotContain("Pedro Pendente")
                 .doesNotContain("pedro@fit.com");
+    }
+
+    @Test
+    void updatesClearsAndPreservesStudentTrainingGoalWithIsolationAndSecurity(
+            CapturedOutput output) throws Exception {
+        int logBaseline = output.getOut().length();
+        String adminPassword = "AdminPassword!2026";
+        String anaPassword = "AnaPassword!2026";
+        String lucasPassword = "LucasPassword!2026";
+
+        String adminToken = registerAdminAndLogin(adminPassword);
+        UUID academyAId = createAcademy(adminToken, "{\"name\":\"FitManager Matriz\"}");
+        UUID academyBId = createAcademy(adminToken, "{\"name\":\"FitManager Filial\"}");
+
+        JsonNode anaLink = linkProfessional(adminToken, academyAId, "Ana Souza", "ana@fit.com");
+        String anaInvite = anaLink.path("activationToken").asText();
+        String anaToken = activateAndLogin("ana@fit.com", anaInvite, anaPassword);
+        linkProfessional(adminToken, academyBId, "Ana Souza", "ana@fit.com");
+
+        JsonNode lucasANode =
+                registerStudent(
+                        anaToken,
+                        academyAId,
+                        "{\"name\":\"Lucas Matriz\",\"email\":\"lucas@fit.com\","
+                                + "\"phone\":\"+55 11 97777-1111\"}");
+        UUID lucasStudentAId = UUID.fromString(lucasANode.path("studentId").asText());
+        String lucasInvite = lucasANode.path("activationToken").asText();
+        String lucasToken = activateAndLogin("lucas@fit.com", lucasInvite, lucasPassword);
+
+        JsonNode lucasBNode =
+                registerStudent(
+                        anaToken,
+                        academyBId,
+                        "{\"name\":\"Lucas Filial\",\"email\":\"lucas@fit.com\"}");
+        UUID lucasStudentBId = UUID.fromString(lucasBNode.path("studentId").asText());
+
+        JsonNode pedroANode =
+                registerStudent(
+                        anaToken,
+                        academyAId,
+                        "{\"name\":\"Pedro Pendente\",\"email\":\"pedro@fit.com\"}");
+        UUID pedroStudentAId = UUID.fromString(pedroANode.path("studentId").asText());
+        UUID pedroUserId = UUID.fromString(pedroANode.path("userId").asText());
+
+        // 1. Inicia nulo, grava em ativo e pendente com trim, sem auditoria V5 e sem vazar para Academia B
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}", lucasStudentAId),
+                                anaToken,
+                                academyAId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trainingGoal").value(Matchers.nullValue()));
+
+        long auditsBeforeGoalUpdates = auditEventRepository.count();
+
+        MvcResult setGoalResult =
+                mockMvc.perform(
+                                authenticatedStudentPatch(
+                                                anaToken,
+                                                academyAId,
+                                                lucasStudentAId,
+                                                "training-goal")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"trainingGoal\":\"  Hipertrofia e condicionamento  \"}"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.studentId").value(lucasStudentAId.toString()))
+                        .andExpect(jsonPath("$.name").value("Lucas Matriz"))
+                        .andExpect(jsonPath("$.email").value("lucas@fit.com"))
+                        .andExpect(jsonPath("$.phone").value("+55 11 97777-1111"))
+                        .andExpect(
+                                jsonPath("$.trainingGoal").value("Hipertrofia e condicionamento"))
+                        .andReturn();
+        JsonNode setGoalJson = objectMapper.readTree(setGoalResult.getResponse().getContentAsString());
+        assertThat(Instant.parse(setGoalJson.path("updatedAt").asText()))
+                .isAfter(Instant.parse(setGoalJson.path("createdAt").asText()));
+
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, pedroStudentAId, "training-goal")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trainingGoal\":\"Resistência inicial\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trainingGoal").value("Resistência inicial"))
+                .andExpect(jsonPath("$.userStatus").value("PENDING_ACTIVATION"));
+
+        assertThat(auditEventRepository.count()).isEqualTo(auditsBeforeGoalUpdates);
+
+        // Academia B permanece isolada com trainingGoal nulo
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}", lucasStudentBId),
+                                anaToken,
+                                academyBId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trainingGoal").value(Matchers.nullValue()));
+
+        // Visível em GET /{id} e GET /students (ALU-03 / ALU-04)
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}", lucasStudentAId),
+                                anaToken,
+                                academyAId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trainingGoal").value("Hipertrofia e condicionamento"));
+        mockMvc.perform(authenticatedStudentsGet(anaToken, academyAId).param("q", "Lucas Matriz"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].trainingGoal").value("Hipertrofia e condicionamento"));
+
+        // 2. Preservação entre ALU-02 (PUT), ALU-05 (deactivate/reactivate) e ALU-01 (recadastro)
+        mockMvc.perform(
+                        authenticatedRequest(
+                                        put("/api/v1/students/{id}", lucasStudentAId),
+                                        anaToken,
+                                        academyAId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Lucas Editado\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Lucas Editado"))
+                .andExpect(jsonPath("$.trainingGoal").value("Hipertrofia e condicionamento"));
+
+        mockMvc.perform(authenticatedStudentPatch(anaToken, academyAId, lucasStudentAId, "deactivate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false))
+                .andExpect(jsonPath("$.trainingGoal").value("Hipertrofia e condicionamento"));
+
+        // Leitura histórica mantém objetivo enquanto bloqueia alteração em vínculo inativo (422)
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}", lucasStudentAId),
+                                anaToken,
+                                academyAId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trainingGoal").value("Hipertrofia e condicionamento"));
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentAId, "training-goal")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trainingGoal\":\"Bloqueado Inativo\"}"))
+                .andExpect(status().isUnprocessableEntity());
+        assertThat(studentRepository.findById(lucasStudentAId).orElseThrow().getTrainingGoal())
+                .isEqualTo("Hipertrofia e condicionamento");
+
+        // Recadastro (ALU-01) de vínculo inativo preserva trainingGoal pré-existente
+        registerStudent(
+                anaToken,
+                academyAId,
+                "{\"name\":\"Lucas Retorno\",\"email\":\"lucas@fit.com\","
+                        + "\"phone\":\"+55 11 96666-0000\"}");
+        assertThat(studentRepository.findById(lucasStudentAId).orElseThrow().getTrainingGoal())
+                .isEqualTo("Hipertrofia e condicionamento");
+
+        // Reativação (ALU-05) preserva e desbloqueia limpeza (blank e null)
+        mockMvc.perform(authenticatedStudentPatch(anaToken, academyAId, lucasStudentAId, "deactivate"))
+                .andExpect(status().isOk());
+        mockMvc.perform(authenticatedStudentPatch(anaToken, academyAId, lucasStudentAId, "reactivate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trainingGoal").value("Hipertrofia e condicionamento"));
+
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentAId, "training-goal")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trainingGoal\":\"   \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trainingGoal").value(Matchers.nullValue()));
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentAId, "training-goal")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trainingGoal\":\"Força máxima\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trainingGoal").value("Força máxima"));
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentAId, "training-goal")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trainingGoal\":null}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trainingGoal").value(Matchers.nullValue()));
+        assertThat(studentRepository.findById(lucasStudentAId).orElseThrow().getTrainingGoal())
+                .isNull();
+
+        String exactMaxGoal = "b".repeat(Student.MAX_TRAINING_GOAL_LENGTH);
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentAId, "training-goal")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trainingGoal\":\"  " + exactMaxGoal + "  \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trainingGoal").value(exactMaxGoal));
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentAId, "training-goal")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trainingGoal").value(Matchers.nullValue()));
+        assertThat(studentRepository.findById(lucasStudentAId).orElseThrow().getTrainingGoal())
+                .isNull();
+
+        // 3. Validações, UserStatus.INACTIVE (422 + leitura histórica), segurança (401/403/422), cross-academy (404) e logs limpos
+        String rejectedMarker = "SegredoObjetivo201";
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentAId, "training-goal")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"trainingGoal\":\""
+                                                + rejectedMarker
+                                                + "x".repeat(200)
+                                                + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+
+        User pedroUser = userRepository.findById(pedroUserId).orElseThrow();
+        pedroUser.deactivate();
+        userRepository.saveAndFlush(pedroUser);
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, pedroStudentAId, "training-goal")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trainingGoal\":\"Bloqueado Conta\"}"))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}", pedroStudentAId),
+                                anaToken,
+                                academyAId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trainingGoal").value("Resistência inicial"));
+
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/training-goal", lucasStudentAId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trainingGoal\":\"Anon\"}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        lucasToken, academyAId, lucasStudentAId, "training-goal")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trainingGoal\":\"Proprio Aluno\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/training-goal", lucasStudentAId)
+                                .header("Authorization", "Bearer " + adminToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trainingGoal\":\"Admin Global\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/training-goal", lucasStudentAId)
+                                .header("Authorization", "Bearer " + anaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trainingGoal\":\"Ambiguo\"}"))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentBId, "training-goal")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trainingGoal\":\"Cruzado\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+
+        mockMvc.perform(
+                        patch("/api/v1/admin/academies/{id}/deactivate", academyBId)
+                                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyBId, lucasStudentBId, "training-goal")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trainingGoal\":\"Academia Inativa\"}"))
+                .andExpect(status().isForbidden());
+
+        String logs = output.getOut().substring(logBaseline);
+        assertThat(logs)
+                .doesNotContain(adminPassword)
+                .doesNotContain(anaPassword)
+                .doesNotContain(lucasPassword)
+                .doesNotContain(adminToken)
+                .doesNotContain(anaToken)
+                .doesNotContain(lucasToken)
+                .doesNotContain(anaInvite)
+                .doesNotContain(lucasInvite)
+                .doesNotContain("Lucas Matriz")
+                .doesNotContain("Lucas Editado")
+                .doesNotContain("Lucas Retorno")
+                .doesNotContain("lucas@fit.com")
+                .doesNotContain("+55 11 97777-1111")
+                .doesNotContain("Pedro Pendente")
+                .doesNotContain("pedro@fit.com")
+                .doesNotContain("Hipertrofia e condicionamento")
+                .doesNotContain("Resistência inicial")
+                .doesNotContain("Força máxima")
+                .doesNotContain(rejectedMarker);
     }
 
     private MockHttpServletRequestBuilder authenticatedStudentsGet(String token, UUID academyId) {

@@ -35,8 +35,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Cadastro, pesquisa paginada, consulta, atualização cadastral e ciclo de vida de alunos restritos
- * a profissionais ativos no escopo da academia (ALU-01 a ALU-05).
+ * Cadastro, pesquisa paginada, consulta, atualização cadastral, objetivo de treino e ciclo de vida
+ * de alunos restritos a profissionais ativos no escopo da academia (ALU-01 a ALU-06).
  */
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -341,6 +341,53 @@ public class StudentController {
             @PathVariable UUID studentId,
             @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
         return studentService.reactivate(academyScope, actorId(authenticatedUser), studentId);
+    }
+
+    @PatchMapping("/{studentId}/training-goal")
+    @RequireAcademyProfessional
+    @Operation(
+            summary = "Registrar, atualizar ou limpar objetivo de treino do aluno",
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                            required = false,
+                            description =
+                                    "UUID da academia quando o profissional possui múltiplos"
+                                            + " vínculos ativos."))
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Objetivo de treino atualizado."),
+        @ApiResponse(
+                responseCode = "400",
+                description =
+                        "Identificador, objetivo de treino ou cabeçalho X-Academy-Id inválidos.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token Bearer ausente ou inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description =
+                        "Acesso restrito a profissional ativo na academia selecionada (ou"
+                                + " academia desativada).",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "404",
+                description = "Aluno não encontrado.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description =
+                        "Vínculo de aluno inativo, conta de usuário desativada ou escopo ambíguo"
+                                + " sem X-Academy-Id (academia desativada no escopo retorna 403).",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public StudentResponse updateTrainingGoal(
+            @Parameter(hidden = true) AcademyScope academyScope,
+            @PathVariable UUID studentId,
+            @Valid @RequestBody UpdateStudentTrainingGoalRequest request) {
+        return studentService.updateTrainingGoal(academyScope, studentId, request.toCommand());
     }
 
     private static UUID actorId(AuthenticatedUser authenticatedUser) {
