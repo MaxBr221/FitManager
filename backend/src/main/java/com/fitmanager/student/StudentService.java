@@ -23,8 +23,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Casos de uso de cadastro, consulta, pesquisa paginada, atualização cadastral, objetivo de treino
- * e ciclo de vida de alunos dentro do escopo autenticado de uma academia (ALU-01 a ALU-06).
+ * Casos de uso de cadastro, consulta, pesquisa paginada, atualização cadastral, objetivo e
+ * contexto de treino e ciclo de vida de alunos dentro do escopo autenticado de uma academia (ALU-01
+ * a ALU-07).
  */
 @Service
 @Transactional
@@ -133,6 +134,21 @@ public class StudentService {
                 command,
                 student ->
                         student.updateTrainingGoal(command.trainingGoal(), Instant.now(clock)));
+    }
+
+    public StudentResponse updateTrainingContext(
+            AcademyScope scope, UUID studentId, UpdateStudentTrainingContextCommand command) {
+        return editStudent(
+                scope,
+                studentId,
+                "Apenas profissionais ativos da academia podem atualizar contexto de treino.",
+                command,
+                student ->
+                        student.updateTrainingContext(
+                                command.experienceLevel(),
+                                command.availability(),
+                                command.observations(),
+                                Instant.now(clock)));
     }
 
     private StudentResponse editStudent(

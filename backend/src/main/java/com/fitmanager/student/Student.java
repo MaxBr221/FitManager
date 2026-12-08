@@ -3,6 +3,8 @@ package com.fitmanager.student;
 import com.fitmanager.common.validation.DomainText;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -18,6 +20,8 @@ public class Student {
     public static final int MAX_EMAIL_LENGTH = DomainText.MAX_EMAIL_LENGTH;
     public static final int MAX_PHONE_LENGTH = DomainText.MAX_PHONE_LENGTH;
     public static final int MAX_TRAINING_GOAL_LENGTH = 200;
+    public static final int MAX_AVAILABILITY_LENGTH = 200;
+    public static final int MAX_OBSERVATIONS_LENGTH = 1000;
     public static final String EMAIL_REGEX = DomainText.EMAIL_REGEX;
 
     @Id
@@ -44,6 +48,16 @@ public class Student {
 
     @Column(name = "training_goal", length = MAX_TRAINING_GOAL_LENGTH)
     private String trainingGoal;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "experience_level", length = 20)
+    private ExperienceLevel experienceLevel;
+
+    @Column(name = "availability", length = MAX_AVAILABILITY_LENGTH)
+    private String availability;
+
+    @Column(name = "observations", length = MAX_OBSERVATIONS_LENGTH)
+    private String observations;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -122,6 +136,20 @@ public class Student {
         this.updatedAt = now;
     }
 
+    public void updateTrainingContext(
+            ExperienceLevel experienceLevel,
+            String availability,
+            String observations,
+            Instant now) {
+        Objects.requireNonNull(now, "now não pode ser nulo.");
+        String normalizedAvailability = normalizeAvailability(availability);
+        String normalizedObservations = normalizeObservations(observations);
+        this.experienceLevel = experienceLevel;
+        this.availability = normalizedAvailability;
+        this.observations = normalizedObservations;
+        this.updatedAt = now;
+    }
+
     public static String normalizeName(String rawName) {
         return DomainText.requireNonBlankWithMaxLength(
                 rawName,
@@ -148,6 +176,20 @@ public class Student {
                 rawTrainingGoal,
                 MAX_TRAINING_GOAL_LENGTH,
                 "Objetivo de treino deve ter no máximo 200 caracteres.");
+    }
+
+    public static String normalizeAvailability(String rawAvailability) {
+        return DomainText.normalizeOptionalWithMaxLength(
+                rawAvailability,
+                MAX_AVAILABILITY_LENGTH,
+                "Disponibilidade deve ter no máximo 200 caracteres.");
+    }
+
+    public static String normalizeObservations(String rawObservations) {
+        return DomainText.normalizeOptionalWithMaxLength(
+                rawObservations,
+                MAX_OBSERVATIONS_LENGTH,
+                "Observações devem ter no máximo 1000 caracteres.");
     }
 
     public UUID getId() {
@@ -180,6 +222,18 @@ public class Student {
 
     public String getTrainingGoal() {
         return trainingGoal;
+    }
+
+    public ExperienceLevel getExperienceLevel() {
+        return experienceLevel;
+    }
+
+    public String getAvailability() {
+        return availability;
+    }
+
+    public String getObservations() {
+        return observations;
     }
 
     public Instant getCreatedAt() {

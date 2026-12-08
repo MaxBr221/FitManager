@@ -1,6 +1,7 @@
 package com.fitmanager.student;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
@@ -36,7 +37,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -56,6 +59,7 @@ class StudentIntegrationTest {
     @Autowired private UserRepository userRepository;
     @Autowired private AcademyRepository academyRepository;
     @Autowired private PasswordEncoder passwordEncoder;
+    @Autowired private JdbcTemplate jdbcTemplate;
 
     @MockitoSpyBean private AdministrativeAuditEventRepository auditEventRepository;
     @MockitoSpyBean private StudentRepository studentRepository;
@@ -78,7 +82,7 @@ class StudentIntegrationTest {
         int logBaseline = output.getOut().length();
         assertThat(flyway.info().applied())
                 .extracting(m -> m.getVersion().getVersion())
-                .contains("1", "2", "3", "4", "5", "6", "7", "8");
+                .contains("1", "2", "3", "4", "5", "6", "7", "8", "9");
 
         String adminPassword = "AdminPassword!2026";
         String anaPassword = "AnaPassword!2026";
@@ -1566,6 +1570,413 @@ class StudentIntegrationTest {
                 .doesNotContain("Resistência inicial")
                 .doesNotContain("Força máxima")
                 .doesNotContain(rejectedMarker);
+    }
+
+    @Test
+    void updatesClearsAndPreservesStudentTrainingContextWithIsolationAndSecurity(
+            CapturedOutput output) throws Exception {
+        int logBaseline = output.getOut().length();
+        String adminPassword = "AdminPassword!2026";
+        String anaPassword = "AnaPassword!2026";
+        String lucasPassword = "LucasPassword!2026";
+
+        String adminToken = registerAdminAndLogin(adminPassword);
+        UUID academyAId = createAcademy(adminToken, "{\"name\":\"FitManager Matriz\"}");
+        UUID academyBId = createAcademy(adminToken, "{\"name\":\"FitManager Filial\"}");
+
+        JsonNode anaLink = linkProfessional(adminToken, academyAId, "Ana Souza", "ana@fit.com");
+        String anaInvite = anaLink.path("activationToken").asText();
+        String anaToken = activateAndLogin("ana@fit.com", anaInvite, anaPassword);
+        linkProfessional(adminToken, academyBId, "Ana Souza", "ana@fit.com");
+
+        JsonNode lucasANode =
+                registerStudent(
+                        anaToken,
+                        academyAId,
+                        "{\"name\":\"Lucas Matriz\",\"email\":\"lucas@fit.com\","
+                                + "\"phone\":\"+55 11 97777-1111\"}");
+        UUID lucasStudentAId = UUID.fromString(lucasANode.path("studentId").asText());
+        String lucasInvite = lucasANode.path("activationToken").asText();
+        String lucasToken = activateAndLogin("lucas@fit.com", lucasInvite, lucasPassword);
+
+        JsonNode lucasBNode =
+                registerStudent(
+                        anaToken,
+                        academyBId,
+                        "{\"name\":\"Lucas Filial\",\"email\":\"lucas@fit.com\"}");
+        UUID lucasStudentBId = UUID.fromString(lucasBNode.path("studentId").asText());
+
+        JsonNode pedroANode =
+                registerStudent(
+                        anaToken,
+                        academyAId,
+                        "{\"name\":\"Pedro Pendente\",\"email\":\"pedro@fit.com\"}");
+        UUID pedroStudentAId = UUID.fromString(pedroANode.path("studentId").asText());
+        UUID pedroUserId = UUID.fromString(pedroANode.path("userId").asText());
+
+        // 1. Inicia nulo, grava em ativo (INTERMEDIATE) e pendente (BEGINNER) com trim, sem V5 e sem vazar para Academia B
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}", lucasStudentAId),
+                                anaToken,
+                                academyAId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.experienceLevel").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.availability").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.observations").value(Matchers.nullValue()));
+
+        long auditsBeforeContextUpdates = auditEventRepository.count();
+
+        MvcResult setContextResult =
+                mockMvc.perform(
+                                authenticatedStudentPatch(
+                                                anaToken,
+                                                academyAId,
+                                                lucasStudentAId,
+                                                "training-context")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {
+                                                  "experienceLevel": "INTERMEDIATE",
+                                                  "availability": "  Seg/Qua/Sex 18h-19h  ",
+                                                  "observations": "  Histórico de tendinite patelar leve  "
+                                                }
+                                                """))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.studentId").value(lucasStudentAId.toString()))
+                        .andExpect(jsonPath("$.name").value("Lucas Matriz"))
+                        .andExpect(jsonPath("$.experienceLevel").value("INTERMEDIATE"))
+                        .andExpect(jsonPath("$.availability").value("Seg/Qua/Sex 18h-19h"))
+                        .andExpect(
+                                jsonPath("$.observations")
+                                        .value("Histórico de tendinite patelar leve"))
+                        .andReturn();
+        JsonNode setContextJson =
+                objectMapper.readTree(setContextResult.getResponse().getContentAsString());
+        assertThat(Instant.parse(setContextJson.path("updatedAt").asText()))
+                .isAfter(Instant.parse(setContextJson.path("createdAt").asText()));
+
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, pedroStudentAId, "training-context")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"experienceLevel\":\"BEGINNER\","
+                                                + "\"availability\":\"Sábados manhã\","
+                                                + "\"observations\":\"Primeira vivência em"
+                                                + " musculação\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.experienceLevel").value("BEGINNER"))
+                .andExpect(jsonPath("$.availability").value("Sábados manhã"))
+                .andExpect(
+                        jsonPath("$.observations")
+                                .value("Primeira vivência em musculação"))
+                .andExpect(jsonPath("$.userStatus").value("PENDING_ACTIVATION"));
+
+        assertThat(auditEventRepository.count()).isEqualTo(auditsBeforeContextUpdates);
+
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}", lucasStudentBId),
+                                anaToken,
+                                academyBId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.experienceLevel").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.availability").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.observations").value(Matchers.nullValue()));
+
+        // Visível em GET /{id} e GET /students (ALU-03 / ALU-04)
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}", lucasStudentAId),
+                                anaToken,
+                                academyAId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.experienceLevel").value("INTERMEDIATE"))
+                .andExpect(jsonPath("$.availability").value("Seg/Qua/Sex 18h-19h"))
+                .andExpect(
+                        jsonPath("$.observations")
+                                .value("Histórico de tendinite patelar leve"));
+        mockMvc.perform(authenticatedStudentsGet(anaToken, academyAId).param("q", "Lucas Matriz"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].experienceLevel").value("INTERMEDIATE"))
+                .andExpect(jsonPath("$.items[0].availability").value("Seg/Qua/Sex 18h-19h"))
+                .andExpect(
+                        jsonPath("$.items[0].observations")
+                                .value("Histórico de tendinite patelar leve"));
+
+        // 2. Preservação mútua entre ALU-02 (PUT), ALU-06 (training-goal), ALU-05 e ALU-01 (recadastro)
+        mockMvc.perform(
+                        authenticatedRequest(
+                                        put("/api/v1/students/{id}", lucasStudentAId),
+                                        anaToken,
+                                        academyAId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Lucas Editado\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.experienceLevel").value("INTERMEDIATE"))
+                .andExpect(jsonPath("$.availability").value("Seg/Qua/Sex 18h-19h"))
+                .andExpect(
+                        jsonPath("$.observations")
+                                .value("Histórico de tendinite patelar leve"));
+
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentAId, "training-goal")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trainingGoal\":\"Hipertrofia segura\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trainingGoal").value("Hipertrofia segura"))
+                .andExpect(jsonPath("$.experienceLevel").value("INTERMEDIATE"))
+                .andExpect(jsonPath("$.availability").value("Seg/Qua/Sex 18h-19h"))
+                .andExpect(
+                        jsonPath("$.observations")
+                                .value("Histórico de tendinite patelar leve"));
+
+        mockMvc.perform(authenticatedStudentPatch(anaToken, academyAId, lucasStudentAId, "deactivate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false))
+                .andExpect(jsonPath("$.experienceLevel").value("INTERMEDIATE"))
+                .andExpect(jsonPath("$.availability").value("Seg/Qua/Sex 18h-19h"))
+                .andExpect(
+                        jsonPath("$.observations")
+                                .value("Histórico de tendinite patelar leve"));
+
+        // Leitura histórica mantém contexto enquanto vínculo inativo bloqueia alteração (422)
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}", lucasStudentAId),
+                                anaToken,
+                                academyAId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.experienceLevel").value("INTERMEDIATE"));
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentAId, "training-context")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"experienceLevel\":\"ADVANCED\"}"))
+                .andExpect(status().isUnprocessableEntity());
+        assertThat(studentRepository.findById(lucasStudentAId).orElseThrow().getExperienceLevel())
+                .isEqualTo(ExperienceLevel.INTERMEDIATE);
+
+        // Recadastro (ALU-01) de vínculo inativo preserva ALU-07
+        registerStudent(
+                anaToken,
+                academyAId,
+                "{\"name\":\"Lucas Retorno\",\"email\":\"lucas@fit.com\","
+                        + "\"phone\":\"+55 11 96666-0000\"}");
+        Student lucasAfterReenroll = studentRepository.findById(lucasStudentAId).orElseThrow();
+        assertThat(lucasAfterReenroll.getExperienceLevel()).isEqualTo(ExperienceLevel.INTERMEDIATE);
+        assertThat(lucasAfterReenroll.getAvailability()).isEqualTo("Seg/Qua/Sex 18h-19h");
+        assertThat(lucasAfterReenroll.getObservations())
+                .isEqualTo("Histórico de tendinite patelar leve");
+
+        mockMvc.perform(authenticatedStudentPatch(anaToken, academyAId, lucasStudentAId, "deactivate"))
+                .andExpect(status().isOk());
+        mockMvc.perform(authenticatedStudentPatch(anaToken, academyAId, lucasStudentAId, "reactivate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.experienceLevel").value("INTERMEDIATE"))
+                .andExpect(jsonPath("$.trainingGoal").value("Hipertrofia segura"));
+
+        // Limite exato 200/1000 com ADVANCED + preservação de trainingGoal, seguido de limpeza
+        String exactAvailability = "d".repeat(Student.MAX_AVAILABILITY_LENGTH);
+        String exactObservations = "n".repeat(Student.MAX_OBSERVATIONS_LENGTH);
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentAId, "training-context")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"experienceLevel\":\"ADVANCED\","
+                                                + "\"availability\":\"  "
+                                                + exactAvailability
+                                                + "  \",\"observations\":\"  "
+                                                + exactObservations
+                                                + "  \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trainingGoal").value("Hipertrofia segura"))
+                .andExpect(jsonPath("$.experienceLevel").value("ADVANCED"))
+                .andExpect(jsonPath("$.availability").value(exactAvailability))
+                .andExpect(jsonPath("$.observations").value(exactObservations));
+
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentAId, "training-context")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"experienceLevel\":null,\"availability\":\"   \","
+                                                + "\"observations\":\"   \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trainingGoal").value("Hipertrofia segura"))
+                .andExpect(jsonPath("$.experienceLevel").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.availability").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.observations").value(Matchers.nullValue()));
+
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentAId, "training-context")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"experienceLevel\":\"BEGINNER\","
+                                                + "\"availability\":\"Noite\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.experienceLevel").value("BEGINNER"));
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentAId, "training-context")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.experienceLevel").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.availability").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.observations").value(Matchers.nullValue()));
+
+        // 3. Validações, UserStatus.INACTIVE (422 + leitura), segurança (401/403/422), cross-academy (404) e logs limpos
+        String rejectedAvailabilityMarker = "SegredoDisp201";
+        String rejectedObservationsMarker = "SegredoObs1001";
+        MvcResult validationResult =
+                mockMvc.perform(
+                                authenticatedStudentPatch(
+                                                anaToken,
+                                                academyAId,
+                                                lucasStudentAId,
+                                                "training-context")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"availability\":\""
+                                                        + rejectedAvailabilityMarker
+                                                        + "x".repeat(200)
+                                                        + "\",\"observations\":\""
+                                                        + rejectedObservationsMarker
+                                                        + "y".repeat(1000)
+                                                        + "\"}"))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(
+                                content()
+                                        .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                        .andExpect(jsonPath("$.errors.length()").value(2))
+                        .andReturn();
+        assertThat(validationResult.getResponse().getContentAsString())
+                .doesNotContain("rejectedValue")
+                .doesNotContain(rejectedAvailabilityMarker)
+                .doesNotContain(rejectedObservationsMarker);
+
+        MvcResult invalidEnumResult =
+                mockMvc.perform(
+                                authenticatedStudentPatch(
+                                                anaToken,
+                                                academyAId,
+                                                lucasStudentAId,
+                                                "training-context")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"experienceLevel\":\"PRO_ATHLETE\"}"))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(
+                                content()
+                                        .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                        .andReturn();
+        assertThat(invalidEnumResult.getResponse().getContentAsString())
+                .doesNotContain("PRO_ATHLETE");
+
+        assertThatThrownBy(
+                        () ->
+                                jdbcTemplate.update(
+                                        "UPDATE students SET experience_level = 'PRO_ATHLETE'"
+                                                + " WHERE id = ?",
+                                        lucasStudentAId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        User pedroUser = userRepository.findById(pedroUserId).orElseThrow();
+        pedroUser.deactivate();
+        userRepository.saveAndFlush(pedroUser);
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, pedroStudentAId, "training-context")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"experienceLevel\":\"ADVANCED\"}"))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        authenticatedRequest(
+                                get("/api/v1/students/{id}", pedroStudentAId),
+                                anaToken,
+                                academyAId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.experienceLevel").value("BEGINNER"))
+                .andExpect(jsonPath("$.availability").value("Sábados manhã"))
+                .andExpect(
+                        jsonPath("$.observations")
+                                .value("Primeira vivência em musculação"));
+
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/training-context", lucasStudentAId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"experienceLevel\":\"BEGINNER\"}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        lucasToken,
+                                        academyAId,
+                                        lucasStudentAId,
+                                        "training-context")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"experienceLevel\":\"BEGINNER\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/training-context", lucasStudentAId)
+                                .header("Authorization", "Bearer " + adminToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"experienceLevel\":\"BEGINNER\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/training-context", lucasStudentAId)
+                                .header("Authorization", "Bearer " + anaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"experienceLevel\":\"BEGINNER\"}"))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyAId, lucasStudentBId, "training-context")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"experienceLevel\":\"BEGINNER\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+
+        mockMvc.perform(
+                        patch("/api/v1/admin/academies/{id}/deactivate", academyBId)
+                                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        authenticatedStudentPatch(
+                                        anaToken, academyBId, lucasStudentBId, "training-context")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"experienceLevel\":\"BEGINNER\"}"))
+                .andExpect(status().isForbidden());
+
+        String logs = output.getOut().substring(logBaseline);
+        assertThat(logs)
+                .doesNotContain(adminPassword)
+                .doesNotContain(anaPassword)
+                .doesNotContain(lucasPassword)
+                .doesNotContain(adminToken)
+                .doesNotContain(anaToken)
+                .doesNotContain(lucasToken)
+                .doesNotContain(anaInvite)
+                .doesNotContain(lucasInvite)
+                .doesNotContain("Lucas Matriz")
+                .doesNotContain("Lucas Editado")
+                .doesNotContain("Lucas Retorno")
+                .doesNotContain("lucas@fit.com")
+                .doesNotContain("+55 11 97777-1111")
+                .doesNotContain("Pedro Pendente")
+                .doesNotContain("pedro@fit.com")
+                .doesNotContain("Seg/Qua/Sex 18h-19h")
+                .doesNotContain("Histórico de tendinite patelar leve")
+                .doesNotContain("Sábados manhã")
+                .doesNotContain("Primeira vivência em musculação")
+                .doesNotContain("Hipertrofia segura")
+                .doesNotContain(rejectedAvailabilityMarker)
+                .doesNotContain(rejectedObservationsMarker)
+                .doesNotContain("PRO_ATHLETE");
     }
 
     private MockHttpServletRequestBuilder authenticatedStudentsGet(String token, UUID academyId) {

@@ -596,6 +596,9 @@ class StudentServiceTest {
                         "ana@fitmanager.com",
                         "+55 11 99999-0001",
                         null,
+                        null,
+                        null,
+                        null,
                         true,
                         UserStatus.ACTIVE,
                         FIXED_NOW.minusSeconds(300),
@@ -611,6 +614,9 @@ class StudentServiceTest {
                         "bruno@fitmanager.com",
                         null,
                         null,
+                        null,
+                        null,
+                        null,
                         true,
                         UserStatus.PENDING_ACTIVATION,
                         FIXED_NOW.minusSeconds(200),
@@ -624,6 +630,9 @@ class StudentServiceTest {
                         academyId,
                         "Carlos Inativo",
                         "carlos@fitmanager.com",
+                        null,
+                        null,
+                        null,
                         null,
                         null,
                         false,
@@ -736,6 +745,9 @@ class StudentServiceTest {
                         "Lucas Silva",
                         "lucas@fit.com",
                         "+55 11 98888-1111",
+                        null,
+                        null,
+                        null,
                         null,
                         true,
                         UserStatus.ACTIVE,
@@ -1162,6 +1174,252 @@ class StudentServiceTest {
                 .hasMessage("Academia inativa não permite alterar alunos.");
 
         // 1 updateTrainingGoal + 1 update + 1 register + 3 updateTrainingGoal = 6 saves (guardas 422 não salvam)
+        verify(studentRepository, times(6)).save(any(Student.class));
+    }
+
+    @Test
+    void updatesClearsAndPreservesTrainingContextEnforcingGuardsAndMasking() {
+        Academy activeAcademy =
+                Academy.create(
+                        "Academia Centro", null, null, null, FIXED_NOW.minusSeconds(3600));
+        UUID academyId = activeAcademy.getId();
+        AcademyScope professionalScope =
+                new AcademyScope(academyId, Set.of(MembershipRole.PROFESSIONAL));
+        AcademyScope studentScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
+
+        User studentUser =
+                User.createActive(
+                        "Lucas Silva",
+                        "lucas@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership membership =
+                UserAcademyMembership.grant(
+                        studentUser,
+                        activeAcademy,
+                        MembershipRole.STUDENT,
+                        FIXED_NOW.minusSeconds(1800));
+        Instant createdAt = FIXED_NOW.minusSeconds(1800);
+        Student student =
+                Student.register(
+                        academyId,
+                        membership.getId(),
+                        studentUser.getId(),
+                        "Lucas Silva",
+                        "lucas@fitmanager.com",
+                        "+55 11 98888-1111",
+                        createdAt);
+        assertThat(student.getExperienceLevel()).isNull();
+        assertThat(student.getAvailability()).isNull();
+        assertThat(student.getObservations()).isNull();
+
+        UpdateStudentTrainingContextCommand contextCommand =
+                new UpdateStudentTrainingContextCommand(
+                        ExperienceLevel.INTERMEDIATE,
+                        "  Seg/Qua/Sex 18h-19h  ",
+                        "  Tendinite leve no joelho direito  ");
+        assertThat(contextCommand.experienceLevel()).isEqualTo(ExperienceLevel.INTERMEDIATE);
+        assertThat(contextCommand.availability()).isEqualTo("Seg/Qua/Sex 18h-19h");
+        assertThat(contextCommand.observations()).isEqualTo("Tendinite leve no joelho direito");
+        assertThat(contextCommand.toString())
+                .doesNotContain("INTERMEDIATE")
+                .doesNotContain("Seg/Qua/Sex 18h-19h")
+                .doesNotContain("Tendinite leve no joelho direito");
+
+        UpdateStudentTrainingContextCommand blankCommand =
+                new UpdateStudentTrainingContextCommand(null, "   ", "   ");
+        assertThat(blankCommand.experienceLevel()).isNull();
+        assertThat(blankCommand.availability()).isNull();
+        assertThat(blankCommand.observations()).isNull();
+
+        String exactAvailability = "a".repeat(Student.MAX_AVAILABILITY_LENGTH);
+        String exactObservations = "o".repeat(Student.MAX_OBSERVATIONS_LENGTH);
+        UpdateStudentTrainingContextCommand exactCommand =
+                new UpdateStudentTrainingContextCommand(
+                        ExperienceLevel.ADVANCED, exactAvailability, exactObservations);
+        assertThat(exactCommand.availability()).isEqualTo(exactAvailability);
+        assertThat(exactCommand.observations()).isEqualTo(exactObservations);
+
+        assertThatThrownBy(
+                        () ->
+                                new UpdateStudentTrainingContextCommand(
+                                        ExperienceLevel.BEGINNER,
+                                        "a".repeat(Student.MAX_AVAILABILITY_LENGTH + 1),
+                                        "Observação válida"))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Disponibilidade deve ter no máximo 200 caracteres.");
+        assertThatThrownBy(
+                        () ->
+                                new UpdateStudentTrainingContextCommand(
+                                        ExperienceLevel.BEGINNER,
+                                        "Disponibilidade válida",
+                                        "o".repeat(Student.MAX_OBSERVATIONS_LENGTH + 1)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Observações devem ter no máximo 1000 caracteres.");
+        assertThatThrownBy(
+                        () ->
+                                student.updateTrainingContext(
+                                        ExperienceLevel.BEGINNER,
+                                        "Disponibilidade",
+                                        "o".repeat(Student.MAX_OBSERVATIONS_LENGTH + 1),
+                                        FIXED_NOW))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThat(student.getExperienceLevel()).isNull();
+        assertThat(student.getAvailability()).isNull();
+        assertThat(student.getObservations()).isNull();
+        assertThatThrownBy(
+                        () ->
+                                student.updateTrainingContext(
+                                        ExperienceLevel.BEGINNER, "Seg/Qua", "Obs", null))
+                .isInstanceOf(NullPointerException.class);
+
+        assertThatThrownBy(
+                        () -> service.updateTrainingContext(null, student.getId(), contextCommand))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(
+                        () -> service.updateTrainingContext(professionalScope, null, contextCommand))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(
+                        () -> service.updateTrainingContext(professionalScope, student.getId(), null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.updateTrainingContext(
+                                        studentScope, student.getId(), contextCommand))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage(
+                        "Apenas profissionais ativos da academia podem atualizar contexto de"
+                                + " treino.");
+        verifyNoInteractions(studentRepository, membershipRepository, auditService);
+
+        UUID missingId = UUID.randomUUID();
+        when(studentRepository.findByIdAndAcademyId(missingId, academyId))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(
+                        () ->
+                                service.updateTrainingContext(
+                                        professionalScope, missingId, contextCommand))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Aluno não encontrado.");
+
+        when(studentRepository.findByIdAndAcademyId(student.getId(), academyId))
+                .thenReturn(Optional.of(student));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        membership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(membership));
+        when(studentRepository.save(any(Student.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        StudentResponse updated =
+                service.updateTrainingContext(professionalScope, student.getId(), contextCommand);
+        assertThat(updated.experienceLevel()).isEqualTo(ExperienceLevel.INTERMEDIATE);
+        assertThat(updated.availability()).isEqualTo("Seg/Qua/Sex 18h-19h");
+        assertThat(updated.observations()).isEqualTo("Tendinite leve no joelho direito");
+        assertThat(updated.updatedAt()).isEqualTo(FIXED_NOW);
+        assertThat(updated.name()).isEqualTo("Lucas Silva");
+        assertThat(updated.toString())
+                .doesNotContain("INTERMEDIATE")
+                .doesNotContain("Seg/Qua/Sex 18h-19h")
+                .doesNotContain("Tendinite leve no joelho direito");
+        verifyNoInteractions(auditService);
+
+        // Preservação pelos serviços ALU-02, ALU-06, ALU-05 e ALU-01 recadastro
+        StudentResponse afterEdit =
+                service.update(
+                        professionalScope,
+                        student.getId(),
+                        new UpdateStudentCommand("Lucas Editado", null));
+        assertThat(afterEdit.experienceLevel()).isEqualTo(ExperienceLevel.INTERMEDIATE);
+        assertThat(afterEdit.availability()).isEqualTo("Seg/Qua/Sex 18h-19h");
+        assertThat(afterEdit.observations()).isEqualTo("Tendinite leve no joelho direito");
+
+        StudentResponse afterGoal =
+                service.updateTrainingGoal(
+                        professionalScope,
+                        student.getId(),
+                        new UpdateStudentTrainingGoalCommand("Hipertrofia"));
+        assertThat(afterGoal.trainingGoal()).isEqualTo("Hipertrofia");
+        assertThat(afterGoal.experienceLevel()).isEqualTo(ExperienceLevel.INTERMEDIATE);
+        assertThat(afterGoal.availability()).isEqualTo("Seg/Qua/Sex 18h-19h");
+        assertThat(afterGoal.observations()).isEqualTo("Tendinite leve no joelho direito");
+
+        StudentResponse afterReapply =
+                service.updateTrainingContext(professionalScope, student.getId(), blankCommand);
+        assertThat(afterReapply.trainingGoal()).isEqualTo("Hipertrofia");
+        assertThat(afterReapply.experienceLevel()).isNull();
+        assertThat(afterReapply.availability()).isNull();
+        assertThat(afterReapply.observations()).isNull();
+
+        service.updateTrainingContext(professionalScope, student.getId(), exactCommand);
+        StudentResponse afterDeactivate =
+                service.deactivate(professionalScope, ACTOR_ID, student.getId());
+        assertThat(afterDeactivate.active()).isFalse();
+        assertThat(afterDeactivate.experienceLevel()).isEqualTo(ExperienceLevel.ADVANCED);
+        assertThat(afterDeactivate.availability()).isEqualTo(exactAvailability);
+        assertThat(afterDeactivate.observations()).isEqualTo(exactObservations);
+
+        StudentResponse afterReactivate =
+                service.reactivate(professionalScope, ACTOR_ID, student.getId());
+        assertThat(afterReactivate.active()).isTrue();
+        assertThat(afterReactivate.experienceLevel()).isEqualTo(ExperienceLevel.ADVANCED);
+        assertThat(afterReactivate.availability()).isEqualTo(exactAvailability);
+        assertThat(afterReactivate.observations()).isEqualTo(exactObservations);
+
+        membership.deactivate(FIXED_NOW);
+        ProvisionAccessResult reenrolled =
+                new ProvisionAccessResult(
+                        studentUser.getId(),
+                        academyId,
+                        membership.getId(),
+                        MembershipRole.STUDENT,
+                        UserStatus.ACTIVE,
+                        false,
+                        null,
+                        null);
+        when(accessProvisioningService.provisionInAcademy(
+                        professionalScope,
+                        ACTOR_ID,
+                        new ProvisionAcademyAccessCommand(
+                                "Lucas Retorno", "lucas@fitmanager.com", MembershipRole.STUDENT)))
+                .thenReturn(reenrolled);
+        when(studentRepository.findByMembershipIdAndAcademyId(membership.getId(), academyId))
+                .thenReturn(Optional.of(student));
+        service.register(
+                professionalScope,
+                ACTOR_ID,
+                new RegisterStudentCommand("Lucas Retorno", "lucas@fitmanager.com", "11999990000"));
+        assertThat(student.getExperienceLevel()).isEqualTo(ExperienceLevel.ADVANCED);
+        assertThat(student.getAvailability()).isEqualTo(exactAvailability);
+        assertThat(student.getObservations()).isEqualTo(exactObservations);
+        membership.reactivate(FIXED_NOW);
+
+        // Guardas 422 nunca chamam save
+        membership.deactivate(FIXED_NOW);
+        assertThatThrownBy(
+                        () ->
+                                service.updateTrainingContext(
+                                        professionalScope, student.getId(), contextCommand))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Vínculo de aluno inativo não pode ser editado.");
+
+        membership.reactivate(FIXED_NOW);
+        studentUser.deactivate();
+        assertThatThrownBy(
+                        () ->
+                                service.updateTrainingContext(
+                                        professionalScope, student.getId(), contextCommand))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Conta desativada não pode ser editada.");
+
+        studentUser.reactivate();
+        activeAcademy.deactivate(FIXED_NOW);
+        assertThatThrownBy(
+                        () ->
+                                service.updateTrainingContext(
+                                        professionalScope, student.getId(), contextCommand))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Academia inativa não permite alterar alunos.");
+
+        // 1 updateTrainingContext + 1 update + 1 updateTrainingGoal + 2 updateTrainingContext + 1 register = 6 saves
         verify(studentRepository, times(6)).save(any(Student.class));
     }
 }

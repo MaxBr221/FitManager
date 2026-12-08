@@ -358,8 +358,25 @@ uma vez.
     /api/v1/students/{studentId}/training-goal` em `StudentController`
     sob `@RequireAcademyProfessional` com `X-Academy-Id` opcional e suíte
     unitária, `@WebMvcTest` e Testcontainers PostgreSQL validada.)*
--   [ ] ALU-07 (P1) Registrar nível de experiência, disponibilidade e
-    observações relevantes.
+-   [x] ALU-07 (P1) Registrar nível de experiência, disponibilidade e
+    observações relevantes. *(Concluído em 2026-12-08 — criada migration
+    Flyway imutável `V9` adicionando em `students` as colunas opcionais
+    `experience_level VARCHAR(20)` (com constraint `CHECK` para `BEGINNER`,
+    `INTERMEDIATE` e `ADVANCED`), `availability VARCHAR(200)` e
+    `observations VARCHAR(1000)`, criado o enum `ExperienceLevel`
+    (`@Enumerated(EnumType.STRING)`), estendida a entidade `Student` com
+    normalização atômica e `updateTrainingContext` em `Clock` UTC,
+    atualizados `StudentResponse` (ocultando conteúdo em `toString()`) e a
+    projeção JPQL de `StudentRepositoryImpl` sem N+1, criados
+    `UpdateStudentTrainingContextRequest`/`Command` com remoção via
+    `null`/em branco e mascaramento em `toString()`, implementado
+    `StudentService.updateTrainingContext` reutilizando `editStudent` com
+    guardas `422` para vínculo/`UserStatus.INACTIVE`/academia inativos,
+    preservação mútua em `ALU-01`/`ALU-02`/`ALU-05`/`ALU-06` e sem eventos
+    `V5`, adicionado `PATCH /api/v1/students/{studentId}/training-context`
+    em `StudentController` sob `@RequireAcademyProfessional` com
+    `X-Academy-Id` opcional e suíte unitária, `@WebMvcTest` e
+    Testcontainers PostgreSQL validada.)*
 -   [ ] ALU-08 (P1) Disponibilizar perfil do aluno.
 -   [ ] ALU-09 (P0) Permitir que o aluno consulte seus próprios dados
     básicos.

@@ -284,8 +284,13 @@ class StudentControllerTest {
                 .doesNotContain(rejectedSearchMarker);
         assertThat(output.getOut().substring(logBaseline)).doesNotContain(rejectedSearchMarker);
 
-        for (String action : List.of("deactivate", "reactivate", "training-goal")) {
-            String payload = "training-goal".equals(action) ? "{\"trainingGoal\":\"Força\"}" : null;
+        for (String action : List.of("deactivate", "reactivate", "training-goal", "training-context")) {
+            String payload =
+                    switch (action) {
+                        case "training-goal" -> "{\"trainingGoal\":\"Força\"}";
+                        case "training-context" -> "{\"experienceLevel\":\"BEGINNER\"}";
+                        default -> null;
+                    };
             mockMvc.perform(patchStudentRequest(action, anyStudentId.toString(), payload))
                     .andExpect(status().isUnauthorized())
                     .andExpect(
@@ -567,6 +572,9 @@ class StudentControllerTest {
                                 "lucas@fitmanager.com",
                                 "+55 11 98888-1111",
                                 null,
+                                null,
+                                null,
+                                null,
                                 true,
                                 UserStatus.PENDING_ACTIVATION,
                                 createdAt,
@@ -610,6 +618,9 @@ class StudentControllerTest {
                                 academyB.getId(),
                                 "Lucas Filial",
                                 "lucas@fitmanager.com",
+                                null,
+                                null,
+                                null,
                                 null,
                                 null,
                                 true,
@@ -727,6 +738,9 @@ class StudentControllerTest {
                         "ana.aluna@fitmanager.com",
                         "+55 11 98888-0001",
                         null,
+                        null,
+                        null,
+                        null,
                         true,
                         UserStatus.ACTIVE,
                         createdAt,
@@ -740,6 +754,9 @@ class StudentControllerTest {
                         academyA.getId(),
                         "Bruno Inativo",
                         "bruno.inativo@fitmanager.com",
+                        null,
+                        null,
+                        null,
                         null,
                         null,
                         false,
@@ -896,6 +913,9 @@ class StudentControllerTest {
                         "lucas.desativado@fitmanager.com",
                         "+55 11 97777-0001",
                         null,
+                        null,
+                        null,
+                        null,
                         false,
                         UserStatus.ACTIVE,
                         createdAt,
@@ -910,6 +930,9 @@ class StudentControllerTest {
                         "Lucas Desativado",
                         "lucas.desativado@fitmanager.com",
                         "+55 11 97777-0001",
+                        null,
+                        null,
+                        null,
                         null,
                         true,
                         UserStatus.ACTIVE,
@@ -1190,6 +1213,264 @@ class StudentControllerTest {
                 .doesNotContain("Resistência");
     }
 
+    @Test
+    void updatesAndClearsStudentTrainingContextEnforcingValidationAndSafeLogs(
+            CapturedOutput output) throws Exception {
+        int logBaseline = output.getOut().length();
+        Academy academyA = Academy.create("Academia A");
+        Academy academyB = Academy.create("Academia B");
+        Authentication professionalAuth = singleRoleAuth(academyA, MembershipRole.PROFESSIONAL);
+        Authentication multiAcademyAuth = multiAcademyAuth(academyA, academyB);
+
+        UUID studentId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        UUID membershipId = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        UUID userId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+        Instant createdAt = Instant.parse("2026-12-06T22:15:00Z");
+        Instant updatedAt = Instant.parse("2026-12-08T11:50:00Z");
+
+        AcademyScope scopeA =
+                new AcademyScope(academyA.getId(), Set.of(MembershipRole.PROFESSIONAL));
+        AcademyScope scopeB =
+                new AcademyScope(academyB.getId(), Set.of(MembershipRole.PROFESSIONAL));
+        when(studentService.updateTrainingContext(
+                        eq(scopeA),
+                        eq(studentId),
+                        eq(
+                                new UpdateStudentTrainingContextCommand(
+                                        ExperienceLevel.INTERMEDIATE,
+                                        "Seg/Qua/Sex 18h",
+                                        "Cirurgia antiga no ombro"))))
+                .thenReturn(
+                        trainingContextResponse(
+                                studentId,
+                                membershipId,
+                                userId,
+                                academyA.getId(),
+                                "Hipertrofia",
+                                ExperienceLevel.INTERMEDIATE,
+                                "Seg/Qua/Sex 18h",
+                                "Cirurgia antiga no ombro",
+                                createdAt,
+                                updatedAt));
+
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/training-context", studentId)
+                                .with(authentication(professionalAuth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "experienceLevel": "INTERMEDIATE",
+                                          "availability": "  Seg/Qua/Sex 18h  ",
+                                          "observations": "  Cirurgia antiga no ombro  "
+                                        }
+                                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.studentId").value(studentId.toString()))
+                .andExpect(jsonPath("$.trainingGoal").value("Hipertrofia"))
+                .andExpect(jsonPath("$.experienceLevel").value("INTERMEDIATE"))
+                .andExpect(jsonPath("$.availability").value("Seg/Qua/Sex 18h"))
+                .andExpect(jsonPath("$.observations").value("Cirurgia antiga no ombro"))
+                .andExpect(jsonPath("$.updatedAt").value(updatedAt.toString()));
+
+        String exact200 = "d".repeat(Student.MAX_AVAILABILITY_LENGTH);
+        String exact1000 = "n".repeat(Student.MAX_OBSERVATIONS_LENGTH);
+        when(studentService.updateTrainingContext(
+                        eq(scopeA),
+                        eq(studentId),
+                        eq(
+                                new UpdateStudentTrainingContextCommand(
+                                        ExperienceLevel.ADVANCED, exact200, exact1000))))
+                .thenReturn(
+                        trainingContextResponse(
+                                studentId,
+                                membershipId,
+                                userId,
+                                academyA.getId(),
+                                "Hipertrofia",
+                                ExperienceLevel.ADVANCED,
+                                exact200,
+                                exact1000,
+                                createdAt,
+                                updatedAt));
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/training-context", studentId)
+                                .with(authentication(professionalAuth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"experienceLevel\":\"ADVANCED\",\"availability\":\"  "
+                                                + exact200
+                                                + "  \",\"observations\":\"  "
+                                                + exact1000
+                                                + "  \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.experienceLevel").value("ADVANCED"))
+                .andExpect(jsonPath("$.availability").value(exact200))
+                .andExpect(jsonPath("$.observations").value(exact1000));
+
+        when(studentService.updateTrainingContext(
+                        eq(scopeB),
+                        eq(studentId),
+                        eq(new UpdateStudentTrainingContextCommand(null, null, null))))
+                .thenReturn(
+                        trainingContextResponse(
+                                studentId,
+                                membershipId,
+                                userId,
+                                academyB.getId(),
+                                null,
+                                null,
+                                null,
+                                null,
+                                createdAt,
+                                updatedAt));
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/training-context", studentId)
+                                .with(authentication(multiAcademyAuth))
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyB.getId().toString())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"experienceLevel\":null,\"availability\":\"   \","
+                                                + "\"observations\":\"   \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.academyId").value(academyB.getId().toString()))
+                .andExpect(jsonPath("$.experienceLevel").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.availability").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.observations").value(Matchers.nullValue()));
+
+        when(studentService.updateTrainingContext(
+                        eq(scopeA),
+                        eq(studentId),
+                        eq(new UpdateStudentTrainingContextCommand(null, null, null))))
+                .thenReturn(
+                        trainingContextResponse(
+                                studentId,
+                                membershipId,
+                                userId,
+                                academyA.getId(),
+                                "Hipertrofia",
+                                null,
+                                null,
+                                null,
+                                createdAt,
+                                updatedAt));
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/training-context", studentId)
+                                .with(authentication(professionalAuth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.experienceLevel").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.availability").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.observations").value(Matchers.nullValue()));
+
+        String rejectedAvailabilityMarker = "DispSegredo201";
+        String rejectedObservationsMarker = "ObsSegredo1001";
+        MvcResult validationResult =
+                mockMvc.perform(
+                                patch("/api/v1/students/{id}/training-context", studentId)
+                                        .with(authentication(professionalAuth))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"availability\":\""
+                                                        + rejectedAvailabilityMarker
+                                                        + "x".repeat(200)
+                                                        + "\",\"observations\":\""
+                                                        + rejectedObservationsMarker
+                                                        + "y".repeat(1000)
+                                                        + "\"}"))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(
+                                content()
+                                        .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                        .andExpect(jsonPath("$.status").value(400))
+                        .andExpect(jsonPath("$.errors.length()").value(2))
+                        .andExpect(jsonPath("$.errors[0].field").value("availability"))
+                        .andExpect(jsonPath("$.errors[1].field").value("observations"))
+                        .andReturn();
+        assertThat(validationResult.getResponse().getContentAsString())
+                .doesNotContain("rejectedValue")
+                .doesNotContain(rejectedAvailabilityMarker)
+                .doesNotContain(rejectedObservationsMarker);
+
+        MvcResult invalidEnumResult =
+                mockMvc.perform(
+                                patch("/api/v1/students/{id}/training-context", studentId)
+                                        .with(authentication(professionalAuth))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"experienceLevel\":\"INVALID_ENUM_MARKER\"}"))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(
+                                content()
+                                        .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                        .andReturn();
+        assertThat(invalidEnumResult.getResponse().getContentAsString())
+                .doesNotContain("INVALID_ENUM_MARKER");
+
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/training-context", studentId)
+                                .with(authentication(professionalAuth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+
+        verify(studentService, times(4)).updateTrainingContext(any(), any(), any());
+        verifyNoMoreInteractions(studentService);
+
+        UUID missingId = UUID.randomUUID();
+        when(studentService.updateTrainingContext(
+                        eq(scopeA),
+                        eq(missingId),
+                        eq(new UpdateStudentTrainingContextCommand(ExperienceLevel.BEGINNER, null, null))))
+                .thenThrow(new ResourceNotFoundException("Aluno não encontrado."));
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/training-context", missingId)
+                                .with(authentication(professionalAuth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"experienceLevel\":\"BEGINNER\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(404));
+
+        when(studentService.updateTrainingContext(
+                        eq(scopeA),
+                        eq(studentId),
+                        eq(new UpdateStudentTrainingContextCommand(ExperienceLevel.BEGINNER, null, null))))
+                .thenThrow(new BusinessRuleException("Vínculo de aluno inativo não pode ser editado."));
+        mockMvc.perform(
+                        patch("/api/v1/students/{id}/training-context", studentId)
+                                .with(authentication(professionalAuth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"experienceLevel\":\"BEGINNER\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(422));
+
+        assertThat(
+                        new UpdateStudentTrainingContextRequest(
+                                        ExperienceLevel.INTERMEDIATE, "SegredoDisp", "SegredoObs")
+                                .toString())
+                .doesNotContain("INTERMEDIATE")
+                .doesNotContain("SegredoDisp")
+                .doesNotContain("SegredoObs");
+
+        String logs = output.getOut().substring(logBaseline);
+        assertThat(logs)
+                .doesNotContain("Lucas Contexto")
+                .doesNotContain("lucas.contexto@fitmanager.com")
+                .doesNotContain("+55 11 97777-3333")
+                .doesNotContain("Seg/Qua/Sex 18h")
+                .doesNotContain("Cirurgia antiga no ombro")
+                .doesNotContain(exact200)
+                .doesNotContain(exact1000)
+                .doesNotContain(rejectedAvailabilityMarker)
+                .doesNotContain(rejectedObservationsMarker)
+                .doesNotContain("INVALID_ENUM_MARKER");
+    }
+
     private static MockHttpServletRequestBuilder patchStudentRequest(
             String action, String studentId, String jsonBody) {
         MockHttpServletRequestBuilder builder =
@@ -1208,7 +1489,7 @@ class StudentControllerTest {
             String trainingGoal,
             Instant createdAt,
             Instant updatedAt) {
-        return new StudentResponse(
+        return activeTrainingStudentResponse(
                 studentId,
                 membershipId,
                 userId,
@@ -1217,6 +1498,66 @@ class StudentControllerTest {
                 "lucas.objetivo@fitmanager.com",
                 "+55 11 97777-2222",
                 trainingGoal,
+                null,
+                null,
+                null,
+                createdAt,
+                updatedAt);
+    }
+
+    private static StudentResponse trainingContextResponse(
+            UUID studentId,
+            UUID membershipId,
+            UUID userId,
+            UUID academyId,
+            String trainingGoal,
+            ExperienceLevel experienceLevel,
+            String availability,
+            String observations,
+            Instant createdAt,
+            Instant updatedAt) {
+        return activeTrainingStudentResponse(
+                studentId,
+                membershipId,
+                userId,
+                academyId,
+                "Lucas Contexto",
+                "lucas.contexto@fitmanager.com",
+                "+55 11 97777-3333",
+                trainingGoal,
+                experienceLevel,
+                availability,
+                observations,
+                createdAt,
+                updatedAt);
+    }
+
+    private static StudentResponse activeTrainingStudentResponse(
+            UUID studentId,
+            UUID membershipId,
+            UUID userId,
+            UUID academyId,
+            String name,
+            String email,
+            String phone,
+            String trainingGoal,
+            ExperienceLevel experienceLevel,
+            String availability,
+            String observations,
+            Instant createdAt,
+            Instant updatedAt) {
+        return new StudentResponse(
+                studentId,
+                membershipId,
+                userId,
+                academyId,
+                name,
+                email,
+                phone,
+                trainingGoal,
+                experienceLevel,
+                availability,
+                observations,
                 true,
                 UserStatus.ACTIVE,
                 createdAt,
