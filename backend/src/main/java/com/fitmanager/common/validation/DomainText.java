@@ -38,6 +38,30 @@ public final class DomainText {
         return value.trim();
     }
 
+    /** Remove apenas espaços laterais (' '), preservando quebras de linha/controle para validação. */
+    public static String normalizeOptionalPreservingControlChars(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        int start = 0;
+        int end = value.length();
+        while (start < end && value.charAt(start) == ' ') {
+            start++;
+        }
+        while (end > start && value.charAt(end - 1) == ' ') {
+            end--;
+        }
+        return value.substring(start, end);
+    }
+
+    /** Remove espaços Unicode laterais via {@link String#strip()}, sem suprimir bytes nulos. */
+    public static String stripOptional(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.strip();
+    }
+
     public static String normalizeOptionalWithMaxLength(
             String value, int maxLength, String maxLengthMessage) {
         String trimmed = normalizeOptional(value);
@@ -48,6 +72,26 @@ public final class DomainText {
             throw new BusinessRuleException(maxLengthMessage);
         }
         return trimmed;
+    }
+
+    public static String rejectControlCharacters(
+            String value, boolean allowMultilineWhitespace, String invalidControlMessage) {
+        if (value == null) {
+            return null;
+        }
+        boolean hasForbiddenControl =
+                value.codePoints()
+                        .anyMatch(
+                                cp ->
+                                        Character.isISOControl(cp)
+                                                && (!allowMultilineWhitespace
+                                                        || (cp != '\n'
+                                                                && cp != '\r'
+                                                                && cp != '\t')));
+        if (hasForbiddenControl) {
+            throw new BusinessRuleException(invalidControlMessage);
+        }
+        return value;
     }
 
     public static String normalizeOptionalEmail(

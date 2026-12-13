@@ -415,10 +415,61 @@ uma vez.
 
 ## 6. Biblioteca de exercícios (EXE)
 
--   [ ] EXE-01 (P0) Modelar exercício.
--   [ ] EXE-02 (P0) Criar biblioteca padrão de exercícios.
--   [ ] EXE-03 (P0) Cadastrar nome, grupo muscular, equipamento e
-    descrição.
+-   [x] EXE-01 (P0) Modelar exercício. *(Concluído em 2026-12-13 — atualizados
+    os termos **Exercício**, **Exercício Padrão** e **Exercício
+    Personalizado** em `GLOSSARY.md` (`ADR-0001`), criada migration Flyway
+    imutável `V10__create_exercises_schema.sql` (`exercises` com
+    `academy_id` nulo apenas para globais e FK para `academies`, enums
+    `muscle_group` e `equipment` em `VARCHAR(30)` com `CHECK`,
+    `video_url` HTTPS até `500` chars, `active`/`deactivated_at` em
+    `TIMESTAMPTZ` UTC e índices únicos parciais case-insensitive
+    `uq_exercises_global_name` e `uq_exercises_academy_name`), modelado o
+    pacote `com.fitmanager.exercise` (`MuscleGroup`, `Equipment`, entidade
+    `Exercise` com `createGlobal`/`createCustom`, normalização atômica em
+    `updateDetails`, `deactivate`/`reactivate` idempotentes e validação
+    HTTPS sem `userinfo`, além de `ExerciseRepository` com `@Query`
+    explícitas por escopo e checagens normalizadas por nome), e validada
+    a suíte completa (`ExerciseTest` + `AcademyIsolationPolicy` em
+    `@Tag("unit")` e `ExerciseSchemaAndRepositoryIntegrationTest` em
+    Testcontainers PostgreSQL).)*
+-   [x] EXE-02 (P0) Criar biblioteca padrão de exercícios. *(Concluído em
+    2026-12-13 — formalizada em `docs/REGRAS_DE_NEGOCIO.md` §4.6 a curadoria
+    exclusiva pelo **Administrador da Plataforma**; criada migration Flyway
+    imutável `V11__seed_standard_exercises.sql` com carga idempotente
+    (`ON CONFLICT DO NOTHING` e UUIDs determinísticos) de 28 **Exercícios
+    Padrão** em português cobrindo os grupos musculares principais com
+    `academy_id = NULL` e `video_url = NULL`; estendido `ExerciseRepository`
+    com consultas globais ordenadas (`findAllGlobal`,
+    `findAllGlobalByActive`, `findGlobalById`,
+    `existsGlobalByNormalizedNameAndIdNot`); criados
+    `SaveStandardExerciseCommand`/`Request`, `StandardExerciseResponse`,
+    `StandardExerciseService` (`Clock` UTC, validação simétrica de
+    invariantes `422` antes da checagem de conflito `409`, ocultação `404`
+    de exercícios privados de academias e preservação de
+    `active`/`deactivatedAt`) e `AdminExerciseController` em
+    `/api/v1/admin/exercises` (`POST`, `GET` com `?active`,
+    `GET /{exerciseId}` e `PUT /{exerciseId}` sob `@RequirePlatformAdmin`);
+    e validada a suíte completa (`StandardExerciseServiceTest`,
+    `AdminExerciseControllerTest` e `AdminExerciseIntegrationTest` com
+    Testcontainers PostgreSQL).)*
+-   [x] EXE-03 (P0) Cadastrar nome, grupo muscular, equipamento e
+    descrição. *(Concluído em 2026-12-13 — endurecido e validado sem nova
+    migration sobre `V10`/`V11` o fluxo de cadastro e edição de `name`,
+    `muscleGroup`, `equipment` e `description`: adicionados em `DomainText`
+    `rejectControlCharacters`, `normalizeOptionalPreservingControlChars` e
+    `stripOptional`; atualizados `SaveStandardExerciseRequest` e
+    `Exercise.normalizeName`/`normalizeDescription` para rejeitar quebras
+    de linha em `name` e bytes nulos/caracteres de controle inválidos em
+    `name` e `description` antes de `trim()`/`strip()`, preservando
+    multilinha legítima em `description`; atualizado
+    `StandardExerciseService` para persistir via `saveAndFlush` traduzindo
+    violações concorrentes de `uq_exercises_global_name` (`SQLState 23505`)
+    para `409 ConflictException` sem mascarar erros não relacionados; e
+    validados cadastro mínimo apenas com `name`, limpeza de opcionais via
+    `PUT`, rejeição `400`/`422` de caracteres de controle e corrida
+    concorrente em `create` e `update` em `ExerciseTest`,
+    `StandardExerciseServiceTest`, `AdminExerciseControllerTest` e
+    `AdminExerciseIntegrationTest` com Testcontainers PostgreSQL.)*
 -   [ ] EXE-04 (P0) Armazenar URL opcional de vídeo demonstrativo.
 -   [ ] EXE-05 (P0) Listar e pesquisar exercícios.
 -   [ ] EXE-06 (P1) Permitir exercícios personalizados por academia.

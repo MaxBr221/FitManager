@@ -24,6 +24,18 @@ _Avoid_: Link permanente, autocadastro, senha provisória
 Contexto organizacional ativo determinado exclusivamente pelo sistema a partir da identidade autenticada e de um **Vínculo** ativo com uma **Academia**.
 _Avoid_: Filtro de tenant, academia enviada pelo cliente, contexto livre
 
+**Exercício**:
+Movimento ou atividade física catalogada no FitManager com nome, atributos opcionais de classificação/demonstração e estado ativo ou inativo para uso em prescrições de treino.
+_Avoid_: Atividade avulsa, item sem catálogo
+
+**Exercício Padrão**:
+**Exercício** mantido como **Recurso Global Compartilhado**, disponível para leitura por todas as **Academias** e protegido contra alteração ou desativação por elas.
+_Avoid_: Exercício público editável, cópia global da academia
+
+**Exercício Personalizado**:
+**Exercício** pertencente exclusivamente a uma **Academia** como **Recurso Privado de Academia**, gerenciado e visível apenas dentro do respectivo **Escopo de Academia**.
+_Avoid_: Exercício compartilhado entre academias, item padrão local
+
 **Profissional**:
 Dono de academia, personal trainer ou instrutor com **Vínculo** ativo em uma ou mais **Academias** para prescrever e acompanhar treinos dentro do respectivo **Escopo de Academia**.
 _Avoid_: Professor, coach, personal, treinador

@@ -56,8 +56,11 @@ implementação.
     compartilhado.
 5.  Desativar um exercício não deve invalidar fichas históricas que já o
     utilizam.
-6.  **A definir:** processo de curadoria e publicação da biblioteca
-    padrão.
+6.  A curadoria, cadastro e atualização da biblioteca padrão
+    compartilhada (**Exercício Padrão**) são exclusivos do
+    **Administrador da Plataforma**; a carga inicial nasce versionada
+    em migration e novas inclusões ou revisões ocorrem via API
+    administrativa dedicada, sem acesso de escrita das academias.
 
 ## 5. Fichas e treinos
 
