@@ -9,7 +9,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 /** Repositório multi-academia para Exercícios Padrão globais e Personalizados por academia. */
-public interface ExerciseRepository extends JpaRepository<Exercise, UUID> {
+public interface ExerciseRepository
+        extends JpaRepository<Exercise, UUID>, ExerciseRepositoryCustom {
 
     @Query(
             """
@@ -98,6 +99,19 @@ public interface ExerciseRepository extends JpaRepository<Exercise, UUID> {
     boolean existsCustomByAcademyIdAndNormalizedNameExact(
             @Param("academyId") UUID academyId, @Param("normalizedName") String normalizedName);
 
+    @Query(
+            """
+            SELECT COUNT(e) > 0
+            FROM Exercise e
+            WHERE e.academyId = :academyId
+              AND e.id <> :excludedId
+              AND LOWER(e.name) = LOWER(:normalizedName)
+            """)
+    boolean existsCustomByAcademyIdAndNormalizedNameAndIdNotExact(
+            @Param("academyId") UUID academyId,
+            @Param("normalizedName") String normalizedName,
+            @Param("excludedId") UUID excludedId);
+
     default boolean existsGlobalByNormalizedName(String name) {
         String normalized = DomainText.normalizeOptional(name);
         return normalized != null && existsGlobalByNormalizedNameExact(normalized);
@@ -119,5 +133,19 @@ public interface ExerciseRepository extends JpaRepository<Exercise, UUID> {
         String normalized = DomainText.normalizeOptional(name);
         return normalized != null
                 && existsCustomByAcademyIdAndNormalizedNameExact(academyId, normalized);
+    }
+
+    default boolean existsCustomByAcademyIdAndNormalizedNameAndIdNot(
+            UUID academyId, String name, UUID excludedId) {
+        if (academyId == null) {
+            return false;
+        }
+        if (excludedId == null) {
+            return existsCustomByAcademyIdAndNormalizedName(academyId, name);
+        }
+        String normalized = DomainText.normalizeOptional(name);
+        return normalized != null
+                && existsCustomByAcademyIdAndNormalizedNameAndIdNotExact(
+                        academyId, normalized, excludedId);
     }
 }

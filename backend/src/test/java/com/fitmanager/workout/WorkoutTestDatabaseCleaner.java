@@ -1,0 +1,26 @@
+package com.fitmanager.workout;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** Limpeza local dos dados de treino preservando os exercícios padrão semeados pela V11. */
+final class WorkoutTestDatabaseCleaner {
+
+    private static final String V11_SEED_UUID_PREFIX = "10000000-0000-4000-8000-%";
+
+    private WorkoutTestDatabaseCleaner() {}
+
+    static void cleanPreservingSeededStandardLibrary(JdbcTemplate jdbcTemplate) {
+        jdbcTemplate.update("DELETE FROM prescribed_exercises");
+        jdbcTemplate.update("DELETE FROM workout_days");
+        jdbcTemplate.update("DELETE FROM workout_plans");
+        jdbcTemplate.update(
+                "DELETE FROM exercises WHERE academy_id IS NOT NULL OR id::text NOT LIKE ?",
+                V11_SEED_UUID_PREFIX);
+        jdbcTemplate.update("DELETE FROM students");
+        jdbcTemplate.update("DELETE FROM administrative_audit_events");
+        jdbcTemplate.update("DELETE FROM activation_tokens");
+        jdbcTemplate.update("DELETE FROM academy_memberships");
+        jdbcTemplate.update("DELETE FROM users");
+        jdbcTemplate.update("DELETE FROM academies");
+    }
+}

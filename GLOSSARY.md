@@ -20,6 +20,10 @@ _Avoid_: Cliente, estudante, atleta
 Credencial temporária de uso único gerada para que um **Usuário** pendente de ativação defina sua senha inicial e ative seu acesso ao FitManager.
 _Avoid_: Link permanente, autocadastro, senha provisória
 
+**Divisão de Treino**:
+Subdivisão ordenada de uma **Ficha de Treino** (como Treino A, B, C ou por dias da semana) que agrupa **Exercícios Prescritos** para o acompanhamento do **Aluno**.
+_Avoid_: Dia solto, sessão executada, treino realizado
+
 **Escopo de Academia**:
 Contexto organizacional ativo determinado exclusivamente pelo sistema a partir da identidade autenticada e de um **Vínculo** ativo com uma **Academia**.
 _Avoid_: Filtro de tenant, academia enviada pelo cliente, contexto livre
@@ -35,6 +39,14 @@ _Avoid_: Exercício público editável, cópia global da academia
 **Exercício Personalizado**:
 **Exercício** pertencente exclusivamente a uma **Academia** como **Recurso Privado de Academia**, gerenciado e visível apenas dentro do respectivo **Escopo de Academia**.
 _Avoid_: Exercício compartilhado entre academias, item padrão local
+
+**Exercício Prescrito**:
+Configuração específica de um **Exercício** dentro de uma **Divisão de Treino**, definindo ordem, séries, repetições, carga sugerida, descanso e observações sem se confundir com os registros reais de execução.
+_Avoid_: Execução realizada, série executada, item livre sem catálogo
+
+**Ficha de Treino**:
+Plano estruturado de prescrição criado por um **Profissional** para um **Aluno** dentro de uma **Academia** como **Recurso Privado de Academia**, reunindo objetivo, período, estado de ciclo de vida (`DRAFT`, `RELEASED` atual ou `ARCHIVED` histórico), **Divisões de Treino** e **Exercícios Prescritos**.
+_Avoid_: Programa genérico, tabela solta, histórico de execução
 
 **Profissional**:
 Dono de academia, personal trainer ou instrutor com **Vínculo** ativo em uma ou mais **Academias** para prescrever e acompanhar treinos dentro do respectivo **Escopo de Academia**.

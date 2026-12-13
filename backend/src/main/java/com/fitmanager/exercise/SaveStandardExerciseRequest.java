@@ -25,7 +25,7 @@ public record SaveStandardExerciseRequest(
     public SaveStandardExerciseRequest {
         name = DomainText.normalizeOptionalPreservingControlChars(name);
         description = DomainText.stripOptional(description);
-        videoUrl = DomainText.stripOptional(videoUrl);
+        videoUrl = DomainText.normalizeOptionalPreservingControlChars(videoUrl);
     }
 
     public SaveStandardExerciseCommand toCommand() {

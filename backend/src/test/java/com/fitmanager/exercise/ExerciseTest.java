@@ -234,7 +234,7 @@ class ExerciseTest {
         assertThat(custom.getMuscleGroup()).isEqualTo(MuscleGroup.BACK);
         assertThat(custom.getEquipment()).isEqualTo(Equipment.BARBELL);
         assertThat(custom.getDescription()).isEqualTo("Pegada pronada");
-        assertThat(custom.getVideoUrl()).isEqualTo("https://www.youtube.com/watch?v=old");
+        assertThat(custom.getVideoUrl()).isEqualTo("https://www.youtube.com/embed/old");
         assertThat(custom.getUpdatedAt()).isEqualTo(CREATED_AT);
 
         custom.updateDetails(
@@ -321,5 +321,141 @@ class ExerciseTest {
                                         scopeB, customAcademyA.getAcademyId()))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Recurso não encontrado.");
+    }
+
+    @Test
+    void canonicalizesTrustedYouTubeAndVimeoVideoUrlsAndRejectsUntrustedOrMalformedLinks() {
+        for (String youtubeVariant :
+                java.util.List.of(
+                        "https://www.youtube.com/embed/rT7DgCr-3pg",
+                        "https://youtube.com/watch?v=rT7DgCr-3pg",
+                        "https://www.youtube.com/watch?t=12s&v=rT7DgCr-3pg&feature=share",
+                        "https://m.youtube.com/watch?v=rT7DgCr-3pg",
+                        "https://youtu.be/rT7DgCr-3pg?si=tracking123",
+                        "https://www.youtube.com/shorts/rT7DgCr-3pg?si=xyz",
+                        "https://www.youtube.com/live/rT7DgCr-3pg?feature=share",
+                        "https://www.youtube-nocookie.com/embed/rT7DgCr-3pg?rel=0")) {
+            Exercise exercise =
+                    Exercise.createGlobal(
+                            "Supino Reto", null, null, null, youtubeVariant, CREATED_AT);
+            assertThat(exercise.getVideoUrl())
+                    .isEqualTo("https://www.youtube.com/embed/rT7DgCr-3pg");
+        }
+
+        for (String vimeoVariant :
+                java.util.List.of(
+                        "https://vimeo.com/123456789",
+                        "https://vimeo.com/123456789?share=copy",
+                        "https://player.vimeo.com/video/123456789?h=abcdef")) {
+            Exercise exercise =
+                    Exercise.createGlobal(
+                            "Supino Reto", null, null, null, vimeoVariant, CREATED_AT);
+            assertThat(exercise.getVideoUrl())
+                    .isEqualTo("https://player.vimeo.com/video/123456789");
+        }
+
+        for (String invalidControlVideoUrl :
+                java.util.List.of(
+                        "\n",
+                        "\t",
+                        "\nhttps://youtu.be/rT7DgCr-3pg",
+                        "https://youtu.be/rT7DgCr-3pg\n",
+                        "https://youtu.be/rT7DgCr-3pg\u0000",
+                        "\u0000")) {
+            assertThatThrownBy(
+                            () ->
+                                    Exercise.createGlobal(
+                                            "Supino",
+                                            null,
+                                            null,
+                                            null,
+                                            invalidControlVideoUrl,
+                                            CREATED_AT))
+                    .isInstanceOf(BusinessRuleException.class)
+                    .hasMessage("URL do vídeo demonstrativo contém caracteres de controle inválidos.");
+        }
+
+        assertThatThrownBy(
+                        () ->
+                                Exercise.createGlobal(
+                                        "Supino",
+                                        null,
+                                        null,
+                                        null,
+                                        "https://www.youtube.com:8443/embed/rT7DgCr-3pg",
+                                        CREATED_AT))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("URL do vídeo demonstrativo deve usar HTTPS válido.");
+
+        for (String untrustedOrBrokenVideoUrl :
+                java.util.List.of(
+                        "https://evil.com/embed/rT7DgCr-3pg",
+                        "https://youtube.com.evil.com/watch?v=rT7DgCr-3pg",
+                        "https://localhost/embed/rT7DgCr-3pg",
+                        "https://www.youtube.com/watch?list=PL12345",
+                        "https://www.youtube.com/channel/UC123456",
+                        "https://www.youtube.com/embed/ab",
+                        "https://www.youtube.com/embed/rT7DgCr-3pg/extra",
+                        "https://youtu.be/",
+                        "https://youtu.be/rT7DgCr-3pg/extra",
+                        "https://www.youtube-nocookie.com/watch?v=rT7DgCr-3pg",
+                        "https://vimeo.com/notnumeric",
+                        "https://vimeo.com/123",
+                        "https://player.vimeo.com/123456789")) {
+            assertThatThrownBy(
+                            () ->
+                                    Exercise.createGlobal(
+                                            "Supino",
+                                            null,
+                                            null,
+                                            null,
+                                            untrustedOrBrokenVideoUrl,
+                                            CREATED_AT))
+                    .isInstanceOf(BusinessRuleException.class)
+                    .hasMessage(
+                            "URL do vídeo demonstrativo deve apontar para um vídeo válido do"
+                                    + " YouTube ou Vimeo.");
+        }
+    }
+
+    @Test
+    void updatesAndClearsOnlyVideoUrlPreservingOtherExerciseAttributes() {
+        Exercise exercise =
+                Exercise.createGlobal(
+                        "Agachamento Livre",
+                        MuscleGroup.QUADRICEPS,
+                        Equipment.BARBELL,
+                        "Descrição preservada",
+                        null,
+                        CREATED_AT);
+        Instant deactivatedAt = CREATED_AT.plusSeconds(30);
+        exercise.deactivate(deactivatedAt);
+
+        exercise.updateVideoUrl("  https://youtu.be/rT7DgCr-3pg?t=30  ", UPDATED_AT);
+
+        assertThat(exercise.getName()).isEqualTo("Agachamento Livre");
+        assertThat(exercise.getMuscleGroup()).isEqualTo(MuscleGroup.QUADRICEPS);
+        assertThat(exercise.getEquipment()).isEqualTo(Equipment.BARBELL);
+        assertThat(exercise.getDescription()).isEqualTo("Descrição preservada");
+        assertThat(exercise.isActive()).isFalse();
+        assertThat(exercise.getDeactivatedAt()).isEqualTo(deactivatedAt);
+        assertThat(exercise.getVideoUrl()).isEqualTo("https://www.youtube.com/embed/rT7DgCr-3pg");
+        assertThat(exercise.getUpdatedAt()).isEqualTo(UPDATED_AT);
+
+        Instant clearedBlankAt = UPDATED_AT.plusSeconds(60);
+        exercise.updateVideoUrl("   ", clearedBlankAt);
+        assertThat(exercise.getVideoUrl()).isNull();
+        assertThat(exercise.getUpdatedAt()).isEqualTo(clearedBlankAt);
+
+        exercise.updateVideoUrl("https://vimeo.com/123456789", clearedBlankAt.plusSeconds(10));
+        Instant clearedNullAt = clearedBlankAt.plusSeconds(20);
+        exercise.updateVideoUrl(null, clearedNullAt);
+
+        assertThat(exercise.getVideoUrl()).isNull();
+        assertThat(exercise.getUpdatedAt()).isEqualTo(clearedNullAt);
+        assertThat(exercise.isActive()).isFalse();
+        assertThat(exercise.getDeactivatedAt()).isEqualTo(deactivatedAt);
+        assertThat(exercise.getName()).isEqualTo("Agachamento Livre");
+        assertThat(exercise.getDescription()).isEqualTo("Descrição preservada");
     }
 }

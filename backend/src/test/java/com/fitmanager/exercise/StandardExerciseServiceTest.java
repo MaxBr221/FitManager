@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -268,5 +269,132 @@ class StandardExerciseServiceTest {
                                         new SaveStandardExerciseCommand(
                                                 "Outro Exercício", null, null, null, null)))
                 .isSameAs(unrelatedViolation);
+    }
+
+    @Test
+    void updatesAndClearsStandardExerciseVideoPreservingOtherAttributes() {
+        Exercise stored =
+                Exercise.createGlobal(
+                        "Supino Inclinado",
+                        MuscleGroup.CHEST,
+                        Equipment.DUMBBELL,
+                        "Banco inclinado a 30 graus.",
+                        null,
+                        FIXED_NOW);
+        Instant deactivatedAt = FIXED_NOW.plusSeconds(60);
+        stored.deactivate(deactivatedAt);
+
+        Instant videoUpdatedAt = FIXED_NOW.plusSeconds(300);
+        StandardExerciseService videoService =
+                new StandardExerciseService(
+                        exerciseRepository, Clock.fixed(videoUpdatedAt, ZoneOffset.UTC));
+        when(exerciseRepository.findGlobalById(stored.getId())).thenReturn(Optional.of(stored));
+        when(exerciseRepository.saveAndFlush(any(Exercise.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        StandardExerciseResponse updated =
+                videoService.updateVideo(
+                        stored.getId(),
+                        new UpdateExerciseVideoCommand(
+                                "  https://youtu.be/rT7DgCr-3pg?si=tracking123  "));
+
+        assertThat(updated.name()).isEqualTo("Supino Inclinado");
+        assertThat(updated.muscleGroup()).isEqualTo(MuscleGroup.CHEST);
+        assertThat(updated.equipment()).isEqualTo(Equipment.DUMBBELL);
+        assertThat(updated.description()).isEqualTo("Banco inclinado a 30 graus.");
+        assertThat(updated.active()).isFalse();
+        assertThat(updated.deactivatedAt()).isEqualTo(deactivatedAt);
+        assertThat(updated.videoUrl()).isEqualTo("https://www.youtube.com/embed/rT7DgCr-3pg");
+        assertThat(updated.updatedAt()).isEqualTo(videoUpdatedAt);
+        verify(exerciseRepository, times(1)).saveAndFlush(stored);
+
+        assertThatThrownBy(
+                        () ->
+                                videoService.updateVideo(
+                                        stored.getId(),
+                                        new UpdateExerciseVideoCommand(
+                                                "https://evil.com/embed/rT7DgCr-3pg")))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(
+                        "URL do vídeo demonstrativo deve apontar para um vídeo válido do YouTube"
+                                + " ou Vimeo.");
+        assertThat(stored.getVideoUrl()).isEqualTo("https://www.youtube.com/embed/rT7DgCr-3pg");
+        verify(exerciseRepository, times(1)).saveAndFlush(stored);
+
+        StandardExerciseResponse clearedBlank =
+                videoService.updateVideo(stored.getId(), new UpdateExerciseVideoCommand("   "));
+        assertThat(clearedBlank.videoUrl()).isNull();
+
+        videoService.updateVideo(
+                stored.getId(), new UpdateExerciseVideoCommand("https://vimeo.com/123456789"));
+        StandardExerciseResponse clearedNull =
+                videoService.updateVideo(stored.getId(), new UpdateExerciseVideoCommand(null));
+        assertThat(clearedNull.videoUrl()).isNull();
+        assertThat(clearedNull.active()).isFalse();
+        assertThat(clearedNull.deactivatedAt()).isEqualTo(deactivatedAt);
+
+        UUID missingId = UUID.randomUUID();
+        when(exerciseRepository.findGlobalById(missingId)).thenReturn(Optional.empty());
+        assertThatThrownBy(
+                        () ->
+                                videoService.updateVideo(
+                                        missingId,
+                                        new UpdateExerciseVideoCommand(
+                                                "https://vimeo.com/123456789")))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Exercício padrão não encontrado.");
+    }
+
+    @Test
+    void deactivatesAndReactivatesStandardExerciseIdempotently() {
+        Exercise global =
+                Exercise.createGlobal(
+                        "Remada Curvada",
+                        MuscleGroup.BACK,
+                        Equipment.BARBELL,
+                        null,
+                        null,
+                        FIXED_NOW.minusSeconds(120));
+        when(exerciseRepository.findGlobalById(global.getId())).thenReturn(Optional.of(global));
+        when(exerciseRepository.saveAndFlush(any(Exercise.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        StandardExerciseResponse deactivated = service.deactivate(global.getId());
+        assertThat(deactivated.active()).isFalse();
+        assertThat(deactivated.deactivatedAt()).isEqualTo(FIXED_NOW);
+        assertThat(deactivated.updatedAt()).isEqualTo(FIXED_NOW);
+
+        Instant later = FIXED_NOW.plusSeconds(300);
+        StandardExerciseService laterService =
+                new StandardExerciseService(
+                        exerciseRepository, Clock.fixed(later, ZoneOffset.UTC));
+        StandardExerciseResponse idempotentDeactivate = laterService.deactivate(global.getId());
+        assertThat(idempotentDeactivate.active()).isFalse();
+        assertThat(idempotentDeactivate.deactivatedAt()).isEqualTo(FIXED_NOW);
+        assertThat(idempotentDeactivate.updatedAt()).isEqualTo(FIXED_NOW);
+
+        StandardExerciseResponse reactivated = laterService.reactivate(global.getId());
+        assertThat(reactivated.active()).isTrue();
+        assertThat(reactivated.deactivatedAt()).isNull();
+        assertThat(reactivated.updatedAt()).isEqualTo(later);
+
+        StandardExerciseResponse idempotentReactivate = service.reactivate(global.getId());
+        assertThat(idempotentReactivate.active()).isTrue();
+        assertThat(idempotentReactivate.deactivatedAt()).isNull();
+        assertThat(idempotentReactivate.updatedAt()).isEqualTo(later);
+
+        UUID missingId = UUID.randomUUID();
+        when(exerciseRepository.findGlobalById(missingId)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.deactivate(missingId))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Exercício padrão não encontrado.");
+        assertThatThrownBy(() -> service.reactivate(missingId))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Exercício padrão não encontrado.");
+
+        assertThatThrownBy(() -> service.deactivate(null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.reactivate(null))
+                .isInstanceOf(NullPointerException.class);
     }
 }

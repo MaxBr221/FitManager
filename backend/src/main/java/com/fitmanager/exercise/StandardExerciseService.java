@@ -2,14 +2,12 @@ package com.fitmanager.exercise;
 
 import com.fitmanager.common.exception.ConflictException;
 import com.fitmanager.common.exception.ResourceNotFoundException;
-import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
-import org.springframework.dao.DataIntegrityViolationException;
+import java.util.function.Consumer;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class StandardExerciseService {
 
     private static final String GLOBAL_NAME_INDEX = "uq_exercises_global_name";
-    private static final String POSTGRES_UNIQUE_VIOLATION_SQL_STATE = "23505";
     private static final String DUPLICATE_GLOBAL_NAME_MESSAGE =
             "Já existe um exercício padrão com este nome.";
 
@@ -84,32 +81,41 @@ public class StandardExerciseService {
         return saveAndFlushHandlingGlobalNameConflict(exercise);
     }
 
+    public StandardExerciseResponse updateVideo(
+            UUID exerciseId, UpdateExerciseVideoCommand command) {
+        Objects.requireNonNull(command, "command não pode ser nulo.");
+        return applyMutation(
+                exerciseId, exercise -> exercise.updateVideoUrl(command.videoUrl(), Instant.now(clock)));
+    }
+
+    public StandardExerciseResponse deactivate(UUID exerciseId) {
+        return applyMutation(
+                exerciseId, exercise -> exercise.deactivate(Instant.now(clock)));
+    }
+
+    public StandardExerciseResponse reactivate(UUID exerciseId) {
+        return applyMutation(
+                exerciseId, exercise -> exercise.reactivate(Instant.now(clock)));
+    }
+
+    private StandardExerciseResponse applyMutation(
+            UUID exerciseId, Consumer<Exercise> mutation) {
+        Exercise exercise = findGlobalExerciseOrThrow(exerciseId);
+        mutation.accept(exercise);
+        return StandardExerciseResponse.from(exerciseRepository.saveAndFlush(exercise));
+    }
+
     private StandardExerciseResponse saveAndFlushHandlingGlobalNameConflict(Exercise exercise) {
-        try {
-            return StandardExerciseResponse.from(exerciseRepository.saveAndFlush(exercise));
-        } catch (DataIntegrityViolationException ex) {
-            if (isGlobalNameUniqueViolation(ex)) {
-                throw duplicateGlobalNameConflict();
-            }
-            throw ex;
-        }
+        return StandardExerciseResponse.from(
+                ExerciseUniqueConstraintSupport.saveAndFlushHandlingNameConflict(
+                        exerciseRepository,
+                        exercise,
+                        GLOBAL_NAME_INDEX,
+                        DUPLICATE_GLOBAL_NAME_MESSAGE));
     }
 
     private static ConflictException duplicateGlobalNameConflict() {
         return new ConflictException(DUPLICATE_GLOBAL_NAME_MESSAGE);
-    }
-
-    private static boolean isGlobalNameUniqueViolation(DataIntegrityViolationException ex) {
-        Throwable specific = ex.getMostSpecificCause();
-        if (specific instanceof SQLException sqlEx) {
-            return POSTGRES_UNIQUE_VIOLATION_SQL_STATE.equals(sqlEx.getSQLState())
-                    && containsIgnoreCase(sqlEx.getMessage(), GLOBAL_NAME_INDEX);
-        }
-        return containsIgnoreCase(specific.getMessage(), GLOBAL_NAME_INDEX);
-    }
-
-    private static boolean containsIgnoreCase(String value, String target) {
-        return value != null && value.toLowerCase(Locale.ROOT).contains(target);
     }
 
     private Exercise findGlobalExerciseOrThrow(UUID exerciseId) {

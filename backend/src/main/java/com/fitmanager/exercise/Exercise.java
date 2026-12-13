@@ -1,6 +1,5 @@
 package com.fitmanager.exercise;
 
-import com.fitmanager.common.exception.BusinessRuleException;
 import com.fitmanager.common.validation.DomainText;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -8,7 +7,6 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import java.net.URI;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -146,6 +144,12 @@ public class Exercise {
         this.updatedAt = now;
     }
 
+    public void updateVideoUrl(String videoUrl, Instant now) {
+        Objects.requireNonNull(now, "now não pode ser nulo.");
+        this.videoUrl = normalizeVideoUrl(videoUrl);
+        this.updatedAt = now;
+    }
+
     public void deactivate(Instant now) {
         Objects.requireNonNull(now, "now não pode ser nulo.");
         if (this.active) {
@@ -188,26 +192,7 @@ public class Exercise {
     }
 
     public static String normalizeVideoUrl(String rawVideoUrl) {
-        String normalized =
-                DomainText.normalizeOptionalWithMaxLength(
-                        rawVideoUrl,
-                        MAX_VIDEO_URL_LENGTH,
-                        "URL do vídeo demonstrativo deve ter no máximo 500 caracteres.");
-        if (normalized == null) {
-            return null;
-        }
-        try {
-            URI uri = URI.create(normalized);
-            if (!"https".equalsIgnoreCase(uri.getScheme())
-                    || uri.getHost() == null
-                    || uri.getHost().isBlank()
-                    || uri.getRawUserInfo() != null) {
-                throw new BusinessRuleException("URL do vídeo demonstrativo deve usar HTTPS válido.");
-            }
-            return normalized;
-        } catch (IllegalArgumentException ex) {
-            throw new BusinessRuleException("URL do vídeo demonstrativo deve usar HTTPS válido.");
-        }
+        return ExerciseVideoUrl.normalize(rawVideoUrl);
     }
 
     public boolean isGlobal() {

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -105,6 +106,14 @@ class AdminExerciseControllerTest {
                 .andExpect(header().string("WWW-Authenticate", Matchers.startsWith("Bearer")))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
 
+        mockMvc.perform(
+                        patch("/api/v1/admin/exercises/{id}/video", UUID.randomUUID())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"videoUrl\":\"https://youtu.be/rT7DgCr-3pg\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("WWW-Authenticate", Matchers.startsWith("Bearer")))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+
         Authentication professionalAuth = academyAuth(MembershipRole.PROFESSIONAL);
         Authentication studentAuth = academyAuth(MembershipRole.STUDENT);
 
@@ -130,6 +139,12 @@ class AdminExerciseControllerTest {
                                     .with(authentication(nonAdmin))
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content("{\"name\":\"Atualizado\"}"))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(
+                            patch("/api/v1/admin/exercises/{id}/video", UUID.randomUUID())
+                                    .with(authentication(nonAdmin))
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"videoUrl\":\"https://youtu.be/rT7DgCr-3pg\"}"))
                     .andExpect(status().isForbidden());
         }
 
@@ -378,6 +393,207 @@ class AdminExerciseControllerTest {
                     .andExpect(
                             content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                     .andExpect(jsonPath("$.status").value(422));
+        }
+    }
+
+    @Test
+    void updatesAndClearsVideoUrlAndMapsValidationAndDomainErrorsOnPatchVideo() throws Exception {
+        Authentication adminAuth = platformAdminAuth();
+        UUID exerciseId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        Instant now = Instant.parse("2026-12-13T11:00:00Z");
+
+        StandardExerciseResponse withVideo =
+                new StandardExerciseResponse(
+                        exerciseId,
+                        "Supino Reto",
+                        MuscleGroup.CHEST,
+                        Equipment.BARBELL,
+                        "Descrição",
+                        "https://www.youtube.com/embed/rT7DgCr-3pg",
+                        true,
+                        now,
+                        now,
+                        null);
+        when(standardExerciseService.updateVideo(
+                        exerciseId,
+                        new UpdateExerciseVideoCommand("https://youtu.be/rT7DgCr-3pg")))
+                .thenReturn(withVideo);
+
+        mockMvc.perform(
+                        patch("/api/v1/admin/exercises/{id}/video", exerciseId)
+                                .with(authentication(adminAuth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"videoUrl\":\"  https://youtu.be/rT7DgCr-3pg  \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.videoUrl").value("https://www.youtube.com/embed/rT7DgCr-3pg"));
+
+        StandardExerciseResponse clearedVideo =
+                new StandardExerciseResponse(
+                        exerciseId,
+                        "Supino Reto",
+                        MuscleGroup.CHEST,
+                        Equipment.BARBELL,
+                        "Descrição",
+                        null,
+                        true,
+                        now,
+                        now,
+                        null);
+        when(standardExerciseService.updateVideo(exerciseId, new UpdateExerciseVideoCommand(null)))
+                .thenReturn(clearedVideo);
+        for (String clearPayload : List.of("{\"videoUrl\":\"   \"}", "{\"videoUrl\":null}")) {
+            mockMvc.perform(
+                            patch("/api/v1/admin/exercises/{id}/video", exerciseId)
+                                    .with(authentication(adminAuth))
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(clearPayload))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.videoUrl").value(Matchers.nullValue()));
+        }
+
+        String longVideoUrl = "https://www.youtube.com/embed/" + "a".repeat(480);
+        MvcResult maxLenResult =
+                mockMvc.perform(
+                                patch("/api/v1/admin/exercises/{id}/video", exerciseId)
+                                        .with(authentication(adminAuth))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"videoUrl\":\"" + longVideoUrl + "\"}"))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(
+                                content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                        .andExpect(jsonPath("$.status").value(400))
+                        .andExpect(jsonPath("$.errors.length()").value(1))
+                        .andExpect(jsonPath("$.errors[0].field").value("videoUrl"))
+                        .andReturn();
+        assertThat(maxLenResult.getResponse().getContentAsString())
+                .doesNotContain("rejectedValue")
+                .doesNotContain(longVideoUrl);
+
+        mockMvc.perform(
+                        patch("/api/v1/admin/exercises/not-a-uuid/video")
+                                .with(authentication(adminAuth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"videoUrl\":null}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+
+        doThrow(
+                        new BusinessRuleException(
+                                "URL do vídeo demonstrativo deve apontar para um vídeo válido do YouTube ou Vimeo."))
+                .when(standardExerciseService)
+                .updateVideo(
+                        exerciseId,
+                        new UpdateExerciseVideoCommand("https://evil.com/embed/rT7DgCr-3pg"));
+        mockMvc.perform(
+                        patch("/api/v1/admin/exercises/{id}/video", exerciseId)
+                                .with(authentication(adminAuth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"videoUrl\":\"https://evil.com/embed/rT7DgCr-3pg\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(422));
+
+        UUID missingId = UUID.fromString("99999999-9999-9999-9999-999999999999");
+        doThrow(new ResourceNotFoundException("Exercício padrão não encontrado."))
+                .when(standardExerciseService)
+                .updateVideo(missingId, new UpdateExerciseVideoCommand(null));
+        mockMvc.perform(
+                        patch("/api/v1/admin/exercises/{id}/video", missingId)
+                                .with(authentication(adminAuth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"videoUrl\":null}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+    }
+
+    @Test
+    void deactivatesAndReactivatesStandardExercisesEnforcingPlatformAdminRole() throws Exception {
+        Authentication adminAuth = platformAdminAuth();
+        Authentication profAuth = academyAuth(MembershipRole.PROFESSIONAL);
+        Authentication studentAuth = academyAuth(MembershipRole.STUDENT);
+        UUID exerciseId = UUID.fromString("10000000-0000-4000-8000-000000000001");
+
+        for (String action : List.of("deactivate", "reactivate")) {
+            mockMvc.perform(patch("/api/v1/admin/exercises/{id}/" + action, exerciseId))
+                    .andExpect(status().isUnauthorized());
+
+            for (Authentication forbiddenAuth : List.of(profAuth, studentAuth)) {
+                mockMvc.perform(
+                                patch("/api/v1/admin/exercises/{id}/" + action, exerciseId)
+                                        .with(authentication(forbiddenAuth)))
+                        .andExpect(status().isForbidden());
+            }
+
+            mockMvc.perform(
+                            patch("/api/v1/admin/exercises/not-a-uuid/" + action)
+                                    .with(authentication(adminAuth)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(
+                            content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        }
+
+        verifyNoInteractions(standardExerciseService);
+
+        Instant now = Instant.parse("2026-12-13T12:30:00Z");
+        doReturn(
+                        new StandardExerciseResponse(
+                                exerciseId,
+                                "Supino Reto com Barra",
+                                MuscleGroup.CHEST,
+                                Equipment.BARBELL,
+                                "Execução.",
+                                null,
+                                false,
+                                now.minusSeconds(60),
+                                now,
+                                now))
+                .when(standardExerciseService)
+                .deactivate(exerciseId);
+        mockMvc.perform(
+                        patch("/api/v1/admin/exercises/{id}/deactivate", exerciseId)
+                                .with(authentication(adminAuth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(exerciseId.toString()))
+                .andExpect(jsonPath("$.active").value(false))
+                .andExpect(jsonPath("$.deactivatedAt").isNotEmpty());
+
+        doReturn(
+                        new StandardExerciseResponse(
+                                exerciseId,
+                                "Supino Reto com Barra",
+                                MuscleGroup.CHEST,
+                                Equipment.BARBELL,
+                                "Execução.",
+                                null,
+                                true,
+                                now.minusSeconds(60),
+                                now.plusSeconds(30),
+                                null))
+                .when(standardExerciseService)
+                .reactivate(exerciseId);
+        mockMvc.perform(
+                        patch("/api/v1/admin/exercises/{id}/reactivate", exerciseId)
+                                .with(authentication(adminAuth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(exerciseId.toString()))
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.deactivatedAt").value(Matchers.nullValue()));
+
+        UUID missingId = UUID.fromString("99999999-9999-9999-9999-999999999999");
+        doThrow(new ResourceNotFoundException("Exercício padrão não encontrado."))
+                .when(standardExerciseService)
+                .deactivate(missingId);
+        doThrow(new ResourceNotFoundException("Exercício padrão não encontrado."))
+                .when(standardExerciseService)
+                .reactivate(missingId);
+        for (String action : List.of("deactivate", "reactivate")) {
+            mockMvc.perform(
+                            patch("/api/v1/admin/exercises/{id}/" + action, missingId)
+                                    .with(authentication(adminAuth)))
+                    .andExpect(status().isNotFound())
+                    .andExpect(
+                            content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.status").value(404));
         }
     }
 

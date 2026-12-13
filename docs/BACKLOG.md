@@ -470,18 +470,99 @@ uma vez.
     concorrente em `create` e `update` em `ExerciseTest`,
     `StandardExerciseServiceTest`, `AdminExerciseControllerTest` e
     `AdminExerciseIntegrationTest` com Testcontainers PostgreSQL.)*
--   [ ] EXE-04 (P0) Armazenar URL opcional de vídeo demonstrativo.
--   [ ] EXE-05 (P0) Listar e pesquisar exercícios.
--   [ ] EXE-06 (P1) Permitir exercícios personalizados por academia.
--   [ ] EXE-07 (P1) Desativar exercício sem quebrar fichas antigas.
+-   [x] EXE-04 (P0) Armazenar URL opcional de vídeo demonstrativo. *(Concluído
+    em 2026-12-13 — criada política determinística offline de URLs de vídeo
+    confiáveis em `ExerciseVideoUrl` sem nova migration sobre `V10`: rejeição
+    de caracteres de controle antes de `trim()`/`strip()` (inclusive
+    `\n`/`\t`/`\u0000` preservados por
+    `DomainText.normalizeOptionalPreservingControlChars` em
+    `SaveStandardExerciseRequest` e `UpdateExerciseVideoRequest`), HTTPS
+    obrigatório sem `userinfo` nem portas customizadas, allowlist para
+    YouTube (`youtube.com`, `www.youtube.com`, `m.youtube.com`, `youtu.be`,
+    `www.youtube-nocookie.com`) e Vimeo (`vimeo.com`, `player.vimeo.com`)
+    com validação de ID e canonicalização automática para formato
+    incorporável (`https://www.youtube.com/embed/<id>` e
+    `https://player.vimeo.com/video/<id>`); adicionados
+    `Exercise.updateVideoUrl`, `UpdateExerciseVideoCommand`/`Request`,
+    `StandardExerciseService.updateVideo` e o endpoint dedicado `PATCH
+    /api/v1/admin/exercises/{exerciseId}/video` sob `@RequirePlatformAdmin`
+    suportando definição, atualização e remoção (`null`/em branco) preservando
+    demais campos; e validada a suíte completa (`ExerciseTest`,
+    `StandardExerciseServiceTest`, `AdminExerciseControllerTest` e
+    `AdminExerciseIntegrationTest` com Testcontainers PostgreSQL).)*
+-   [x] EXE-05 (P0) Listar e pesquisar exercícios. *(Concluído: catálogo paginado
+    e leitura individual multi-academia implementados com `ExerciseOrigin`,
+    `ExerciseOriginFilter`, `ExerciseResponse`, `ExercisePageResponse`,
+    `ExerciseCatalogQuery`, `ExerciseRepositoryCustom` + `ExerciseRepositoryImpl`
+    (JPA Criteria ordenando por `LOWER(name), name, id`, filtro `active = true`,
+    `LIKE ... ESCAPE '!'` apenas em `name`, `muscleGroup`, `equipment` e `origin`
+    `ALL`/`GLOBAL`/`CUSTOM`), `ExerciseCatalogService` (validando `AcademyScope`
+    de membro e isolamento via `AcademyIsolationPolicy`), e `ExerciseController` em
+    `GET /api/v1/exercises` e `GET /api/v1/exercises/{exerciseId}` sob
+    `@RequireAcademyMember` preservando consulta histórica de itens inativos e
+    `404` anti-enumeração para personalizados de outra academia; validada a suíte
+    completa com `ExerciseCatalogQueryTest`, `ExerciseRepositoryImplTest`,
+    `ExerciseCatalogServiceTest`, `ExerciseControllerTest` e
+    `ExerciseCatalogIntegrationTest` em Testcontainers PostgreSQL.)*
+-   [x] EXE-06 (P1) Permitir exercícios personalizados por academia.
+    *(Concluído: criação e edição de Exercícios Personalizados exclusivas para
+    Profissional ativo implementadas com `SaveCustomExerciseRequest`,
+    `SaveCustomExerciseCommand`, `CustomExerciseService` (`create` e `update`
+    validando `AcademyScope`, `MembershipRole.PROFESSIONAL`, `findReadableById`
+    + `AcademyIsolationPolicy.requireMutableOwned` retornando `403` para
+    **Exercícios Padrão** globais e `404` anti-enumeração com `detail` uniforme
+    para outra academia/ausentes), extração compartilhada em
+    `ExerciseUniqueConstraintSupport` (reusada com `StandardExerciseService`),
+    `ExerciseRepository.existsCustomByAcademyIdAndNormalizedNameAndIdNot*` para
+    unicidade por academia no índice `uq_exercises_academy_name` (`409` inclusive
+    sob concorrência) e `POST /api/v1/exercises` (`201` + `Location`) +
+    `PUT /api/v1/exercises/{exerciseId}` (`200`, preservando edição de detalhes
+    quando `active = false`) em `ExerciseController` sob `@RequireAcademyProfessional`;
+    validada a suíte completa com `SaveCustomExerciseRequestTest`,
+    `ExerciseUniqueConstraintSupportTest`, `CustomExerciseServiceTest`,
+    `ExerciseControllerTest` e `ExerciseCustomIntegrationTest` em Testcontainers
+    PostgreSQL.)*
+-   [x] EXE-07 (P1) Desativar exercício sem quebrar fichas antigas.
+    *(Concluído: desativação lógica e reativação idempotentes preservando
+    histórico e sem exclusão física implementadas em
+    `CustomExerciseService.deactivate`/`reactivate` (`PATCH
+    /api/v1/exercises/{exerciseId}/deactivate` e `/reactivate` sob
+    `@RequireAcademyProfessional`, com bloqueio `403` para globais e `404`
+    uniforme anti-enumeração para outra academia/ausentes) e em
+    `StandardExerciseService.deactivate`/`reactivate` (`PATCH
+    /api/v1/admin/exercises/{exerciseId}/deactivate` e `/reactivate` sob
+    `@RequirePlatformAdmin`, retornando `404` uniforme para personalizados de
+    academia); itens inativos somem de `GET /api/v1/exercises` (catálogo ativo)
+    e `?active=true`, mas permanecem íntegros em PostgreSQL (`chk_exercises_deactivated_at`),
+    acessíveis via `GET /api/v1/exercises/{exerciseId}` para futuras fichas
+    históricas (`TRE-*`), editáveis e com unicidade de nome reservada (`409`);
+    validada a suíte completa com `CustomExerciseServiceTest`,
+    `StandardExerciseServiceTest`, `ExerciseControllerTest`,
+    `AdminExerciseControllerTest`, `ExerciseCustomIntegrationTest` e
+    `AdminExerciseIntegrationTest` em Testcontainers PostgreSQL.)*
 -   [ ] EXE-08 (P2) Implementar upload/gestão de vídeos em serviço
     externo.
+-   [ ] EXE-09 (P2) Permitir que o aluno solicite inclusão ou alteração de
+    exercício para análise e aprovação/recusa pelo profissional.
 
 ## 7. Planejamento e fichas de treino (TRE)
 
--   [ ] TRE-01 (P0) Modelar ficha de treino, treinos/dias e exercícios
-    prescritos.
--   [ ] TRE-02 (P0) Criar ficha vinculada a um aluno.
+-   [x] TRE-01 (P0) Modelar ficha de treino, treinos/dias e exercícios
+    prescritos. *(Concluído: migration `V12__create_workout_plans_schema.sql`
+    com `uq_students_id_academy` em `students`, tabelas `workout_plans`,
+    `workout_days` e `prescribed_exercises` isoladas via FKs compostas com
+    `academy_id` (sem `CASCADE DELETE`), índice único parcial
+    `uq_workout_plans_released_student` (`status = 'RELEASED'`), restrições
+    posicionais `DEFERRABLE INITIALLY DEFERRED`, carga `NUMERIC(6,2)` e checks
+    de domínio; termos canônicos adicionados em `GLOSSARY.md` (**Divisão de
+    Treino**, **Exercício Prescrito**, **Ficha de Treino**); pacote
+    `com.fitmanager.workout` com `WorkoutPlanStatus`, `WorkoutDomainValidation`,
+    `WorkoutPlan`, `WorkoutDay`, `PrescribedExercise` e repositórios scoped
+    (`WorkoutPlanRepository`, `WorkoutDayRepository`,
+    `PrescribedExerciseRepository`); validada a suíte completa com
+    `WorkoutPlanTest`, `WorkoutDayTest`, `PrescribedExerciseTest` e
+    `WorkoutSchemaAndRepositoryIntegrationTest` em Testcontainers PostgreSQL.)*
+-   [x] TRE-02 (P0) Criar ficha vinculada a um aluno.
 -   [ ] TRE-03 (P0) Definir objetivo, período/validade e observações da
     ficha.
 -   [ ] TRE-04 (P0) Organizar treinos por dia ou divisão (A, B, C etc.).

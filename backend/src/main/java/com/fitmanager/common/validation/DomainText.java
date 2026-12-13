@@ -40,7 +40,7 @@ public final class DomainText {
 
     /** Remove apenas espaços laterais (' '), preservando quebras de linha/controle para validação. */
     public static String normalizeOptionalPreservingControlChars(String value) {
-        if (value == null || value.isBlank()) {
+        if (value == null) {
             return null;
         }
         int start = 0;
@@ -51,7 +51,7 @@ public final class DomainText {
         while (end > start && value.charAt(end - 1) == ' ') {
             end--;
         }
-        return value.substring(start, end);
+        return start == end ? null : value.substring(start, end);
     }
 
     /** Remove espaços Unicode laterais via {@link String#strip()}, sem suprimir bytes nulos. */
