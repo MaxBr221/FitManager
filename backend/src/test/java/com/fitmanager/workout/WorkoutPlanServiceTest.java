@@ -91,7 +91,7 @@ class WorkoutPlanServiceTest {
                         professionalScope,
                         ACTOR_USER_ID,
                         activeStudent.getId(),
-                        new CreateWorkoutPlanCommand(
+                        new SaveWorkoutPlanCommand(
                                 "  Hipertrofia AB  ",
                                 "  Ganho de massa  ",
                                 "  Observação linha 1\n  Observação linha 2  ",
@@ -151,7 +151,7 @@ class WorkoutPlanServiceTest {
                         professionalScope,
                         ACTOR_USER_ID,
                         pendingStudent.getId(),
-                        new CreateWorkoutPlanCommand(
+                        new SaveWorkoutPlanCommand(
                                 "Adaptação Inicial", null, null, singleDay, singleDay));
 
         assertThat(pendingCreated.studentId()).isEqualTo(pendingStudent.getId());
@@ -168,8 +168,8 @@ class WorkoutPlanServiceTest {
                 new AcademyScope(academyId, Set.of(MembershipRole.PROFESSIONAL));
         AcademyScope studentOnlyScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
         UUID unknownStudentId = UUID.randomUUID();
-        CreateWorkoutPlanCommand validCommand =
-                new CreateWorkoutPlanCommand("Ficha A", null, null, null, null);
+        SaveWorkoutPlanCommand validCommand =
+                new SaveWorkoutPlanCommand("Ficha A", null, null, null, null);
 
         assertThatThrownBy(
                         () ->
@@ -352,7 +352,7 @@ class WorkoutPlanServiceTest {
                                         professionalScope,
                                         ACTOR_USER_ID,
                                         activeStudent.getId(),
-                                        new CreateWorkoutPlanCommand(
+                                        new SaveWorkoutPlanCommand(
                                                 "Treino\nQuebra", null, null, null, null)))
                 .isInstanceOf(BusinessRuleException.class);
         assertThatThrownBy(
@@ -361,7 +361,7 @@ class WorkoutPlanServiceTest {
                                         professionalScope,
                                         ACTOR_USER_ID,
                                         activeStudent.getId(),
-                                        new CreateWorkoutPlanCommand(
+                                        new SaveWorkoutPlanCommand(
                                                 "Treino AB",
                                                 null,
                                                 null,
@@ -423,8 +423,8 @@ class WorkoutPlanServiceTest {
                                         null))
                 .isInstanceOf(NullPointerException.class);
 
-        CreateWorkoutPlanCommand validCommand =
-                new CreateWorkoutPlanCommand("Ficha A", null, null, null, null);
+        SaveWorkoutPlanCommand validCommand =
+                new SaveWorkoutPlanCommand("Ficha A", null, null, null, null);
         assertThatThrownBy(() -> service.create(professionalScope, null, studentId, validCommand))
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(
@@ -500,5 +500,432 @@ class WorkoutPlanServiceTest {
 
         List<WorkoutPlanResponse> listed = service.listByStudent(professionalScope, studentId);
         assertThat(listed).extracting(WorkoutPlanResponse::id).containsExactly(newerPlan.getId(), olderPlan.getId());
+    }
+
+    @Test
+    void updatesDraftAndReleasedPlansWithinProfessionalScopeIncludingClearingOptionalFields() {
+        Instant initialCreatedAt = FIXED_NOW.minusSeconds(600);
+        Instant releasedAt = FIXED_NOW.minusSeconds(300);
+        Academy academy = Academy.create("Academia Alpha", null, null, null, initialCreatedAt);
+        UUID academyId = academy.getId();
+        AcademyScope professionalScope =
+                new AcademyScope(academyId, Set.of(MembershipRole.PROFESSIONAL));
+
+        User pendingUser =
+                User.createPendingActivation(
+                        "Aluno Pendente",
+                        "pendente.update@fitmanager.com",
+                        false,
+                        initialCreatedAt);
+        UserAcademyMembership membership =
+                UserAcademyMembership.grant(
+                        pendingUser, academy, MembershipRole.STUDENT, initialCreatedAt);
+        Student student =
+                Student.register(
+                        academyId,
+                        membership.getId(),
+                        pendingUser.getId(),
+                        pendingUser.getName(),
+                        pendingUser.getEmail(),
+                        null,
+                        initialCreatedAt);
+
+        WorkoutPlan draftPlan =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        student.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Hipertrofia AB",
+                        "Ganho de massa",
+                        "Observação inicial",
+                        LocalDate.of(2026, 12, 10),
+                        LocalDate.of(2027, 1, 10),
+                        initialCreatedAt);
+
+        when(workoutPlanRepository.findByIdAndAcademyId(draftPlan.getId(), academyId))
+                .thenReturn(Optional.of(draftPlan));
+        when(studentRepository.findByIdAndAcademyId(student.getId(), academyId))
+                .thenReturn(Optional.of(student));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        membership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(membership));
+        when(workoutPlanRepository.saveAndFlush(any(WorkoutPlan.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        LocalDate newStart = LocalDate.of(2026, 12, 20);
+        LocalDate newEnd = LocalDate.of(2027, 2, 20);
+        WorkoutPlanResponse updatedDraft =
+                service.update(
+                        professionalScope,
+                        draftPlan.getId(),
+                        new SaveWorkoutPlanCommand(
+                                "  Hipertrofia ABC  ",
+                                "  Força e resistência  ",
+                                "  Linha 1\n  Linha 2  ",
+                                newStart,
+                                newEnd));
+
+        assertThat(updatedDraft.id()).isEqualTo(draftPlan.getId());
+        assertThat(updatedDraft.studentId()).isEqualTo(student.getId());
+        assertThat(updatedDraft.createdByUserId()).isEqualTo(ACTOR_USER_ID);
+        assertThat(updatedDraft.sourcePlanId()).isNull();
+        assertThat(updatedDraft.status()).isEqualTo(WorkoutPlanStatus.DRAFT);
+        assertThat(updatedDraft.title()).isEqualTo("Hipertrofia ABC");
+        assertThat(updatedDraft.goal()).isEqualTo("Força e resistência");
+        assertThat(updatedDraft.notes()).isEqualTo("Linha 1\n  Linha 2");
+        assertThat(updatedDraft.startsOn()).isEqualTo(newStart);
+        assertThat(updatedDraft.endsOn()).isEqualTo(newEnd);
+        assertThat(updatedDraft.releasedAt()).isNull();
+        assertThat(updatedDraft.archivedAt()).isNull();
+        assertThat(updatedDraft.createdAt()).isEqualTo(initialCreatedAt);
+        assertThat(updatedDraft.updatedAt()).isEqualTo(FIXED_NOW);
+
+        // Limpa campos opcionais (goal, notes, startsOn, endsOn -> null)
+        WorkoutPlanResponse clearedOptional =
+                service.update(
+                        professionalScope,
+                        draftPlan.getId(),
+                        new SaveWorkoutPlanCommand("Ficha Limpa", "   ", null, null, null));
+
+        assertThat(clearedOptional.title()).isEqualTo("Ficha Limpa");
+        assertThat(clearedOptional.goal()).isNull();
+        assertThat(clearedOptional.notes()).isNull();
+        assertThat(clearedOptional.startsOn()).isNull();
+        assertThat(clearedOptional.endsOn()).isNull();
+
+        // Ficha RELEASED também pode editar metadados preservando status e releasedAt
+        WorkoutPlan releasedPlan =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        student.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Treino Liberado",
+                        "Objetivo inicial",
+                        "Obs inicial",
+                        LocalDate.of(2026, 12, 1),
+                        LocalDate.of(2026, 12, 31),
+                        initialCreatedAt);
+        releasedPlan.release(releasedAt);
+        when(workoutPlanRepository.findByIdAndAcademyId(releasedPlan.getId(), academyId))
+                .thenReturn(Optional.of(releasedPlan));
+
+        LocalDate singleDay = LocalDate.of(2026, 12, 24);
+        WorkoutPlanResponse updatedReleased =
+                service.update(
+                        professionalScope,
+                        releasedPlan.getId(),
+                        new SaveWorkoutPlanCommand(
+                                "Treino Liberado Ajustado",
+                                "Condicionamento",
+                                "Nova observação",
+                                singleDay,
+                                singleDay));
+
+        assertThat(updatedReleased.status()).isEqualTo(WorkoutPlanStatus.RELEASED);
+        assertThat(updatedReleased.releasedAt()).isEqualTo(releasedAt);
+        assertThat(updatedReleased.archivedAt()).isNull();
+        assertThat(updatedReleased.title()).isEqualTo("Treino Liberado Ajustado");
+        assertThat(updatedReleased.goal()).isEqualTo("Condicionamento");
+        assertThat(updatedReleased.notes()).isEqualTo("Nova observação");
+        assertThat(updatedReleased.startsOn()).isEqualTo(singleDay);
+        assertThat(updatedReleased.endsOn()).isEqualTo(singleDay);
+        assertThat(updatedReleased.createdAt()).isEqualTo(initialCreatedAt);
+        assertThat(updatedReleased.updatedAt()).isEqualTo(FIXED_NOW);
+    }
+
+    @Test
+    void rejectsUpdateWhenScopeMissingPlanForeignArchivedStudentIneligibleOrInputInvalid() {
+        Instant initialCreatedAt = FIXED_NOW.minusSeconds(600);
+        Academy academy = Academy.create("Academia Alpha", null, null, null, initialCreatedAt);
+        UUID academyId = academy.getId();
+        AcademyScope professionalScope =
+                new AcademyScope(academyId, Set.of(MembershipRole.PROFESSIONAL));
+        AcademyScope studentOnlyScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
+        UUID planId = UUID.randomUUID();
+        SaveWorkoutPlanCommand validCommand =
+                new SaveWorkoutPlanCommand("Ficha Atualizada", "Força", null, null, null);
+
+        assertThatThrownBy(() -> service.update(studentOnlyScope, planId, validCommand))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.update(null, planId, validCommand))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.update(professionalScope, null, validCommand))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.update(professionalScope, planId, null))
+                .isInstanceOf(NullPointerException.class);
+        verifyNoInteractions(workoutPlanRepository, studentRepository, membershipRepository);
+
+        when(workoutPlanRepository.findByIdAndAcademyId(planId, academyId))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.update(professionalScope, planId, validCommand))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Ficha de treino não encontrada.");
+        verifyNoInteractions(studentRepository, membershipRepository);
+
+        // Ficha ARCHIVED não pode ser alterada
+        WorkoutPlan archivedPlan =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        UUID.randomUUID(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Ficha Arquivada",
+                        null,
+                        null,
+                        null,
+                        null,
+                        initialCreatedAt);
+        archivedPlan.archive(FIXED_NOW.minusSeconds(100));
+        when(workoutPlanRepository.findByIdAndAcademyId(archivedPlan.getId(), academyId))
+                .thenReturn(Optional.of(archivedPlan));
+        assertThatThrownBy(
+                        () -> service.update(professionalScope, archivedPlan.getId(), validCommand))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Ficha de treino arquivada não pode ser alterada.");
+
+        // Vínculo inativo do aluno bloqueia edição
+        User inactiveMembershipUser =
+                User.createActive(
+                        "Aluno Inativo",
+                        "inativo.update@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership inactiveMembership =
+                UserAcademyMembership.grant(
+                        inactiveMembershipUser,
+                        academy,
+                        MembershipRole.STUDENT,
+                        initialCreatedAt);
+        inactiveMembership.deactivate(FIXED_NOW.minusSeconds(120));
+        Student inactiveMembershipStudent =
+                Student.register(
+                        academyId,
+                        inactiveMembership.getId(),
+                        inactiveMembershipUser.getId(),
+                        inactiveMembershipUser.getName(),
+                        inactiveMembershipUser.getEmail(),
+                        null,
+                        initialCreatedAt);
+        WorkoutPlan planOfInactiveMembership =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        inactiveMembershipStudent.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Ficha Original",
+                        null,
+                        null,
+                        null,
+                        null,
+                        initialCreatedAt);
+        when(workoutPlanRepository.findByIdAndAcademyId(
+                        planOfInactiveMembership.getId(), academyId))
+                .thenReturn(Optional.of(planOfInactiveMembership));
+        when(studentRepository.findByIdAndAcademyId(
+                        inactiveMembershipStudent.getId(), academyId))
+                .thenReturn(Optional.of(inactiveMembershipStudent));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        inactiveMembership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(inactiveMembership));
+        assertThatThrownBy(
+                        () ->
+                                service.update(
+                                        professionalScope,
+                                        planOfInactiveMembership.getId(),
+                                        validCommand))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Vínculo de aluno inativo não permite alterar ficha de treino.");
+
+        // Conta de usuário desativada bloqueia edição
+        User deactivatedUser =
+                User.createActive(
+                        "Usuário Inativo",
+                        "desativada.update@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        deactivatedUser.deactivate();
+        UserAcademyMembership deactivatedUserMembership =
+                UserAcademyMembership.grant(
+                        deactivatedUser, academy, MembershipRole.STUDENT, initialCreatedAt);
+        Student deactivatedUserStudent =
+                Student.register(
+                        academyId,
+                        deactivatedUserMembership.getId(),
+                        deactivatedUser.getId(),
+                        deactivatedUser.getName(),
+                        deactivatedUser.getEmail(),
+                        null,
+                        initialCreatedAt);
+        WorkoutPlan planOfDeactivatedUser =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        deactivatedUserStudent.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Ficha Original",
+                        null,
+                        null,
+                        null,
+                        null,
+                        initialCreatedAt);
+        when(workoutPlanRepository.findByIdAndAcademyId(planOfDeactivatedUser.getId(), academyId))
+                .thenReturn(Optional.of(planOfDeactivatedUser));
+        when(studentRepository.findByIdAndAcademyId(deactivatedUserStudent.getId(), academyId))
+                .thenReturn(Optional.of(deactivatedUserStudent));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        deactivatedUserMembership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(deactivatedUserMembership));
+        assertThatThrownBy(
+                        () ->
+                                service.update(
+                                        professionalScope,
+                                        planOfDeactivatedUser.getId(),
+                                        validCommand))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Conta de usuário desativada não permite alterar ficha de treino.");
+
+        // Academia desativada bloqueia edição
+        Academy deactivatedAcademy =
+                Academy.create("Academia Desativada", null, null, null, initialCreatedAt);
+        deactivatedAcademy.deactivate(FIXED_NOW.minusSeconds(50));
+        AcademyScope deactivatedAcademyScope =
+                new AcademyScope(deactivatedAcademy.getId(), Set.of(MembershipRole.PROFESSIONAL));
+        User activeUser =
+                User.createActive(
+                        "Aluno Ativo",
+                        "acad.inativa.update@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership membershipInDeactivatedAcademy =
+                UserAcademyMembership.grant(
+                        activeUser,
+                        deactivatedAcademy,
+                        MembershipRole.STUDENT,
+                        initialCreatedAt);
+        Student studentInDeactivatedAcademy =
+                Student.register(
+                        deactivatedAcademy.getId(),
+                        membershipInDeactivatedAcademy.getId(),
+                        activeUser.getId(),
+                        activeUser.getName(),
+                        activeUser.getEmail(),
+                        null,
+                        initialCreatedAt);
+        WorkoutPlan planInDeactivatedAcademy =
+                WorkoutPlan.createDraft(
+                        deactivatedAcademy.getId(),
+                        studentInDeactivatedAcademy.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Ficha Academia Inativa",
+                        null,
+                        null,
+                        null,
+                        null,
+                        initialCreatedAt);
+        when(workoutPlanRepository.findByIdAndAcademyId(
+                        planInDeactivatedAcademy.getId(), deactivatedAcademy.getId()))
+                .thenReturn(Optional.of(planInDeactivatedAcademy));
+        when(studentRepository.findByIdAndAcademyId(
+                        studentInDeactivatedAcademy.getId(), deactivatedAcademy.getId()))
+                .thenReturn(Optional.of(studentInDeactivatedAcademy));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        membershipInDeactivatedAcademy.getId(),
+                        deactivatedAcademy.getId(),
+                        MembershipRole.STUDENT))
+                .thenReturn(Optional.of(membershipInDeactivatedAcademy));
+        assertThatThrownBy(
+                        () ->
+                                service.update(
+                                        deactivatedAcademyScope,
+                                        planInDeactivatedAcademy.getId(),
+                                        validCommand))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Academia desativada não permite alterar fichas de treino.");
+
+        // Datas invertidas / textos inválidos rejeitados (422) sem persistir nem mutar
+        UserAcademyMembership activeMembership =
+                UserAcademyMembership.grant(
+                        activeUser, academy, MembershipRole.STUDENT, initialCreatedAt);
+        Student activeStudent =
+                Student.register(
+                        academyId,
+                        activeMembership.getId(),
+                        activeUser.getId(),
+                        activeUser.getName(),
+                        activeUser.getEmail(),
+                        null,
+                        initialCreatedAt);
+        WorkoutPlan editablePlan =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        activeStudent.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Título Preservado",
+                        "Meta Preservada",
+                        "Obs Preservada",
+                        LocalDate.of(2026, 12, 10),
+                        LocalDate.of(2027, 1, 10),
+                        initialCreatedAt);
+        when(workoutPlanRepository.findByIdAndAcademyId(editablePlan.getId(), academyId))
+                .thenReturn(Optional.of(editablePlan));
+        when(studentRepository.findByIdAndAcademyId(activeStudent.getId(), academyId))
+                .thenReturn(Optional.of(activeStudent));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        activeMembership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(activeMembership));
+
+        assertThatThrownBy(
+                        () ->
+                                service.update(
+                                        professionalScope,
+                                        editablePlan.getId(),
+                                        new SaveWorkoutPlanCommand(
+                                                "Título\nQuebra", null, null, null, null)))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.update(
+                                        professionalScope,
+                                        editablePlan.getId(),
+                                        new SaveWorkoutPlanCommand(
+                                                "Título OK",
+                                                "Meta\u0000Proibida",
+                                                null,
+                                                null,
+                                                null)))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.update(
+                                        professionalScope,
+                                        editablePlan.getId(),
+                                        new SaveWorkoutPlanCommand(
+                                                "Título OK",
+                                                null,
+                                                "Obs\u0000Proibida",
+                                                null,
+                                                null)))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.update(
+                                        professionalScope,
+                                        editablePlan.getId(),
+                                        new SaveWorkoutPlanCommand(
+                                                "Título OK",
+                                                null,
+                                                null,
+                                                LocalDate.of(2026, 12, 20),
+                                                LocalDate.of(2026, 12, 19))))
+                .isInstanceOf(BusinessRuleException.class);
+
+        assertThat(editablePlan.getTitle()).isEqualTo("Título Preservado");
+        assertThat(editablePlan.getGoal()).isEqualTo("Meta Preservada");
+        assertThat(editablePlan.getNotes()).isEqualTo("Obs Preservada");
+        verify(workoutPlanRepository, never()).saveAndFlush(any());
     }
 }

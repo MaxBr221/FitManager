@@ -5,8 +5,11 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
-/** Payload HTTP para criação de Ficha de Treino em rascunho para um aluno por Profissional. */
-public record CreateWorkoutPlanRequest(
+/**
+ * Payload HTTP para criação e atualização de metadados de Ficha de Treino por Profissional da
+ * academia.
+ */
+public record SaveWorkoutPlanRequest(
         @NotBlank(message = "Título da ficha de treino é obrigatório.")
                 @Size(
                         max = WorkoutPlan.MAX_TITLE_LENGTH,
@@ -24,13 +27,13 @@ public record CreateWorkoutPlanRequest(
         LocalDate startsOn,
         LocalDate endsOn) {
 
-    public CreateWorkoutPlanRequest {
+    public SaveWorkoutPlanRequest {
         title = DomainText.normalizeOptionalPreservingControlChars(title);
         goal = DomainText.normalizeOptionalPreservingControlChars(goal);
         notes = DomainText.stripOptional(notes);
     }
 
-    public CreateWorkoutPlanCommand toCommand() {
-        return new CreateWorkoutPlanCommand(title, goal, notes, startsOn, endsOn);
+    public SaveWorkoutPlanCommand toCommand() {
+        return new SaveWorkoutPlanCommand(title, goal, notes, startsOn, endsOn);
     }
 }

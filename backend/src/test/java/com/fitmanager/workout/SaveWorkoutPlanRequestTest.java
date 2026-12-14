@@ -12,15 +12,15 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("unit")
-class CreateWorkoutPlanRequestTest {
+class SaveWorkoutPlanRequestTest {
 
     @Test
     void normalizesOptionalWhitespacePreservingControlCharsAndNullBytesForDomainValidation() {
         LocalDate startsOn = LocalDate.of(2026, 12, 15);
         LocalDate endsOn = LocalDate.of(2027, 2, 15);
 
-        CreateWorkoutPlanRequest request =
-                new CreateWorkoutPlanRequest(
+        SaveWorkoutPlanRequest request =
+                new SaveWorkoutPlanRequest(
                         "  Hipertrofia AB  ",
                         "  Ganho de massa muscular  ",
                         "  Linha 1\n  Linha 2  ",
@@ -34,15 +34,15 @@ class CreateWorkoutPlanRequestTest {
         assertThat(request.endsOn()).isEqualTo(endsOn);
         assertThat(request.toCommand())
                 .isEqualTo(
-                        new CreateWorkoutPlanCommand(
+                        new SaveWorkoutPlanCommand(
                                 "Hipertrofia AB",
                                 "Ganho de massa muscular",
                                 "Linha 1\n  Linha 2",
                                 startsOn,
                                 endsOn));
 
-        CreateWorkoutPlanRequest withControlCharsAndBlanks =
-                new CreateWorkoutPlanRequest(
+        SaveWorkoutPlanRequest withControlCharsAndBlanks =
+                new SaveWorkoutPlanRequest(
                         " Treino\nAB ",
                         "   \t   ",
                         "   \n   ",
@@ -53,12 +53,12 @@ class CreateWorkoutPlanRequestTest {
         assertThat(withControlCharsAndBlanks.goal()).isEqualTo("\t");
         assertThat(withControlCharsAndBlanks.notes()).isNull();
 
-        CreateWorkoutPlanRequest withSpacesOnlyGoal =
-                new CreateWorkoutPlanRequest("Treino A", "     ", null, null, null);
+        SaveWorkoutPlanRequest withSpacesOnlyGoal =
+                new SaveWorkoutPlanRequest("Treino A", "     ", null, null, null);
         assertThat(withSpacesOnlyGoal.goal()).isNull();
 
-        CreateWorkoutPlanRequest withNullBytes =
-                new CreateWorkoutPlanRequest(
+        SaveWorkoutPlanRequest withNullBytes =
+                new SaveWorkoutPlanRequest(
                         " Treino\u0000 ",
                         " Meta\u0000 ",
                         " Obs\u0000 ",
@@ -75,21 +75,21 @@ class CreateWorkoutPlanRequestTest {
         try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
             Validator validator = factory.getValidator();
 
-            Set<ConstraintViolation<CreateWorkoutPlanRequest>> blankTitleViolations =
-                    validator.validate(new CreateWorkoutPlanRequest("   ", null, null, null, null));
+            Set<ConstraintViolation<SaveWorkoutPlanRequest>> blankTitleViolations =
+                    validator.validate(new SaveWorkoutPlanRequest("   ", null, null, null, null));
             assertThat(blankTitleViolations)
                     .extracting(v -> v.getPropertyPath().toString())
                     .containsExactly("title");
 
-            Set<ConstraintViolation<CreateWorkoutPlanRequest>> nullTitleViolations =
-                    validator.validate(new CreateWorkoutPlanRequest(null, null, null, null, null));
+            Set<ConstraintViolation<SaveWorkoutPlanRequest>> nullTitleViolations =
+                    validator.validate(new SaveWorkoutPlanRequest(null, null, null, null, null));
             assertThat(nullTitleViolations)
                     .extracting(v -> v.getPropertyPath().toString())
                     .containsExactly("title");
 
-            Set<ConstraintViolation<CreateWorkoutPlanRequest>> maxLengthViolations =
+            Set<ConstraintViolation<SaveWorkoutPlanRequest>> maxLengthViolations =
                     validator.validate(
-                            new CreateWorkoutPlanRequest(
+                            new SaveWorkoutPlanRequest(
                                     "a".repeat(WorkoutPlan.MAX_TITLE_LENGTH + 1),
                                     "b".repeat(WorkoutPlan.MAX_GOAL_LENGTH + 1),
                                     "c".repeat(WorkoutPlan.MAX_NOTES_LENGTH + 1),
@@ -99,9 +99,9 @@ class CreateWorkoutPlanRequestTest {
                     .extracting(v -> v.getPropertyPath().toString())
                     .containsExactlyInAnyOrder("title", "goal", "notes");
 
-            Set<ConstraintViolation<CreateWorkoutPlanRequest>> boundaryValidViolations =
+            Set<ConstraintViolation<SaveWorkoutPlanRequest>> boundaryValidViolations =
                     validator.validate(
-                            new CreateWorkoutPlanRequest(
+                            new SaveWorkoutPlanRequest(
                                     "a".repeat(WorkoutPlan.MAX_TITLE_LENGTH),
                                     "b".repeat(WorkoutPlan.MAX_GOAL_LENGTH),
                                     "c".repeat(WorkoutPlan.MAX_NOTES_LENGTH),

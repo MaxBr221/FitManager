@@ -1,13 +1,7 @@
 package com.fitmanager.workout;
 
-import com.fitmanager.common.exception.BusinessRuleException;
-import com.fitmanager.common.exception.ForbiddenException;
-import com.fitmanager.common.exception.ResourceNotFoundException;
 import com.fitmanager.common.tenancy.AcademyScope;
-import com.fitmanager.common.tenancy.MembershipRole;
-import com.fitmanager.identity.UserAcademyMembership;
 import com.fitmanager.identity.UserAcademyMembershipRepository;
-import com.fitmanager.identity.UserStatus;
 import com.fitmanager.student.Student;
 import com.fitmanager.student.StudentRepository;
 import java.time.Clock;
@@ -19,15 +13,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Casos de uso de criação e leitura de Fichas de Treino vinculadas a alunos no respectivo {@link
- * AcademyScope} (Recurso Privado de Academia, ADR-0001).
+ * Casos de uso de criação, edição de metadados e leitura de Fichas de Treino vinculadas a alunos
+ * no respectivo {@link AcademyScope} (Recurso Privado de Academia, ADR-0001).
  */
 @Service
 @Transactional
 public class WorkoutPlanService {
-
-    private static final String STUDENT_NOT_FOUND_MESSAGE = "Aluno não encontrado.";
-    private static final String WORKOUT_PLAN_NOT_FOUND_MESSAGE = "Ficha de treino não encontrada.";
 
     private final WorkoutPlanRepository workoutPlanRepository;
     private final StudentRepository studentRepository;
@@ -54,28 +45,23 @@ public class WorkoutPlanService {
             AcademyScope scope,
             UUID actorUserId,
             UUID studentId,
-            CreateWorkoutPlanCommand command) {
-        requireProfessionalScope(scope);
+            SaveWorkoutPlanCommand command) {
+        WorkoutAccessSupport.requireProfessionalScope(scope);
         Objects.requireNonNull(actorUserId, "actorUserId não pode ser nulo.");
         Objects.requireNonNull(studentId, "studentId não pode ser nulo.");
         Objects.requireNonNull(command, "command não pode ser nulo.");
 
-        Student student = findStudentInAcademy(studentId, scope.academyId());
-        UserAcademyMembership studentMembership =
-                membershipRepository
-                        .findWithUserAndAcademyByIdAndAcademyIdAndRole(
-                                student.getMembershipId(),
-                                scope.academyId(),
-                                MembershipRole.STUDENT)
-                        .orElseThrow(
-                                () -> new ResourceNotFoundException(STUDENT_NOT_FOUND_MESSAGE));
-
-        validateEligibleStudentMembership(studentMembership);
+        WorkoutAccessSupport.validateEligibleStudentMembership(
+                studentRepository,
+                membershipRepository,
+                scope.academyId(),
+                studentId,
+                WorkoutAccessSupport.StudentPlanAction.CREATE);
 
         WorkoutPlan workoutPlan =
                 WorkoutPlan.createDraft(
                         scope.academyId(),
-                        student.getId(),
+                        studentId,
                         actorUserId,
                         null,
                         command.title(),
@@ -88,58 +74,49 @@ public class WorkoutPlanService {
         return WorkoutPlanResponse.from(workoutPlanRepository.saveAndFlush(workoutPlan));
     }
 
+    public WorkoutPlanResponse update(
+            AcademyScope scope, UUID workoutPlanId, SaveWorkoutPlanCommand command) {
+        WorkoutAccessSupport.requireProfessionalScope(scope);
+        Objects.requireNonNull(workoutPlanId, "workoutPlanId não pode ser nulo.");
+        Objects.requireNonNull(command, "command não pode ser nulo.");
+
+        WorkoutPlan workoutPlan =
+                WorkoutAccessSupport.findPlanInAcademy(
+                        workoutPlanRepository, workoutPlanId, scope.academyId());
+        WorkoutAccessSupport.requireEditablePlanAndStudent(
+                workoutPlan, studentRepository, membershipRepository, scope.academyId());
+
+        workoutPlan.updateDetails(
+                command.title(),
+                command.goal(),
+                command.notes(),
+                command.startsOn(),
+                command.endsOn(),
+                Instant.now(clock));
+        return WorkoutPlanResponse.from(workoutPlanRepository.saveAndFlush(workoutPlan));
+    }
+
     @Transactional(readOnly = true)
     public WorkoutPlanResponse getById(AcademyScope scope, UUID workoutPlanId) {
-        requireProfessionalScope(scope);
+        WorkoutAccessSupport.requireProfessionalScope(scope);
         Objects.requireNonNull(workoutPlanId, "workoutPlanId não pode ser nulo.");
-        WorkoutPlan workoutPlan =
-                workoutPlanRepository
-                        .findByIdAndAcademyId(workoutPlanId, scope.academyId())
-                        .orElseThrow(
-                                () ->
-                                        new ResourceNotFoundException(
-                                                WORKOUT_PLAN_NOT_FOUND_MESSAGE));
-        return WorkoutPlanResponse.from(workoutPlan);
+        return WorkoutPlanResponse.from(
+                WorkoutAccessSupport.findPlanInAcademy(
+                        workoutPlanRepository, workoutPlanId, scope.academyId()));
     }
 
     @Transactional(readOnly = true)
     public List<WorkoutPlanResponse> listByStudent(AcademyScope scope, UUID studentId) {
-        requireProfessionalScope(scope);
+        WorkoutAccessSupport.requireProfessionalScope(scope);
         Objects.requireNonNull(studentId, "studentId não pode ser nulo.");
-        Student student = findStudentInAcademy(studentId, scope.academyId());
+        Student student =
+                WorkoutAccessSupport.findStudentInAcademy(
+                        studentRepository, studentId, scope.academyId());
         return workoutPlanRepository
                 .findAllByStudentIdAndAcademyIdOrderByCreatedAtDescIdDesc(
                         student.getId(), scope.academyId())
                 .stream()
                 .map(WorkoutPlanResponse::from)
                 .toList();
-    }
-
-    private Student findStudentInAcademy(UUID studentId, UUID academyId) {
-        return studentRepository
-                .findByIdAndAcademyId(studentId, academyId)
-                .orElseThrow(() -> new ResourceNotFoundException(STUDENT_NOT_FOUND_MESSAGE));
-    }
-
-    private static void validateEligibleStudentMembership(UserAcademyMembership membership) {
-        if (!membership.isActive()) {
-            throw new BusinessRuleException(
-                    "Vínculo de aluno inativo não permite criar ficha de treino.");
-        }
-        if (membership.getUser().getStatus() == UserStatus.INACTIVE) {
-            throw new BusinessRuleException(
-                    "Conta de usuário desativada não permite criar ficha de treino.");
-        }
-        if (!membership.getAcademy().isActive()) {
-            throw new BusinessRuleException(
-                    "Academia desativada não permite criar fichas de treino.");
-        }
-    }
-
-    private static void requireProfessionalScope(AcademyScope scope) {
-        if (scope == null || !scope.hasRole(MembershipRole.PROFESSIONAL)) {
-            throw new ForbiddenException(
-                    "Apenas profissionais ativos da academia podem gerenciar fichas de treino.");
-        }
     }
 }

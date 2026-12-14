@@ -563,12 +563,61 @@ uma vez.
     `WorkoutPlanTest`, `WorkoutDayTest`, `PrescribedExerciseTest` e
     `WorkoutSchemaAndRepositoryIntegrationTest` em Testcontainers PostgreSQL.)*
 -   [x] TRE-02 (P0) Criar ficha vinculada a um aluno.
--   [ ] TRE-03 (P0) Definir objetivo, período/validade e observações da
-    ficha.
--   [ ] TRE-04 (P0) Organizar treinos por dia ou divisão (A, B, C etc.).
--   [ ] TRE-05 (P0) Adicionar exercícios à sessão.
--   [ ] TRE-06 (P0) Definir ordem, séries, repetições, carga sugerida,
-    descanso e observações.
+-   [x] TRE-03 (P0) Definir objetivo, período/validade e observações da
+    ficha. *(Concluído em 2026-12-14 — endpoint `PUT /api/v1/workout-plans/{workoutPlanId}`
+    em `WorkoutPlanController` sob `@RequireAcademyProfessional`, payload único
+    `SaveWorkoutPlanRequest`/`SaveWorkoutPlanCommand` compartilhado entre `POST` e `PUT`,
+    edição de título, objetivo, vigência (`startsOn`/`endsOn`) e observações em fichas
+    `DRAFT` e `RELEASED` preservando campos imutáveis e permitindo limpar opcionais,
+    extração de `WorkoutPlan.ensureEditable()` bloqueando `ARCHIVED` (`422`), revalidação
+    compartilhada de vínculo/usuário/academia ativos do aluno (`422`) e isolamento `404`
+    anti-enumeração via `WorkoutPlanService.update`; validado com
+    `SaveWorkoutPlanRequestTest`, `WorkoutPlanServiceTest`, `WorkoutPlanControllerTest` e
+    `WorkoutPlanIntegrationTest` em Testcontainers PostgreSQL.)*
+-   [x] TRE-04 (P0) Organizar treinos por dia ou divisão (A, B, C etc.). *(Concluído em
+    2026-12-14 — endpoints `/api/v1/workout-plans/{workoutPlanId}/days` (`GET`, `POST` `201` +
+    `Location`, `PUT /{workoutDayId}`, `PATCH /reorder`, `DELETE /{workoutDayId}` `204`) em
+    `WorkoutDayController` sob `@RequireAcademyProfessional`, DTOs `SaveWorkoutDayRequest`/
+    `Command`, `ReorderWorkoutDaysRequest`/`Command` e `WorkoutDayResponse` (sem `academyId`),
+    `WorkoutDayService` com posicionamento sequencial (`max + 1`), lock pessimista
+    `findByIdAndAcademyIdForUpdate` na ficha, reordenação completa usando `DEFERRABLE INITIALLY
+    DEFERRED` da `V12`, exclusão com recompactação e bloqueio `422` quando houver
+    `PrescribedExercise` vinculado (`existsByWorkoutDayIdAndAcademyId`), compartilhamento de
+    regras em `WorkoutAccessSupport` (`DRAFT`/`RELEASED` editáveis, `ARCHIVED` e aluno/academia
+    inativos bloqueados com `422`, leitura histórica preservada e `404` anti-enumeração);
+    validado com `SaveWorkoutDayRequestTest`, `ReorderWorkoutDaysRequestTest`,
+    `WorkoutDayServiceTest`, `WorkoutDayControllerTest` e `WorkoutDayIntegrationTest` em
+    Testcontainers PostgreSQL.)*
+-   [x] TRE-05 (P0) Adicionar exercícios à sessão. *(Concluído em 2026-12-14 —
+    endpoints `GET` e `POST` (`201` + `Location`) em
+    `/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises` via
+    `PrescribedExerciseController` sob `@RequireAcademyProfessional`, contratos
+    `SavePrescribedExerciseRequest`/`Command` e `PrescribedExerciseResponse` com resumo
+    `ExerciseSummary` (sem `academyId`), `PrescribedExerciseService` com adição sequencial
+    (`max + 1`) sob lock pessimista na ficha pai, consulta em lote via
+    `ExerciseRepository.findAllReadableByIdInAndAcademyId` sem N+1, permissão para repetir o mesmo
+    `exerciseId` na divisão, bloqueio `422` para exercício `active = false`, `ARCHIVED` e
+    aluno/academia inativos, preservação histórica no `GET` e `404` anti-enumeração para
+    ficha/divisão/exercício de outra academia; validado com
+    `SavePrescribedExerciseRequestTest`, `PrescribedExerciseServiceTest`,
+    `PrescribedExerciseControllerTest` e `PrescribedExerciseIntegrationTest` em Testcontainers
+    PostgreSQL.)*
+-   [x] TRE-06 (P0) Definir ordem, séries, repetições, carga sugerida,
+    descanso e observações. *(Concluído em 2026-12-14 — consulta unitária
+    `GET /{prescribedExerciseId}` (`200`), definição/atualização de ordem e parâmetros
+    `PUT /{prescribedExerciseId}` (`200`) e `position` opcional no `POST` (`1..N+1`, padrão
+    `max + 1`) em `/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises` via
+    `PrescribedExerciseController` sob `@RequireAcademyProfessional`, evolução compartilhada de
+    `SavePrescribedExerciseRequest`/`Command` com `@Min(1)` mantendo compatibilidade de 6
+    argumentos, resequenciamento contíguo `1..N` via `resequenceExcludingTarget` sob lock
+    pessimista na ficha pai e `DEFERRABLE INITIALLY DEFERRED` da `V12`, preservação de `position`
+    quando `null` no `PUT` e limpeza de opcionais (`suggestedLoadKg`, `restSeconds`, `notes`),
+    manutenção de prescrição do mesmo `exerciseId` desativado (`REGRAS_DE_NEGOCIO.md` §4.5) com
+    bloqueio `422` ao trocar para outro exercício desativado, rejeição `422` fora da faixa/ficha
+    `ARCHIVED`/aluno inativo e `404` anti-enumeração; validado com
+    `SavePrescribedExerciseRequestTest`, `PrescribedExerciseServiceTest`,
+    `PrescribedExerciseControllerTest` e `PrescribedExerciseIntegrationTest` em Testcontainers
+    PostgreSQL, suíte completa `269/269`.)*
 -   [ ] TRE-07 (P0) Editar e reorganizar exercícios.
 -   [ ] TRE-08 (P0) Salvar rascunho e liberar ficha ao aluno.
 -   [ ] TRE-09 (P0) Manter fichas anteriores no histórico.

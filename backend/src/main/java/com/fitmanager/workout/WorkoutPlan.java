@@ -141,9 +141,7 @@ public class WorkoutPlan {
             LocalDate endsOn,
             Instant now) {
         Objects.requireNonNull(now, "now não pode ser nulo.");
-        if (isArchived()) {
-            throw new BusinessRuleException("Ficha de treino arquivada não pode ser alterada.");
-        }
+        ensureEditable();
         validateDateRange(startsOn, endsOn);
         String normalizedTitle = normalizeTitle(title);
         String normalizedGoal = normalizeGoal(goal);
@@ -192,6 +190,12 @@ public class WorkoutPlan {
 
     public boolean isEditable() {
         return status != WorkoutPlanStatus.ARCHIVED;
+    }
+
+    public void ensureEditable() {
+        if (isArchived()) {
+            throw new BusinessRuleException("Ficha de treino arquivada não pode ser alterada.");
+        }
     }
 
     public boolean isEffectiveOn(LocalDate referenceDate) {

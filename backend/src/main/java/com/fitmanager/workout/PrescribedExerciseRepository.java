@@ -16,6 +16,8 @@ public interface PrescribedExerciseRepository extends JpaRepository<PrescribedEx
     Optional<PrescribedExercise> findByIdAndWorkoutDayIdAndAcademyId(
             UUID id, UUID workoutDayId, UUID academyId);
 
+    boolean existsByWorkoutDayIdAndAcademyId(UUID workoutDayId, UUID academyId);
+
     /**
      * Consulta interna para buscar exercícios de múltiplas divisões; chamadores devem usar {@link
      * #findAllByWorkoutDayIdInAndAcademyId} para tratar coleções vazias ou nulas com segurança.

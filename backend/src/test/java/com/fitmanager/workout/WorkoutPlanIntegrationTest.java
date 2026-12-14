@@ -3,6 +3,7 @@ package com.fitmanager.workout;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -49,6 +50,7 @@ class WorkoutPlanIntegrationTest {
     @Autowired private UserRepository userRepository;
     @Autowired private UserAcademyMembershipRepository membershipRepository;
     @Autowired private StudentRepository studentRepository;
+    @Autowired private WorkoutPlanRepository workoutPlanRepository;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private JdbcTemplate jdbcTemplate;
 
@@ -59,7 +61,7 @@ class WorkoutPlanIntegrationTest {
     }
 
     @Test
-    void createsReadsAndListsStudentWorkoutPlansIncludingPendingActivationAndDeactivatedHistory()
+    void createsUpdatesReadsAndListsStudentWorkoutPlansIncludingPendingActivationAndDeactivatedHistory()
             throws Exception {
         assertThat(flyway.info().applied())
                 .extracting(m -> m.getVersion().getVersion())
@@ -268,7 +270,125 @@ class WorkoutPlanIntegrationTest {
                 .andExpect(jsonPath("$[0].id").value(secondPlanId.toString()))
                 .andExpect(jsonPath("$[1].id").value(firstPlanId.toString()));
 
-        // 5) Desativar vínculo de aluno bloqueia POST (422), mas preserva GET histórico e individual (200)
+        // 4b) Edição de metadados em DRAFT, limpeza de opcionais, edição em RELEASED e bloqueio em ARCHIVED
+        String editDraftBody =
+                """
+                {
+                  "title": "  Adaptação Revisada  ",
+                  "goal": "  Resistência muscular localizada  ",
+                  "notes": "  Linha A\\nLinha B  ",
+                  "startsOn": "2026-12-16",
+                  "endsOn": "2027-01-31"
+                }
+                """;
+        MvcResult editDraftResult =
+                mockMvc.perform(
+                                put("/api/v1/workout-plans/{workoutPlanId}", firstPlanId)
+                                        .header("Authorization", "Bearer " + multiToken)
+                                        .header(
+                                                SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                                academyAlpha.getId().toString())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(editDraftBody))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.id").value(firstPlanId.toString()))
+                        .andExpect(jsonPath("$.studentId").value(activeAlphaStudent.student().getId().toString()))
+                        .andExpect(jsonPath("$.createdByUserId").value(profAlpha.getId().toString()))
+                        .andExpect(jsonPath("$.sourcePlanId").value(Matchers.nullValue()))
+                        .andExpect(jsonPath("$.status").value("DRAFT"))
+                        .andExpect(jsonPath("$.title").value("Adaptação Revisada"))
+                        .andExpect(jsonPath("$.goal").value("Resistência muscular localizada"))
+                        .andExpect(jsonPath("$.notes").value("Linha A\nLinha B"))
+                        .andExpect(jsonPath("$.startsOn").value("2026-12-16"))
+                        .andExpect(jsonPath("$.endsOn").value("2027-01-31"))
+                        .andReturn();
+        assertThat(editDraftResult.getResponse().getContentAsString()).doesNotContain("academyId");
+        JsonNode editDraftJson = objectMapper.readTree(editDraftResult.getResponse().getContentAsString());
+        assertThat(Instant.parse(editDraftJson.get("updatedAt").asText()))
+                .isAfterOrEqualTo(Instant.parse(editDraftJson.get("createdAt").asText()));
+
+        // Limpeza de objetivo, vigência e observações na ficha DRAFT
+        mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", firstPlanId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Adaptação Sem Opcionais\",\"goal\":\"   \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Adaptação Sem Opcionais"))
+                .andExpect(jsonPath("$.goal").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.notes").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.startsOn").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.endsOn").value(Matchers.nullValue()));
+
+        // Liberar secondPlanId e validar edição preservando status=RELEASED e releasedAt
+        WorkoutPlan releasedPlan = workoutPlanRepository.findById(secondPlanId).orElseThrow();
+        releasedPlan.release(FIXED_NOW.plusSeconds(30));
+        workoutPlanRepository.saveAndFlush(releasedPlan);
+
+        mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", secondPlanId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "title": "Hipertrofia AB Liberada",
+                                          "goal": "Força máxima",
+                                          "notes": "Manter cadência controlada",
+                                          "startsOn": "2026-12-20",
+                                          "endsOn": "2027-03-20"
+                                        }
+                                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RELEASED"))
+                .andExpect(jsonPath("$.releasedAt").isNotEmpty())
+                .andExpect(jsonPath("$.title").value("Hipertrofia AB Liberada"))
+                .andExpect(jsonPath("$.goal").value("Força máxima"))
+                .andExpect(jsonPath("$.notes").value("Manter cadência controlada"))
+                .andExpect(jsonPath("$.startsOn").value("2026-12-20"))
+                .andExpect(jsonPath("$.endsOn").value("2027-03-20"));
+
+        mockMvc.perform(
+                        get("/api/v1/workout-plans/{workoutPlanId}", secondPlanId)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RELEASED"))
+                .andExpect(jsonPath("$.title").value("Hipertrofia AB Liberada"));
+
+        // Arquivar firstPlanId e confirmar bloqueio 422 preservando dados no banco
+        WorkoutPlan archivedPlan = workoutPlanRepository.findById(firstPlanId).orElseThrow();
+        archivedPlan.archive(FIXED_NOW.plusSeconds(45));
+        workoutPlanRepository.saveAndFlush(archivedPlan);
+
+        mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", firstPlanId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Tentativa em Arquivada\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(
+                        jsonPath("$.detail")
+                                .value("Ficha de treino arquivada não pode ser alterada."));
+
+        mockMvc.perform(
+                        get("/api/v1/workout-plans/{workoutPlanId}", firstPlanId)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ARCHIVED"))
+                .andExpect(jsonPath("$.title").value("Adaptação Sem Opcionais"));
+
+        // Aluno PENDING_ACTIVATION com vínculo ativo permite PUT
+        mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", pendingPlanId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Treino Pendente Atualizado\",\"goal\":\"Adaptação\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Treino Pendente Atualizado"))
+                .andExpect(jsonPath("$.goal").value("Adaptação"));
+
+        // 5) Desativar vínculo de aluno bloqueia POST e PUT (422), mas preserva GET histórico e individual (200)
         UserAcademyMembership deactivatedMembership = activeAlphaStudent.membership();
         deactivatedMembership.deactivate(FIXED_NOW.plusSeconds(60));
         membershipRepository.saveAndFlush(deactivatedMembership);
@@ -285,6 +405,17 @@ class WorkoutPlanIntegrationTest {
                                 .value("Vínculo de aluno inativo não permite criar ficha de treino."));
 
         mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", secondPlanId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Bloqueada Edição Vínculo Inativo\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(
+                        jsonPath("$.detail")
+                                .value("Vínculo de aluno inativo não permite alterar ficha de treino."));
+
+        mockMvc.perform(
                         get(
                                         "/api/v1/students/{studentId}/workout-plans",
                                         activeAlphaStudent.student().getId())
@@ -292,6 +423,7 @@ class WorkoutPlanIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", Matchers.hasSize(2)))
                 .andExpect(jsonPath("$[0].id").value(secondPlanId.toString()))
+                .andExpect(jsonPath("$[0].title").value("Hipertrofia AB Liberada"))
                 .andExpect(jsonPath("$[1].id").value(firstPlanId.toString()));
 
         mockMvc.perform(
@@ -300,7 +432,7 @@ class WorkoutPlanIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(firstPlanId.toString()));
 
-        // 6) Desativar usuário global do aluno (mantendo vínculo ativo) bloqueia POST (422) e preserva GET (200)
+        // 6) Desativar usuário global do aluno (mantendo vínculo ativo) bloqueia POST e PUT (422) e preserva GET (200)
         User deactivatedUser = pendingAlphaStudent.user();
         deactivatedUser.deactivate();
         userRepository.saveAndFlush(deactivatedUser);
@@ -317,13 +449,25 @@ class WorkoutPlanIntegrationTest {
                                 .value("Conta de usuário desativada não permite criar ficha de treino."));
 
         mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", pendingPlanId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Bloqueada Edição Usuário Inativo\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(
+                        jsonPath("$.detail")
+                                .value("Conta de usuário desativada não permite alterar ficha de treino."));
+
+        mockMvc.perform(
                         get(
                                         "/api/v1/students/{studentId}/workout-plans",
                                         pendingAlphaStudent.student().getId())
                                 .header("Authorization", "Bearer " + profAlphaToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", Matchers.hasSize(1)))
-                .andExpect(jsonPath("$[0].id").value(pendingPlanId.toString()));
+                .andExpect(jsonPath("$[0].id").value(pendingPlanId.toString()))
+                .andExpect(jsonPath("$[0].title").value("Treino Pendente Atualizado"));
     }
 
     @Test
@@ -435,6 +579,21 @@ class WorkoutPlanIntegrationTest {
                                 .get("id")
                                 .asText());
 
+        MvcResult alphaPlanResult =
+                mockMvc.perform(
+                                post("/api/v1/students/{studentId}/workout-plans", studentAlpha.student().getId())
+                                        .header("Authorization", "Bearer " + profAlphaToken)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"title\":\"Ficha Alpha\"}"))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        UUID alphaPlanId =
+                UUID.fromString(
+                        objectMapper
+                                .readTree(alphaPlanResult.getResponse().getContentAsString())
+                                .get("id")
+                                .asText());
+
         // 401 sem token
         mockMvc.perform(
                         post("/api/v1/students/{studentId}/workout-plans", studentAlpha.student().getId())
@@ -447,6 +606,11 @@ class WorkoutPlanIntegrationTest {
                         get(
                                 "/api/v1/students/{studentId}/workout-plans",
                                 studentAlpha.student().getId()))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", alphaPlanId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Sem Auth Put\"}"))
                 .andExpect(status().isUnauthorized());
 
         // 403 para STUDENT, PLATFORM_ADMIN e usuário comum sem vínculo PROFESSIONAL
@@ -467,6 +631,12 @@ class WorkoutPlanIntegrationTest {
                                             "/api/v1/students/{studentId}/workout-plans",
                                             studentAlpha.student().getId())
                                     .header("Authorization", "Bearer " + forbiddenToken))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(
+                            put("/api/v1/workout-plans/{workoutPlanId}", alphaPlanId)
+                                    .header("Authorization", "Bearer " + forbiddenToken)
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"title\":\"Não Autorizado Put\"}"))
                     .andExpect(status().isForbidden());
         }
 
@@ -494,6 +664,15 @@ class WorkoutPlanIntegrationTest {
                                         SecurityAuthorizationService.ACADEMY_ID_HEADER,
                                         academyBeta.getId().toString()))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", betaPlanId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyBeta.getId().toString())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Header Estrangeiro Put\"}"))
+                .andExpect(status().isForbidden());
 
         // 422 para multi-academia sem X-Academy-Id e 403 quando X-Academy-Id aponta para academia onde só é STUDENT
         mockMvc.perform(
@@ -509,6 +688,12 @@ class WorkoutPlanIntegrationTest {
         mockMvc.perform(
                         get("/api/v1/students/{studentId}/workout-plans", studentAlpha.student().getId())
                                 .header("Authorization", "Bearer " + multiToken))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", alphaPlanId)
+                                .header("Authorization", "Bearer " + multiToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Sem Header Put\"}"))
                 .andExpect(status().isUnprocessableEntity());
 
         mockMvc.perform(
@@ -533,6 +718,15 @@ class WorkoutPlanIntegrationTest {
                                 .header(
                                         SecurityAuthorizationService.ACADEMY_ID_HEADER,
                                         academyBeta.getId().toString()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", betaPlanId)
+                                .header("Authorization", "Bearer " + multiToken)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyBeta.getId().toString())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Role Errada na Beta Put\"}"))
                 .andExpect(status().isForbidden());
 
         // Anti-enumeração cross-academy: 404 uniforme entre UUID inexistente e recurso de outra academia
@@ -582,6 +776,24 @@ class WorkoutPlanIntegrationTest {
                         .andExpect(status().isNotFound())
                         .andReturn();
         assertThat(readDetail(crossPlanGet)).isEqualTo(readDetail(missingPlanGet));
+
+        MvcResult crossPlanPut =
+                mockMvc.perform(
+                                put("/api/v1/workout-plans/{workoutPlanId}", betaPlanId)
+                                        .header("Authorization", "Bearer " + profAlphaToken)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"title\":\"Cross Put\"}"))
+                        .andExpect(status().isNotFound())
+                        .andReturn();
+        MvcResult missingPlanPut =
+                mockMvc.perform(
+                                put("/api/v1/workout-plans/{workoutPlanId}", randomId)
+                                        .header("Authorization", "Bearer " + profAlphaToken)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"title\":\"Missing Put\"}"))
+                        .andExpect(status().isNotFound())
+                        .andReturn();
+        assertThat(readDetail(crossPlanPut)).isEqualTo(readDetail(missingPlanPut));
 
         // Bean Validation 400 (sem rejectedValue) + datas inválidas/caracteres de controle -> 422
         String tooLongGoal = "g".repeat(WorkoutPlan.MAX_GOAL_LENGTH + 1);
@@ -662,6 +874,71 @@ class WorkoutPlanIntegrationTest {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
 
+        // Validações 400 e regras de domínio 422 no PUT
+        MvcResult invalidPutBeanResult =
+                mockMvc.perform(
+                                put("/api/v1/workout-plans/{workoutPlanId}", alphaPlanId)
+                                        .header("Authorization", "Bearer " + profAlphaToken)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"title\":\"   \",\"goal\":\""
+                                                        + tooLongGoal
+                                                        + "\"}"))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                        .andReturn();
+        assertThat(invalidPutBeanResult.getResponse().getContentAsString())
+                .doesNotContain("rejectedValue")
+                .doesNotContain(tooLongGoal);
+
+        mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", alphaPlanId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Ficha\",\"endsOn\":\"20/02/2027\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", alphaPlanId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        "not-a-uuid")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Ficha\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", "invalid-uuid")
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Ficha\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", alphaPlanId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Treino\\nProibido\"}"))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", alphaPlanId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Treino\",\"goal\":\"Meta\\u0000Proibida\"}"))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", alphaPlanId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Treino\",\"notes\":\"Nota\\u0000Proibida\"}"))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", alphaPlanId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"title\":\"Vigência Invertida\",\"startsOn\":\"2026-12-20\",\"endsOn\":\"2026-12-19\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+
         // Academia desativada após login bloqueia todos os endpoints com 403
         academyGamma.deactivate(FIXED_NOW.plusSeconds(120));
         academyRepository.saveAndFlush(academyGamma);
@@ -679,6 +956,12 @@ class WorkoutPlanIntegrationTest {
         mockMvc.perform(
                         get("/api/v1/students/{studentId}/workout-plans", studentGamma.student().getId())
                                 .header("Authorization", "Bearer " + profGammaToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        put("/api/v1/workout-plans/{workoutPlanId}", gammaPlanId)
+                                .header("Authorization", "Bearer " + profGammaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Academia Inativa Put\"}"))
                 .andExpect(status().isForbidden());
     }
 

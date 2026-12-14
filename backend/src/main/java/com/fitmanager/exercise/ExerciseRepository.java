@@ -1,6 +1,7 @@
 package com.fitmanager.exercise;
 
 import com.fitmanager.common.validation.DomainText;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,6 +21,28 @@ public interface ExerciseRepository
               AND (e.academyId IS NULL OR e.academyId = :academyId)
             """)
     Optional<Exercise> findReadableById(@Param("id") UUID id, @Param("academyId") UUID academyId);
+
+    /**
+     * Consulta interna em lote; chamadores devem usar {@link #findAllReadableByIdInAndAcademyId}
+     * para tratar coleções vazias ou nulas com segurança.
+     */
+    @Query(
+            """
+            SELECT e
+            FROM Exercise e
+            WHERE e.id IN :ids
+              AND (e.academyId IS NULL OR e.academyId = :academyId)
+            """)
+    List<Exercise> findAllReadableByIdsExact(
+            @Param("ids") Collection<UUID> ids, @Param("academyId") UUID academyId);
+
+    default List<Exercise> findAllReadableByIdInAndAcademyId(
+            Collection<UUID> ids, UUID academyId) {
+        if (academyId == null || ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return findAllReadableByIdsExact(ids, academyId);
+    }
 
     @Query(
             """

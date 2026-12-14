@@ -25,14 +25,15 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 /**
- * Endpoints autenticados de criação inicial e consulta de Fichas de Treino vinculadas a alunos na
- * academia autenticada (TRE-02).
+ * Endpoints autenticados de criação inicial, edição de metadados e consulta de Fichas de Treino
+ * vinculadas a alunos na academia autenticada (TRE-02 e TRE-03).
  */
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -41,8 +42,8 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 @Tag(
         name = "Fichas de Treino",
         description =
-                "Criação e consulta de Fichas de Treino vinculadas a alunos no escopo autenticado"
-                        + " da academia.")
+                "Criação, edição de metadados e consulta de Fichas de Treino vinculadas a alunos no"
+                        + " escopo autenticado da academia.")
 public class WorkoutPlanController {
 
     private final WorkoutPlanService workoutPlanService;
@@ -95,7 +96,7 @@ public class WorkoutPlanController {
             @Parameter(hidden = true) AcademyScope academyScope,
             @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser,
             @PathVariable UUID studentId,
-            @Valid @RequestBody CreateWorkoutPlanRequest request) {
+            @Valid @RequestBody SaveWorkoutPlanRequest request) {
         WorkoutPlanResponse created =
                 workoutPlanService.create(
                         academyScope, actorId(authenticatedUser), studentId, request.toCommand());
@@ -147,6 +148,57 @@ public class WorkoutPlanController {
             @Parameter(hidden = true) AcademyScope academyScope,
             @PathVariable UUID workoutPlanId) {
         return ResponseEntity.ok(workoutPlanService.getById(academyScope, workoutPlanId));
+    }
+
+    @PutMapping("/workout-plans/{workoutPlanId}")
+    @RequireAcademyProfessional
+    @Operation(
+            summary = "Definir título, objetivo, validade e observações de uma ficha de treino",
+            description =
+                    "Atualiza os metadados de ficha em rascunho (DRAFT) ou liberada (RELEASED),"
+                            + " permitindo limpar objetivo, período e observações com null ou"
+                            + " branco. Fichas arquivadas (ARCHIVED) não podem ser alteradas.",
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                            required = false,
+                            description =
+                                    "UUID da academia quando o profissional possui múltiplos"
+                                            + " vínculos ativos."))
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Metadados da ficha de treino atualizados."),
+        @ApiResponse(
+                responseCode = "400",
+                description = "Dados da ficha, UUID ou cabeçalho inválidos.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token ausente ou inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description =
+                        "Acesso restrito a profissional ativo na academia ou academia desativada.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "404",
+                description = "Ficha de treino não encontrada na academia informada.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description =
+                        "Contexto multi-academia ambíguo sem X-Academy-Id, ficha arquivada,"
+                                + " vínculo/usuário de aluno inativo ou dados fora das regras de"
+                                + " domínio.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public ResponseEntity<WorkoutPlanResponse> update(
+            @Parameter(hidden = true) AcademyScope academyScope,
+            @PathVariable UUID workoutPlanId,
+            @Valid @RequestBody SaveWorkoutPlanRequest request) {
+        return ResponseEntity.ok(
+                workoutPlanService.update(academyScope, workoutPlanId, request.toCommand()));
     }
 
     @GetMapping("/students/{studentId}/workout-plans")
