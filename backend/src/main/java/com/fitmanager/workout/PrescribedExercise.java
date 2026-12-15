@@ -31,7 +31,7 @@ public class PrescribedExercise {
     @Column(name = "academy_id", nullable = false, updatable = false)
     private UUID academyId;
 
-    @Column(name = "workout_day_id", nullable = false, updatable = false)
+    @Column(name = "workout_day_id", nullable = false)
     private UUID workoutDayId;
 
     @Column(name = "exercise_id", nullable = false)
@@ -145,6 +145,14 @@ public class PrescribedExercise {
     public void moveToPosition(int newPosition, Instant now) {
         Objects.requireNonNull(now, "now não pode ser nulo.");
         this.position = WorkoutDomainValidation.requirePositivePosition(newPosition);
+        this.updatedAt = now;
+    }
+
+    public void moveToDay(UUID targetWorkoutDayId, int newPosition, Instant now) {
+        Objects.requireNonNull(targetWorkoutDayId, "targetWorkoutDayId não pode ser nulo.");
+        Objects.requireNonNull(now, "now não pode ser nulo.");
+        this.position = WorkoutDomainValidation.requirePositivePosition(newPosition);
+        this.workoutDayId = targetWorkoutDayId;
         this.updatedAt = now;
     }
 

@@ -2,10 +2,13 @@ package com.fitmanager.workout;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -618,6 +621,242 @@ class PrescribedExerciseControllerTest {
                 .andExpect(
                         jsonPath("$.detail")
                                 .value("Posição do exercício prescrito deve estar entre 1 e 2."));
+    }
+
+    @Test
+    void reordersMovesAndDeletesEnforcingSecurityValidationAndErrorPropagation() throws Exception {
+        Academy academyAlpha = Academy.create("Academia Alpha");
+        Academy academyBeta = Academy.create("Academia Beta");
+        Authentication alphaProfAuth = academyAuth(academyAlpha, MembershipRole.PROFESSIONAL);
+        Authentication multiAuth = multiAcademyAuth(academyAlpha, academyBeta);
+        AcademyScope alphaScope =
+                new AcademyScope(academyAlpha.getId(), Set.of(MembershipRole.PROFESSIONAL));
+
+        UUID planId = UUID.fromString("20000000-0000-4000-8000-000000000020");
+        UUID dayId = UUID.fromString("30000000-0000-4000-8000-000000000030");
+        UUID targetDayId = UUID.fromString("30000000-0000-4000-8000-000000000031");
+        UUID exerciseId = UUID.fromString("10000000-0000-4000-8000-000000000001");
+        UUID prescribedId = UUID.fromString("40000000-0000-4000-8000-000000000040");
+        UUID secondPrescribedId = UUID.fromString("40000000-0000-4000-8000-000000000041");
+        Instant now = Instant.parse("2026-12-15T01:25:00Z");
+
+        String reorderPath =
+                "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/reorder";
+        String movePath =
+                "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}/move";
+        String itemPath =
+                "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}";
+
+        String reorderBody =
+                """
+                {
+                  "prescribedExerciseIds": [
+                    "40000000-0000-4000-8000-000000000041",
+                    "40000000-0000-4000-8000-000000000040"
+                  ]
+                }
+                """;
+        String moveBody =
+                """
+                {
+                  "targetWorkoutDayId": "30000000-0000-4000-8000-000000000031",
+                  "position": 1
+                }
+                """;
+
+        // Segurança 401/403/422 e UUID/header 400
+        mockMvc.perform(patch(reorderPath, planId, dayId).contentType(MediaType.APPLICATION_JSON).content(reorderBody))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(patch(movePath, planId, dayId, prescribedId).contentType(MediaType.APPLICATION_JSON).content(moveBody))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(delete(itemPath, planId, dayId, prescribedId))
+                .andExpect(status().isUnauthorized());
+
+        for (Authentication disallowed :
+                List.of(platformAdminAuth(), academyAuth(academyAlpha, MembershipRole.STUDENT))) {
+            mockMvc.perform(
+                            patch(reorderPath, planId, dayId)
+                                    .with(authentication(disallowed))
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(reorderBody))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(
+                            patch(movePath, planId, dayId, prescribedId)
+                                    .with(authentication(disallowed))
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(moveBody))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(delete(itemPath, planId, dayId, prescribedId).with(authentication(disallowed)))
+                    .andExpect(status().isForbidden());
+        }
+
+        mockMvc.perform(
+                        patch(reorderPath, planId, dayId)
+                                .with(authentication(multiAuth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(reorderBody))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        patch(movePath, planId, dayId, prescribedId)
+                                .with(authentication(multiAuth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(moveBody))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(delete(itemPath, planId, dayId, prescribedId).with(authentication(multiAuth)))
+                .andExpect(status().isUnprocessableEntity());
+
+        mockMvc.perform(
+                        delete(itemPath, planId, dayId, prescribedId)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyBeta.getId().toString())
+                                .with(authentication(alphaProfAuth)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        patch(movePath, planId, dayId, "invalid-uuid")
+                                .with(authentication(alphaProfAuth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(moveBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        mockMvc.perform(
+                        delete(itemPath, planId, dayId, prescribedId)
+                                .header(SecurityAuthorizationService.ACADEMY_ID_HEADER, "invalid")
+                                .with(authentication(alphaProfAuth)))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(prescribedExerciseService);
+
+        PrescribedExerciseResponse.ExerciseSummary summary =
+                new PrescribedExerciseResponse.ExerciseSummary(
+                        exerciseId,
+                        "Supino Reto",
+                        MuscleGroup.CHEST,
+                        Equipment.BARBELL,
+                        null,
+                        ExerciseOrigin.GLOBAL,
+                        true);
+        PrescribedExerciseResponse firstReordered =
+                new PrescribedExerciseResponse(
+                        secondPrescribedId, dayId, exerciseId, summary, 1, 3, "12", null, 60, null, now, now);
+        PrescribedExerciseResponse secondReordered =
+                new PrescribedExerciseResponse(
+                        prescribedId, dayId, exerciseId, summary, 2, 4, "8-10", new BigDecimal("60.00"), 90, null, now, now);
+        PrescribedExerciseResponse movedResponse =
+                new PrescribedExerciseResponse(
+                        prescribedId, targetDayId, exerciseId, summary, 1, 4, "8-10", new BigDecimal("60.00"), 90, null, now, now);
+
+        ReorderPrescribedExercisesCommand reorderCmd =
+                new ReorderPrescribedExercisesCommand(List.of(secondPrescribedId, prescribedId));
+        MovePrescribedExerciseCommand moveCmd =
+                new MovePrescribedExerciseCommand(targetDayId, 1);
+        when(prescribedExerciseService.reorder(alphaScope, planId, dayId, reorderCmd))
+                .thenReturn(List.of(firstReordered, secondReordered));
+        when(prescribedExerciseService.move(alphaScope, planId, dayId, prescribedId, moveCmd))
+                .thenReturn(movedResponse);
+
+        // PATCH /reorder -> 200 sem academyId
+        MvcResult reorderResult =
+                mockMvc.perform(
+                                patch(reorderPath, planId, dayId)
+                                        .header(
+                                                SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                                academyAlpha.getId().toString())
+                                        .with(authentication(multiAuth))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(reorderBody))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$", Matchers.hasSize(2)))
+                        .andExpect(jsonPath("$[0].id").value(secondPrescribedId.toString()))
+                        .andExpect(jsonPath("$[0].position").value(1))
+                        .andExpect(jsonPath("$[1].id").value(prescribedId.toString()))
+                        .andExpect(jsonPath("$[1].position").value(2))
+                        .andReturn();
+        assertThat(reorderResult.getResponse().getContentAsString()).doesNotContain("academyId");
+
+        // PATCH /{id}/move -> 200 sem academyId
+        MvcResult moveResult =
+                mockMvc.perform(
+                                patch(movePath, planId, dayId, prescribedId)
+                                        .header(
+                                                SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                                academyAlpha.getId().toString())
+                                        .with(authentication(multiAuth))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(moveBody))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.id").value(prescribedId.toString()))
+                        .andExpect(jsonPath("$.workoutDayId").value(targetDayId.toString()))
+                        .andExpect(jsonPath("$.position").value(1))
+                        .andReturn();
+        assertThat(moveResult.getResponse().getContentAsString()).doesNotContain("academyId");
+
+        // DELETE /{id} -> 204
+        mockMvc.perform(
+                        delete(itemPath, planId, dayId, prescribedId)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyAlpha.getId().toString())
+                                .with(authentication(multiAuth)))
+                .andExpect(status().isNoContent());
+        verify(prescribedExerciseService).delete(alphaScope, planId, dayId, prescribedId);
+
+        // Bean Validation 400 sem rejectedValue e JSON malformado
+        MvcResult invalidReorder =
+                mockMvc.perform(
+                                patch(reorderPath, planId, dayId)
+                                        .with(authentication(alphaProfAuth))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"prescribedExerciseIds\":[]}"))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(
+                                content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                        .andReturn();
+        assertThat(invalidReorder.getResponse().getContentAsString())
+                .doesNotContain("rejectedValue");
+
+        MvcResult invalidMove =
+                mockMvc.perform(
+                                patch(movePath, planId, dayId, prescribedId)
+                                        .with(authentication(alphaProfAuth))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"targetWorkoutDayId\":\"" + targetDayId + "\",\"position\":0}"))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(
+                                content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                        .andReturn();
+        assertThat(invalidMove.getResponse().getContentAsString()).doesNotContain("rejectedValue");
+
+        mockMvc.perform(
+                        patch(reorderPath, planId, dayId)
+                                .with(authentication(alphaProfAuth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{"))
+                .andExpect(status().isBadRequest());
+
+        // Propagação 404 e 422
+        UUID unknownTargetDayId = UUID.fromString("30000000-0000-4000-8000-000000000099");
+        doThrow(new ResourceNotFoundException("Divisão de treino não encontrada."))
+                .when(prescribedExerciseService)
+                .move(
+                        alphaScope,
+                        planId,
+                        dayId,
+                        prescribedId,
+                        new MovePrescribedExerciseCommand(unknownTargetDayId, null));
+        mockMvc.perform(
+                        patch(movePath, planId, dayId, prescribedId)
+                                .with(authentication(alphaProfAuth))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"targetWorkoutDayId\":\"" + unknownTargetDayId + "\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Divisão de treino não encontrada."));
+
+        doThrow(new BusinessRuleException("Ficha de treino arquivada não pode ser alterada."))
+                .when(prescribedExerciseService)
+                .delete(alphaScope, planId, dayId, secondPrescribedId);
+        mockMvc.perform(delete(itemPath, planId, dayId, secondPrescribedId).with(authentication(alphaProfAuth)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.detail").value("Ficha de treino arquivada não pode ser alterada."));
     }
 
     private static Authentication platformAdminAuth() {

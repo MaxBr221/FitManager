@@ -7,14 +7,9 @@ import com.fitmanager.student.StudentRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -124,30 +119,17 @@ public class WorkoutDayService {
         Objects.requireNonNull(command, "command não pode ser nulo.");
 
         WorkoutPlan workoutPlan = findEditablePlanLocked(scope.academyId(), workoutPlanId);
-        List<UUID> dayIds = command.dayIds();
-        if (dayIds == null || dayIds.isEmpty() || dayIds.stream().anyMatch(Objects::isNull)) {
-            throw new BusinessRuleException(
-                    "Lista de divisões para reordenação é obrigatória e não pode conter itens"
-                            + " nulos.");
-        }
-        Set<UUID> uniqueIds = new LinkedHashSet<>(dayIds);
-        if (uniqueIds.size() != dayIds.size()) {
-            throw new BusinessRuleException(
-                    "Lista de divisões para reordenação contém identificadores duplicados.");
-        }
-
-        List<WorkoutDay> existingDays =
-                workoutDayRepository.findAllByWorkoutPlanIdAndAcademyId(
-                        workoutPlan.getId(), scope.academyId());
-        Map<UUID, WorkoutDay> existingById =
-                existingDays.stream()
-                        .collect(Collectors.toMap(WorkoutDay::getId, Function.identity()));
-        if (uniqueIds.size() != existingById.size() || !existingById.keySet().containsAll(uniqueIds)) {
-            throw new BusinessRuleException(
-                    "Reordenação deve conter exatamente todas as divisões da ficha de treino.");
-        }
-
-        List<WorkoutDay> orderedDays = dayIds.stream().map(existingById::get).toList();
+        List<WorkoutDay> orderedDays =
+                WorkoutAccessSupport.resolveOrderedPermutation(
+                        command.dayIds(),
+                        () ->
+                                workoutDayRepository.findAllByWorkoutPlanIdAndAcademyId(
+                                        workoutPlan.getId(), scope.academyId()),
+                        WorkoutDay::getId,
+                        "Lista de divisões para reordenação é obrigatória e não pode conter itens"
+                                + " nulos.",
+                        "Lista de divisões para reordenação contém identificadores duplicados.",
+                        "Reordenação deve conter exatamente todas as divisões da ficha de treino.");
         resequenceIfNeeded(orderedDays, Instant.now(clock));
         return orderedDays.stream().map(WorkoutDayResponse::from).toList();
     }

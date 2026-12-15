@@ -1,6 +1,7 @@
 package com.fitmanager.workout;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -1342,6 +1343,664 @@ class PrescribedExerciseIntegrationTest {
                                 alphaPlanId,
                                 alphaDayAId,
                                 pe1Id))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void reordersMovesBetweenDaysDeletesWithRecompactionAndEnforcesIsolationInPostgres()
+            throws Exception {
+        String password = "Prescribed!2026";
+        Academy academyAlpha = academyRepository.saveAndFlush(Academy.create("Academia Alpha T7"));
+        Academy academyBeta = academyRepository.saveAndFlush(Academy.create("Academia Beta T7"));
+
+        String profAlphaToken =
+                createProfessionalAndLogin(academyAlpha, "prof.t7.alpha@fitmanager.com", password);
+        String profBetaToken =
+                createProfessionalAndLogin(academyBeta, "prof.t7.beta@fitmanager.com", password);
+
+        User multiUser =
+                userRepository.saveAndFlush(
+                        User.createActive(
+                                "Multi T7",
+                                "multi.t7@fitmanager.com",
+                                passwordEncoder.encode(password),
+                                false));
+        membershipRepository.saveAndFlush(
+                UserAcademyMembership.grant(multiUser, academyAlpha, MembershipRole.PROFESSIONAL));
+        membershipRepository.saveAndFlush(
+                UserAcademyMembership.grant(multiUser, academyBeta, MembershipRole.STUDENT));
+        String multiToken = loginAndExtractToken(multiUser.getEmail(), password);
+
+        StudentFixture activeStudent =
+                createActiveStudent(
+                        academyAlpha, "Aluno T7", "aluno.t7.alpha@fitmanager.com", password);
+        String studentAlphaToken =
+                loginAndExtractToken(activeStudent.user().getEmail(), password);
+        StudentFixture secondStudent =
+                createActiveStudent(
+                        academyAlpha, "Aluno 2 T7", "aluno2.t7.alpha@fitmanager.com", password);
+        StudentFixture betaStudent =
+                createActiveStudent(
+                        academyBeta, "Aluno Beta T7", "aluno.t7.beta@fitmanager.com", password);
+
+        UUID alphaPlanId =
+                createPlan(profAlphaToken, activeStudent.student().getId(), "Ficha T7 Alpha");
+        UUID dayAId = createDay(profAlphaToken, alphaPlanId, "A", "Peito e Tríceps");
+        UUID dayBId = createDay(profAlphaToken, alphaPlanId, "B", "Costas e Bíceps");
+
+        UUID secondAlphaPlanId =
+                createPlan(profAlphaToken, secondStudent.student().getId(), "Ficha 2 T7 Alpha");
+        UUID secondPlanDayId = createDay(profAlphaToken, secondAlphaPlanId, "A", "Full Body");
+
+        UUID betaPlanId = createPlan(profBetaToken, betaStudent.student().getId(), "Ficha T7 Beta");
+        UUID betaDayId = createDay(profBetaToken, betaPlanId, "A", "Sessão Beta");
+
+        UUID customAlphaExerciseId =
+                readId(
+                        mockMvc.perform(
+                                        post("/api/v1/exercises")
+                                                .header(
+                                                        "Authorization",
+                                                        "Bearer " + profAlphaToken)
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .content(
+                                                        "{\"name\":\"Crucifixo Polia Alpha"
+                                                                + " T7\",\"muscleGroup\":\"CHEST\",\"equipment\":\"CABLE\"}"))
+                                .andExpect(status().isCreated())
+                                .andReturn());
+
+        // Adiciona 3 exercícios em Day A e 1 em Day B
+        UUID e1Id =
+                readId(
+                        mockMvc.perform(
+                                        post(
+                                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises",
+                                                        alphaPlanId,
+                                                        dayAId)
+                                                .header(
+                                                        "Authorization",
+                                                        "Bearer " + profAlphaToken)
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .content(
+                                                        "{\"exerciseId\":\""
+                                                                + SEEDED_SUPINO_RETO_ID
+                                                                + "\",\"sets\":4,\"reps\":\"8-10\",\"suggestedLoadKg\":60.00,\"restSeconds\":90}"))
+                                .andExpect(status().isCreated())
+                                .andReturn());
+        UUID e2Id =
+                readId(
+                        mockMvc.perform(
+                                        post(
+                                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises",
+                                                        alphaPlanId,
+                                                        dayAId)
+                                                .header(
+                                                        "Authorization",
+                                                        "Bearer " + profAlphaToken)
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .content(
+                                                        "{\"exerciseId\":\""
+                                                                + customAlphaExerciseId
+                                                                + "\",\"sets\":3,\"reps\":\"12\",\"restSeconds\":60,\"notes\":\"Bi-set\"}"))
+                                .andExpect(status().isCreated())
+                                .andReturn());
+        UUID e3Id =
+                readId(
+                        mockMvc.perform(
+                                        post(
+                                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises",
+                                                        alphaPlanId,
+                                                        dayAId)
+                                                .header(
+                                                        "Authorization",
+                                                        "Bearer " + profAlphaToken)
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .content(
+                                                        "{\"exerciseId\":\""
+                                                                + SEEDED_SUPINO_RETO_ID
+                                                                + "\",\"sets\":2,\"reps\":\"15\"}"))
+                                .andExpect(status().isCreated())
+                                .andReturn());
+        UUID b1Id =
+                readId(
+                        mockMvc.perform(
+                                        post(
+                                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises",
+                                                        alphaPlanId,
+                                                        dayBId)
+                                                .header(
+                                                        "Authorization",
+                                                        "Bearer " + profAlphaToken)
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .content(
+                                                        "{\"exerciseId\":\""
+                                                                + SEEDED_SUPINO_RETO_ID
+                                                                + "\",\"sets\":4,\"reps\":\"10\"}"))
+                                .andExpect(status().isCreated())
+                                .andReturn());
+
+        // Desativa customAlphaExerciseId para validar preservação histórica em reorder, move e delete
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/exercises/{exerciseId}/deactivate",
+                                        customAlphaExerciseId)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isOk());
+
+        // 1) PATCH /reorder com X-Academy-Id -> [e3(1), e1(2), e2(3)]
+        MvcResult reorderResult =
+                mockMvc.perform(
+                                patch(
+                                                "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/reorder",
+                                                alphaPlanId,
+                                                dayAId)
+                                        .header("Authorization", "Bearer " + multiToken)
+                                        .header(
+                                                SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                                academyAlpha.getId().toString())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"prescribedExerciseIds\":[\""
+                                                        + e3Id
+                                                        + "\",\""
+                                                        + e1Id
+                                                        + "\",\""
+                                                        + e2Id
+                                                        + "\"]}"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$[0].id").value(e3Id.toString()))
+                        .andExpect(jsonPath("$[0].position").value(1))
+                        .andExpect(jsonPath("$[1].id").value(e1Id.toString()))
+                        .andExpect(jsonPath("$[1].position").value(2))
+                        .andExpect(jsonPath("$[2].id").value(e2Id.toString()))
+                        .andExpect(jsonPath("$[2].position").value(3))
+                        .andExpect(jsonPath("$[2].exercise.active").value(false))
+                        .andReturn();
+        assertThat(reorderResult.getResponse().getContentAsString()).doesNotContain("academyId");
+
+        // Rejeições de validação e regra no /reorder
+        MvcResult invalidReorderValidation =
+                mockMvc.perform(
+                                patch(
+                                                "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/reorder",
+                                                alphaPlanId,
+                                                dayAId)
+                                        .header("Authorization", "Bearer " + profAlphaToken)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"prescribedExerciseIds\":[]}"))
+                        .andExpect(status().isBadRequest())
+                        .andReturn();
+        assertThat(invalidReorderValidation.getResponse().getContentAsString())
+                .doesNotContain("rejectedValue");
+
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/reorder",
+                                        alphaPlanId,
+                                        dayAId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"prescribedExerciseIds\":[\""
+                                                + e3Id
+                                                + "\",\""
+                                                + e3Id
+                                                + "\",\""
+                                                + e2Id
+                                                + "\"]}"))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/reorder",
+                                        alphaPlanId,
+                                        dayAId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"prescribedExerciseIds\":[\""
+                                                + e3Id
+                                                + "\",\""
+                                                + e1Id
+                                                + "\"]}"))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/reorder",
+                                        alphaPlanId,
+                                        dayAId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"prescribedExerciseIds\":[\""
+                                                + e3Id
+                                                + "\",\""
+                                                + e1Id
+                                                + "\",\""
+                                                + b1Id
+                                                + "\"]}"))
+                .andExpect(status().isUnprocessableEntity());
+
+        // 2) Move na mesma divisão (idempotente com null e mesma posição explícita e reposicionamento para 1) -> [e2(1), e3(2), e1(3)]
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}/move",
+                                        alphaPlanId,
+                                        dayAId,
+                                        e2Id)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"targetWorkoutDayId\":\"" + dayAId + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.position").value(3));
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}/move",
+                                        alphaPlanId,
+                                        dayAId,
+                                        e2Id)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"targetWorkoutDayId\":\""
+                                                + dayAId
+                                                + "\",\"position\":3}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.position").value(3));
+
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}/move",
+                                        alphaPlanId,
+                                        dayAId,
+                                        e2Id)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"targetWorkoutDayId\":\""
+                                                + dayAId
+                                                + "\",\"position\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.position").value(1));
+
+        // 3) Move entre divisões: e2 (dayA -> dayB, position=1), depois e1 (dayA -> dayB, position=null)
+        MvcResult crossDayMoveResult =
+                mockMvc.perform(
+                                patch(
+                                                "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}/move",
+                                                alphaPlanId,
+                                                dayAId,
+                                                e2Id)
+                                        .header("Authorization", "Bearer " + multiToken)
+                                        .header(
+                                                SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                                academyAlpha.getId().toString())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"targetWorkoutDayId\":\""
+                                                        + dayBId
+                                                        + "\",\"position\":1}"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.id").value(e2Id.toString()))
+                        .andExpect(jsonPath("$.workoutDayId").value(dayBId.toString()))
+                        .andExpect(jsonPath("$.position").value(1))
+                        .andExpect(jsonPath("$.notes").value("Bi-set"))
+                        .andExpect(jsonPath("$.exercise.active").value(false))
+                        .andReturn();
+        assertThat(crossDayMoveResult.getResponse().getContentAsString()).doesNotContain("academyId");
+
+        // dayA agora tem [e3(1), e1(2)]; dayB tem [e2(1), b1(2)]
+        mockMvc.perform(
+                        get(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises",
+                                        alphaPlanId,
+                                        dayAId)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(e3Id.toString()))
+                .andExpect(jsonPath("$[0].position").value(1))
+                .andExpect(jsonPath("$[1].id").value(e1Id.toString()))
+                .andExpect(jsonPath("$[1].position").value(2));
+
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}/move",
+                                        alphaPlanId,
+                                        dayAId,
+                                        e1Id)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"targetWorkoutDayId\":\"" + dayBId + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.workoutDayId").value(dayBId.toString()))
+                .andExpect(jsonPath("$.position").value(3));
+
+        // Day B agora tem [e2(1), b1(2), e1(3)]; Day A tem apenas [e3(1)]
+        MvcResult badMovePos =
+                mockMvc.perform(
+                                patch(
+                                                "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}/move",
+                                                alphaPlanId,
+                                                dayAId,
+                                                e3Id)
+                                        .header("Authorization", "Bearer " + profAlphaToken)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"targetWorkoutDayId\":\""
+                                                        + dayBId
+                                                        + "\",\"position\":0}"))
+                        .andExpect(status().isBadRequest())
+                        .andReturn();
+        assertThat(badMovePos.getResponse().getContentAsString()).doesNotContain("rejectedValue");
+
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}/move",
+                                        alphaPlanId,
+                                        dayAId,
+                                        e3Id)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"targetWorkoutDayId\":\""
+                                                + dayBId
+                                                + "\",\"position\":5}"))
+                .andExpect(status().isUnprocessableEntity());
+
+        // 4) DELETE intermediário recompacta Day B ([e2(1), e1(2)]) e esvaziar Day A libera exclusão do WorkoutDay (TRE-04)
+        mockMvc.perform(
+                        delete(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}",
+                                        alphaPlanId,
+                                        dayBId,
+                                        b1Id)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(
+                        get(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}",
+                                        alphaPlanId,
+                                        dayBId,
+                                        b1Id)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(
+                        get(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises",
+                                        alphaPlanId,
+                                        dayBId)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", Matchers.hasSize(2)))
+                .andExpect(jsonPath("$[0].id").value(e2Id.toString()))
+                .andExpect(jsonPath("$[0].position").value(1))
+                .andExpect(jsonPath("$[1].id").value(e1Id.toString()))
+                .andExpect(jsonPath("$[1].position").value(2));
+
+        mockMvc.perform(
+                        delete(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}",
+                                        alphaPlanId,
+                                        dayAId,
+                                        e3Id)
+                                .header("Authorization", "Bearer " + multiToken)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyAlpha.getId().toString()))
+                .andExpect(status().isNoContent());
+
+        // Anti-enumeração 404 uniforme cross-day (item de dayB endereçado via dayA) antes de remover dayA
+        UUID randomId = UUID.randomUUID();
+        MvcResult crossDayMoveItem =
+                mockMvc.perform(
+                                patch(
+                                                "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}/move",
+                                                alphaPlanId,
+                                                dayAId,
+                                                e2Id)
+                                        .header("Authorization", "Bearer " + profAlphaToken)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"targetWorkoutDayId\":\"" + dayBId + "\"}"))
+                        .andExpect(status().isNotFound())
+                        .andReturn();
+        MvcResult missingMoveItem =
+                mockMvc.perform(
+                                patch(
+                                                "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}/move",
+                                                alphaPlanId,
+                                                dayAId,
+                                                randomId)
+                                        .header("Authorization", "Bearer " + profAlphaToken)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"targetWorkoutDayId\":\"" + dayBId + "\"}"))
+                        .andExpect(status().isNotFound())
+                        .andReturn();
+        assertThat(readDetail(crossDayMoveItem)).isEqualTo(readDetail(missingMoveItem));
+
+        MvcResult crossDayDeleteItem =
+                mockMvc.perform(
+                                delete(
+                                                "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}",
+                                                alphaPlanId,
+                                                dayAId,
+                                                e2Id)
+                                        .header("Authorization", "Bearer " + profAlphaToken))
+                        .andExpect(status().isNotFound())
+                        .andReturn();
+        MvcResult missingDeleteItem =
+                mockMvc.perform(
+                                delete(
+                                                "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}",
+                                                alphaPlanId,
+                                                dayAId,
+                                                randomId)
+                                        .header("Authorization", "Bearer " + profAlphaToken))
+                        .andExpect(status().isNotFound())
+                        .andReturn();
+        assertThat(readDetail(crossDayDeleteItem)).isEqualTo(readDetail(missingDeleteItem));
+
+        mockMvc.perform(
+                        delete(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}",
+                                        alphaPlanId,
+                                        dayAId)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isNoContent());
+
+        // 5) Anti-enumeração 404 uniforme cross-academy / cross-plan / cross-day
+        UUID betaPeId =
+                readId(
+                        mockMvc.perform(
+                                        post(
+                                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises",
+                                                        betaPlanId,
+                                                        betaDayId)
+                                                .header("Authorization", "Bearer " + profBetaToken)
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .content(
+                                                        "{\"exerciseId\":\""
+                                                                + SEEDED_SUPINO_RETO_ID
+                                                                + "\",\"sets\":3,\"reps\":\"10\"}"))
+                                .andExpect(status().isCreated())
+                                .andReturn());
+        MvcResult crossPlanTargetMove =
+                mockMvc.perform(
+                                patch(
+                                                "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}/move",
+                                                alphaPlanId,
+                                                dayBId,
+                                                e2Id)
+                                        .header("Authorization", "Bearer " + profAlphaToken)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"targetWorkoutDayId\":\""
+                                                        + secondPlanDayId
+                                                        + "\"}"))
+                        .andExpect(status().isNotFound())
+                        .andReturn();
+        MvcResult crossAcademyTargetMove =
+                mockMvc.perform(
+                                patch(
+                                                "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}/move",
+                                                alphaPlanId,
+                                                dayBId,
+                                                e2Id)
+                                        .header("Authorization", "Bearer " + profAlphaToken)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"targetWorkoutDayId\":\"" + betaDayId + "\"}"))
+                        .andExpect(status().isNotFound())
+                        .andReturn();
+        MvcResult missingTargetMove =
+                mockMvc.perform(
+                                patch(
+                                                "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}/move",
+                                                alphaPlanId,
+                                                dayBId,
+                                                e2Id)
+                                        .header("Authorization", "Bearer " + profAlphaToken)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"targetWorkoutDayId\":\"" + randomId + "\"}"))
+                        .andExpect(status().isNotFound())
+                        .andReturn();
+        assertThat(readDetail(crossPlanTargetMove))
+                .isEqualTo(readDetail(crossAcademyTargetMove))
+                .isEqualTo(readDetail(missingTargetMove));
+
+        MvcResult crossAcademyDelete =
+                mockMvc.perform(
+                                delete(
+                                                "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}",
+                                                betaPlanId,
+                                                betaDayId,
+                                                betaPeId)
+                                        .header("Authorization", "Bearer " + profAlphaToken))
+                        .andExpect(status().isNotFound())
+                        .andReturn();
+        MvcResult missingPlanDelete =
+                mockMvc.perform(
+                                delete(
+                                                "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}",
+                                                randomId,
+                                                betaDayId,
+                                                betaPeId)
+                                        .header("Authorization", "Bearer " + profAlphaToken))
+                        .andExpect(status().isNotFound())
+                        .andReturn();
+        assertThat(readDetail(crossAcademyDelete)).isEqualTo(readDetail(missingPlanDelete));
+
+        // 6) Aluno desativado e ficha ARCHIVED bloqueiam reorder, move e delete (422) + 401/403/422 multi
+        UUID lockedPeId =
+                readId(
+                        mockMvc.perform(
+                                        post(
+                                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises",
+                                                        secondAlphaPlanId,
+                                                        secondPlanDayId)
+                                                .header(
+                                                        "Authorization",
+                                                        "Bearer " + profAlphaToken)
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .content(
+                                                        "{\"exerciseId\":\""
+                                                                + SEEDED_SUPINO_RETO_ID
+                                                                + "\",\"sets\":3,\"reps\":\"10\"}"))
+                                .andExpect(status().isCreated())
+                                .andReturn());
+        mockMvc.perform(
+                        patch("/api/v1/students/{studentId}/deactivate", secondStudent.student().getId())
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/reorder",
+                                        secondAlphaPlanId,
+                                        secondPlanDayId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"prescribedExerciseIds\":[\"" + lockedPeId + "\"]}"))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}/move",
+                                        secondAlphaPlanId,
+                                        secondPlanDayId,
+                                        lockedPeId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"targetWorkoutDayId\":\"" + secondPlanDayId + "\"}"))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        delete(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}",
+                                        secondAlphaPlanId,
+                                        secondPlanDayId,
+                                        lockedPeId)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isUnprocessableEntity());
+
+        WorkoutPlan alphaPlan = workoutPlanRepository.findById(alphaPlanId).orElseThrow();
+        alphaPlan.archive(FIXED_NOW.plusSeconds(120));
+        workoutPlanRepository.saveAndFlush(alphaPlan);
+
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/reorder",
+                                        alphaPlanId,
+                                        dayBId)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"prescribedExerciseIds\":[\""
+                                                + e1Id
+                                                + "\",\""
+                                                + e2Id
+                                                + "\"]}"))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}/move",
+                                        alphaPlanId,
+                                        dayBId,
+                                        e2Id)
+                                .header("Authorization", "Bearer " + profAlphaToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"targetWorkoutDayId\":\"" + dayBId + "\"}"))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        delete(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}",
+                                        alphaPlanId,
+                                        dayBId,
+                                        e2Id)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isUnprocessableEntity());
+
+        mockMvc.perform(
+                        delete(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}",
+                                        alphaPlanId,
+                                        dayBId,
+                                        e2Id)
+                                .header("Authorization", "Bearer " + studentAlphaToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}/move",
+                                        alphaPlanId,
+                                        dayBId,
+                                        e2Id)
+                                .header("Authorization", "Bearer " + multiToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"targetWorkoutDayId\":\"" + dayBId + "\"}"))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        delete(
+                                "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises/{prescribedExerciseId}",
+                                alphaPlanId,
+                                dayBId,
+                                e2Id))
                 .andExpect(status().isUnauthorized());
     }
 

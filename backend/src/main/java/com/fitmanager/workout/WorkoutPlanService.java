@@ -1,38 +1,56 @@
 package com.fitmanager.workout;
 
+import com.fitmanager.common.exception.BusinessRuleException;
+import com.fitmanager.common.exception.ResourceNotFoundException;
 import com.fitmanager.common.tenancy.AcademyScope;
 import com.fitmanager.identity.UserAcademyMembershipRepository;
 import com.fitmanager.student.Student;
 import com.fitmanager.student.StudentRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Casos de uso de criação, edição de metadados e leitura de Fichas de Treino vinculadas a alunos
- * no respectivo {@link AcademyScope} (Recurso Privado de Academia, ADR-0001).
+ * Casos de uso de criação em rascunho, edição de metadados, liberação atômica e leitura de Fichas
+ * de Treino vinculadas a alunos no respectivo {@link AcademyScope} (Recurso Privado de Academia,
+ * ADR-0001).
  */
 @Service
 @Transactional
 public class WorkoutPlanService {
 
     private final WorkoutPlanRepository workoutPlanRepository;
+    private final WorkoutDayRepository workoutDayRepository;
+    private final PrescribedExerciseRepository prescribedExerciseRepository;
     private final StudentRepository studentRepository;
     private final UserAcademyMembershipRepository membershipRepository;
     private final Clock clock;
 
     public WorkoutPlanService(
             WorkoutPlanRepository workoutPlanRepository,
+            WorkoutDayRepository workoutDayRepository,
+            PrescribedExerciseRepository prescribedExerciseRepository,
             StudentRepository studentRepository,
             UserAcademyMembershipRepository membershipRepository,
             Clock clock) {
         this.workoutPlanRepository =
                 Objects.requireNonNull(
                         workoutPlanRepository, "workoutPlanRepository não pode ser nulo.");
+        this.workoutDayRepository =
+                Objects.requireNonNull(
+                        workoutDayRepository, "workoutDayRepository não pode ser nulo.");
+        this.prescribedExerciseRepository =
+                Objects.requireNonNull(
+                        prescribedExerciseRepository,
+                        "prescribedExerciseRepository não pode ser nulo.");
         this.studentRepository =
                 Objects.requireNonNull(studentRepository, "studentRepository não pode ser nulo.");
         this.membershipRepository =
@@ -94,6 +112,66 @@ public class WorkoutPlanService {
                 command.endsOn(),
                 Instant.now(clock));
         return WorkoutPlanResponse.from(workoutPlanRepository.saveAndFlush(workoutPlan));
+    }
+
+    public WorkoutPlanResponse release(AcademyScope scope, UUID workoutPlanId) {
+        WorkoutAccessSupport.requireProfessionalScope(scope);
+        Objects.requireNonNull(workoutPlanId, "workoutPlanId não pode ser nulo.");
+
+        UUID studentId =
+                workoutPlanRepository
+                        .findStudentIdByIdAndAcademyId(workoutPlanId, scope.academyId())
+                        .orElseThrow(
+                                () ->
+                                        new ResourceNotFoundException(
+                                                WorkoutAccessSupport
+                                                        .WORKOUT_PLAN_NOT_FOUND_MESSAGE));
+        WorkoutAccessSupport.lockAndValidateEligibleStudentMembership(
+                studentRepository,
+                membershipRepository,
+                scope.academyId(),
+                studentId,
+                WorkoutAccessSupport.StudentPlanAction.RELEASE);
+
+        WorkoutPlan targetPlan =
+                WorkoutAccessSupport.findPlanInAcademyForUpdate(
+                        workoutPlanRepository, workoutPlanId, scope.academyId());
+        Instant now = Instant.now(clock);
+        LocalDate todayUtc = LocalDate.ofInstant(now, ZoneOffset.UTC);
+        targetPlan.ensureReleasableOn(todayUtc);
+
+        List<WorkoutDay> days =
+                workoutDayRepository.findAllByWorkoutPlanIdAndAcademyId(
+                        targetPlan.getId(), scope.academyId());
+        if (days.isEmpty()) {
+            throw new BusinessRuleException(
+                    "Ficha de treino deve possuir ao menos uma divisão de treino para ser"
+                            + " liberada.");
+        }
+        List<UUID> dayIds = days.stream().map(WorkoutDay::getId).toList();
+        Set<UUID> populatedDayIds =
+                prescribedExerciseRepository
+                        .findAllByWorkoutDayIdInAndAcademyId(dayIds, scope.academyId())
+                        .stream()
+                        .map(PrescribedExercise::getWorkoutDayId)
+                        .collect(Collectors.toSet());
+        if (populatedDayIds.size() < days.size()) {
+            throw new BusinessRuleException(
+                    "Todas as divisões da ficha de treino devem possuir ao menos um exercício"
+                            + " prescrito para serem liberadas.");
+        }
+
+        workoutPlanRepository
+                .findReleasedByStudentIdAndAcademyId(targetPlan.getStudentId(), scope.academyId())
+                .filter(previous -> !previous.getId().equals(targetPlan.getId()))
+                .ifPresent(
+                        previous -> {
+                            previous.archive(now);
+                            workoutPlanRepository.saveAndFlush(previous);
+                        });
+
+        targetPlan.release(now);
+        return WorkoutPlanResponse.from(workoutPlanRepository.saveAndFlush(targetPlan));
     }
 
     @Transactional(readOnly = true)

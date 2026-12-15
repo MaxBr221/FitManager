@@ -14,6 +14,16 @@ public interface WorkoutPlanRepository extends JpaRepository<WorkoutPlan, UUID> 
 
     Optional<WorkoutPlan> findByIdAndAcademyId(UUID id, UUID academyId);
 
+    @Query(
+            """
+            SELECT wp.studentId
+            FROM WorkoutPlan wp
+            WHERE wp.id = :id
+              AND wp.academyId = :academyId
+            """)
+    Optional<UUID> findStudentIdByIdAndAcademyId(
+            @Param("id") UUID id, @Param("academyId") UUID academyId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT wp FROM WorkoutPlan wp WHERE wp.id = :id AND wp.academyId = :academyId")
     Optional<WorkoutPlan> findByIdAndAcademyIdForUpdate(

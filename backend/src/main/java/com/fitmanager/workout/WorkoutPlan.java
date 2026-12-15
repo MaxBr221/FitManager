@@ -156,15 +156,28 @@ public class WorkoutPlan {
 
     public void release(Instant now) {
         Objects.requireNonNull(now, "now não pode ser nulo.");
+        ensureReleasable();
+        this.status = WorkoutPlanStatus.RELEASED;
+        this.releasedAt = now;
+        this.updatedAt = now;
+    }
+
+    public void ensureReleasable() {
         if (isArchived()) {
             throw new BusinessRuleException("Ficha de treino arquivada não pode ser liberada.");
         }
         if (isReleased()) {
             throw new BusinessRuleException("Ficha de treino já está liberada.");
         }
-        this.status = WorkoutPlanStatus.RELEASED;
-        this.releasedAt = now;
-        this.updatedAt = now;
+    }
+
+    public void ensureReleasableOn(LocalDate referenceDate) {
+        Objects.requireNonNull(referenceDate, "referenceDate não pode ser nulo.");
+        ensureReleasable();
+        if (endsOn != null && endsOn.isBefore(referenceDate)) {
+            throw new BusinessRuleException(
+                    "Ficha de treino com data final expirada não pode ser liberada.");
+        }
     }
 
     public void archive(Instant now) {

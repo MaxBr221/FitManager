@@ -23,6 +23,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -32,8 +33,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 /**
- * Endpoints autenticados de criação inicial, edição de metadados e consulta de Fichas de Treino
- * vinculadas a alunos na academia autenticada (TRE-02 e TRE-03).
+ * Endpoints autenticados de criação em rascunho, edição de metadados, liberação atômica e
+ * consulta de Fichas de Treino vinculadas a alunos na academia autenticada (TRE-02, TRE-03 e
+ * TRE-08).
  */
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -42,8 +44,8 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 @Tag(
         name = "Fichas de Treino",
         description =
-                "Criação, edição de metadados e consulta de Fichas de Treino vinculadas a alunos no"
-                        + " escopo autenticado da academia.")
+                "Criação, edição de metadados, liberação ao aluno e consulta de Fichas de Treino"
+                        + " vinculadas a alunos no escopo autenticado da academia.")
 public class WorkoutPlanController {
 
     private final WorkoutPlanService workoutPlanService;
@@ -199,6 +201,56 @@ public class WorkoutPlanController {
             @Valid @RequestBody SaveWorkoutPlanRequest request) {
         return ResponseEntity.ok(
                 workoutPlanService.update(academyScope, workoutPlanId, request.toCommand()));
+    }
+
+    @PatchMapping("/workout-plans/{workoutPlanId}/release")
+    @RequireAcademyProfessional
+    @Operation(
+            summary = "Liberar ficha de treino em rascunho para o aluno",
+            description =
+                    "Transiciona uma ficha em rascunho (DRAFT) com ao menos uma divisão preenchida"
+                            + " e vigência válida para RELEASED, arquivando automaticamente"
+                            + " eventual ficha RELEASED anterior do mesmo aluno na mesma"
+                            + " transação.",
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                            required = false,
+                            description =
+                                    "UUID da academia quando o profissional possui múltiplos"
+                                            + " vínculos ativos."))
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Ficha de treino liberada ao aluno."),
+        @ApiResponse(
+                responseCode = "400",
+                description = "UUID da ficha ou cabeçalho inválidos.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token ausente ou inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description =
+                        "Acesso restrito a profissional ativo na academia ou academia desativada.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "404",
+                description = "Ficha de treino não encontrada na academia informada.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description =
+                        "Contexto multi-academia ambíguo sem X-Academy-Id, ficha já"
+                                + " liberada/arquivada, ficha sem divisões ou com divisão vazia,"
+                                + " vigência expirada ou vínculo/usuário/academia inativos.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public ResponseEntity<WorkoutPlanResponse> release(
+            @Parameter(hidden = true) AcademyScope academyScope,
+            @PathVariable UUID workoutPlanId) {
+        return ResponseEntity.ok(workoutPlanService.release(academyScope, workoutPlanId));
     }
 
     @GetMapping("/students/{studentId}/workout-plans")

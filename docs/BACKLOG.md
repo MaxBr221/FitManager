@@ -618,8 +618,41 @@ uma vez.
     `SavePrescribedExerciseRequestTest`, `PrescribedExerciseServiceTest`,
     `PrescribedExerciseControllerTest` e `PrescribedExerciseIntegrationTest` em Testcontainers
     PostgreSQL, suíte completa `269/269`.)*
--   [ ] TRE-07 (P0) Editar e reorganizar exercícios.
--   [ ] TRE-08 (P0) Salvar rascunho e liberar ficha ao aluno.
+-   [x] TRE-07 (P0) Editar e reorganizar exercícios. *(Concluído em 2026-12-14 —
+    endpoints `PATCH /reorder` (`200 OK` com lista ordenada carregada em lote sem N+1),
+    `PATCH /{prescribedExerciseId}/move` (`200 OK` para mover entre divisões da mesma ficha ou
+    reposicionar na própria divisão com idempotência) e `DELETE /{prescribedExerciseId}` (`204 No
+    Content` com recompactação sequencial `1..N`) em
+    `/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises` via
+    `PrescribedExerciseController` sob `@RequireAcademyProfessional`; remoção de `updatable = false`
+    em `PrescribedExercise.workoutDayId` com método `moveToDay(...)`, contratos
+    `ReorderPrescribedExercisesRequest`/`Command` e `MovePrescribedExerciseRequest`/`Command`,
+    extração compartilhada de `WorkoutAccessSupport.resolveOrderedPermutation`, lock pessimista na
+    ficha pai, resequenciamento via `DEFERRABLE INITIALLY DEFERRED` da `V12`, preservação de
+    exercícios desativados no catálogo (`REGRAS_DE_NEGOCIO.md` §4.5), bloqueio `422` para
+    `ARCHIVED`/aluno ou academia inativos/permutações divergentes/faixa de posição e `404`
+    anti-enumeração cross-academy/cross-plan/cross-day; validado com `PrescribedExerciseTest`,
+    `ReorderPrescribedExercisesRequestTest`, `MovePrescribedExerciseRequestTest`,
+    `PrescribedExerciseServiceTest`, `PrescribedExerciseControllerTest` e
+    `PrescribedExerciseIntegrationTest` em Testcontainers PostgreSQL, suíte completa `274/274`.)*
+-   [x] TRE-08 (P0) Salvar rascunho e liberar ficha ao aluno. *(Concluído em 2026-12-14 —
+    coexistência de múltiplos rascunhos (`DRAFT`) com eventual ficha `RELEASED` vigente e
+    operação explícita `PATCH /api/v1/workout-plans/{workoutPlanId}/release` (`200 OK` com
+    `WorkoutPlanResponse` sem `academyId`) via `WorkoutPlanController` sob
+    `@RequireAcademyProfessional`; projeção escalar `WorkoutPlanRepository.findStudentIdByIdAndAcademyId`
+    evitando entidade stale no cache L1 antes do lock, lock pessimista sequencial em `Student`
+    (`StudentRepository.findByIdAndAcademyIdForUpdate` via
+    `WorkoutAccessSupport.lockAndValidateEligibleStudentMembership`) e na ficha alvo
+    (`findPlanInAcademyForUpdate`), `WorkoutPlan.ensureReleasableOn(LocalDate)`, checagem em
+    lote sem N+1 de divisões não vazias (`WorkoutDayRepository` e
+    `PrescribedExerciseRepository.findAllByWorkoutDayIdInAndAcademyId`) preservando exercícios
+    desativados no catálogo (`REGRAS_DE_NEGOCIO.md` §4.5), bloqueios `422` sem arquivar ficha
+    vigente em falhas (`RELEASED`/`ARCHIVED`, `endsOn` expirada em UTC, ficha/divisão vazia ou
+    aluno/usuário/academia inativos), `404` anti-enumeração e substituição atômica arquivando a
+    ficha `RELEASED` anterior (`saveAndFlush`) antes da liberação da nova respeitando
+    `uq_workout_plans_released_student`; validado com `WorkoutPlanTest`, `WorkoutPlanServiceTest`,
+    `WorkoutPlanControllerTest` e `WorkoutPlanIntegrationTest` em Testcontainers PostgreSQL
+    incluindo concorrência `CyclicBarrier`, suíte completa `277/277`.)*
 -   [ ] TRE-09 (P0) Manter fichas anteriores no histórico.
 -   [ ] TRE-10 (P1) Duplicar ficha ou usar modelos.
 -   [ ] TRE-11 (P0) Validar que somente ficha liberada seja apresentada

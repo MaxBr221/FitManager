@@ -15,6 +15,8 @@ class PrescribedExerciseTest {
 
     private static final UUID ACADEMY_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID DAY_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private static final UUID OTHER_DAY_ID =
+            UUID.fromString("55555555-5555-5555-5555-555555555555");
     private static final UUID EXERCISE_ID = UUID.fromString("33333333-3333-3333-3333-333333333333");
     private static final UUID OTHER_EXERCISE_ID =
             UUID.fromString("44444444-4444-4444-4444-444444444444");
@@ -130,6 +132,22 @@ class PrescribedExerciseTest {
                 .isInstanceOf(NullPointerException.class);
         assertThat(item.getPosition()).isEqualTo(3);
         assertThat(item.getUpdatedAt()).isEqualTo(reorderedAt);
+
+        Instant movedDayAt = reorderedAt.plusSeconds(30);
+        item.moveToDay(OTHER_DAY_ID, 2, movedDayAt);
+        assertThat(item.getWorkoutDayId()).isEqualTo(OTHER_DAY_ID);
+        assertThat(item.getPosition()).isEqualTo(2);
+        assertThat(item.getUpdatedAt()).isEqualTo(movedDayAt);
+
+        assertThatThrownBy(() -> item.moveToDay(null, 1, movedDayAt.plusSeconds(10)))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> item.moveToDay(DAY_ID, 0, movedDayAt.plusSeconds(10)))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> item.moveToDay(DAY_ID, 1, null))
+                .isInstanceOf(NullPointerException.class);
+        assertThat(item.getWorkoutDayId()).isEqualTo(OTHER_DAY_ID);
+        assertThat(item.getPosition()).isEqualTo(2);
+        assertThat(item.getUpdatedAt()).isEqualTo(movedDayAt);
     }
 
     @Test

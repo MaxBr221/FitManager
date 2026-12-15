@@ -10,7 +10,15 @@ import com.fitmanager.identity.UserAcademyMembershipRepository;
 import com.fitmanager.identity.UserStatus;
 import com.fitmanager.student.Student;
 import com.fitmanager.student.StudentRepository;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * Regras compartilhadas de escopo profissional, busca multi-academia anti-enumeração e
@@ -92,6 +100,29 @@ final class WorkoutAccessSupport {
                         () -> new ResourceNotFoundException(WORKOUT_DAY_NOT_FOUND_MESSAGE));
     }
 
+    static <T> List<T> resolveOrderedPermutation(
+            List<UUID> orderedIds,
+            Supplier<List<T>> existingSupplier,
+            Function<T, UUID> idExtractor,
+            String emptyOrNullMessage,
+            String duplicateMessage,
+            String mismatchMessage) {
+        if (orderedIds == null || orderedIds.isEmpty() || orderedIds.stream().anyMatch(Objects::isNull)) {
+            throw new BusinessRuleException(emptyOrNullMessage);
+        }
+        Set<UUID> uniqueIds = new LinkedHashSet<>(orderedIds);
+        if (uniqueIds.size() != orderedIds.size()) {
+            throw new BusinessRuleException(duplicateMessage);
+        }
+        List<T> existing = existingSupplier.get();
+        Map<UUID, T> existingById =
+                existing.stream().collect(Collectors.toMap(idExtractor, Function.identity()));
+        if (uniqueIds.size() != existingById.size() || !existingById.keySet().containsAll(uniqueIds)) {
+            throw new BusinessRuleException(mismatchMessage);
+        }
+        return orderedIds.stream().map(existingById::get).toList();
+    }
+
     static void validateEligibleStudentMembership(
             StudentRepository studentRepository,
             UserAcademyMembershipRepository membershipRepository,
@@ -99,6 +130,28 @@ final class WorkoutAccessSupport {
             UUID studentId,
             StudentPlanAction action) {
         Student student = findStudentInAcademy(studentRepository, studentId, academyId);
+        validateStudentMembership(membershipRepository, student, academyId, action);
+    }
+
+    static void lockAndValidateEligibleStudentMembership(
+            StudentRepository studentRepository,
+            UserAcademyMembershipRepository membershipRepository,
+            UUID academyId,
+            UUID studentId,
+            StudentPlanAction action) {
+        Student student =
+                studentRepository
+                        .findByIdAndAcademyIdForUpdate(studentId, academyId)
+                        .orElseThrow(
+                                () -> new ResourceNotFoundException(STUDENT_NOT_FOUND_MESSAGE));
+        validateStudentMembership(membershipRepository, student, academyId, action);
+    }
+
+    private static void validateStudentMembership(
+            UserAcademyMembershipRepository membershipRepository,
+            Student student,
+            UUID academyId,
+            StudentPlanAction action) {
         UserAcademyMembership studentMembership =
                 membershipRepository
                         .findWithUserAndAcademyByIdAndAcademyIdAndRole(
@@ -119,7 +172,8 @@ final class WorkoutAccessSupport {
 
     enum StudentPlanAction {
         CREATE("criar"),
-        UPDATE("alterar");
+        UPDATE("alterar"),
+        RELEASE("liberar");
 
         private final String verb;
 

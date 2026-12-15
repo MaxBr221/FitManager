@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -610,6 +611,106 @@ class WorkoutPlanControllerTest {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.detail").value("Ficha de treino arquivada não pode ser alterada."));
+    }
+
+    @Test
+    void releasesWorkoutPlanEnforcingSecurityHeaderValidationAndErrorPropagation()
+            throws Exception {
+        Academy academyAlpha = Academy.create("Academia Alpha");
+        Academy academyBeta = Academy.create("Academia Beta");
+        AuthFixture alphaProf = academyAuth(academyAlpha, MembershipRole.PROFESSIONAL);
+        AuthFixture multiAuth = multiAcademyAuth(academyAlpha, academyBeta);
+        AcademyScope alphaScope =
+                new AcademyScope(academyAlpha.getId(), Set.of(MembershipRole.PROFESSIONAL));
+
+        UUID planId = UUID.fromString("20000000-0000-4000-8000-000000000020");
+        UUID studentId = UUID.fromString("10000000-0000-4000-8000-000000000010");
+        String releasePath = "/api/v1/workout-plans/{workoutPlanId}/release";
+
+        mockMvc.perform(patch(releasePath, planId)).andExpect(status().isUnauthorized());
+
+        for (Authentication disallowed :
+                List.of(platformAdminAuth(), academyAuth(academyAlpha, MembershipRole.STUDENT).auth())) {
+            mockMvc.perform(patch(releasePath, planId).with(authentication(disallowed)))
+                    .andExpect(status().isForbidden());
+        }
+
+        mockMvc.perform(patch(releasePath, planId).with(authentication(multiAuth.auth())))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        patch(releasePath, planId)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyBeta.getId().toString())
+                                .with(authentication(alphaProf.auth())))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        patch(releasePath, "not-a-uuid")
+                                .with(authentication(alphaProf.auth())))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        mockMvc.perform(
+                        patch(releasePath, planId)
+                                .header(SecurityAuthorizationService.ACADEMY_ID_HEADER, "invalid")
+                                .with(authentication(alphaProf.auth())))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(workoutPlanService);
+
+        Instant now = Instant.parse("2026-12-15T02:00:00Z");
+        WorkoutPlanResponse released =
+                new WorkoutPlanResponse(
+                        planId,
+                        studentId,
+                        multiAuth.userId(),
+                        null,
+                        "Hipertrofia AB",
+                        "Massa",
+                        null,
+                        WorkoutPlanStatus.RELEASED,
+                        LocalDate.of(2026, 12, 15),
+                        LocalDate.of(2027, 2, 15),
+                        now,
+                        null,
+                        now.minusSeconds(300),
+                        now);
+        when(workoutPlanService.release(alphaScope, planId)).thenReturn(released);
+
+        MvcResult success =
+                mockMvc.perform(
+                                patch(releasePath, planId)
+                                        .header(
+                                                SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                                academyAlpha.getId().toString())
+                                        .with(authentication(multiAuth.auth())))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.id").value(planId.toString()))
+                        .andExpect(jsonPath("$.status").value("RELEASED"))
+                        .andExpect(jsonPath("$.releasedAt").value(now.toString()))
+                        .andExpect(jsonPath("$.archivedAt").value(Matchers.nullValue()))
+                        .andReturn();
+        assertThat(success.getResponse().getContentAsString()).doesNotContain("academyId");
+
+        UUID unknownId = UUID.fromString("30000000-0000-4000-8000-000000000030");
+        doThrow(new ResourceNotFoundException("Ficha de treino não encontrada."))
+                .when(workoutPlanService)
+                .release(alphaScope, unknownId);
+        mockMvc.perform(patch(releasePath, unknownId).with(authentication(alphaProf.auth())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Ficha de treino não encontrada."));
+
+        doThrow(
+                        new BusinessRuleException(
+                                "Ficha de treino deve possuir ao menos uma divisão de treino para"
+                                        + " ser liberada."))
+                .when(workoutPlanService)
+                .release(alphaScope, planId);
+        mockMvc.perform(patch(releasePath, planId).with(authentication(alphaProf.auth())))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(
+                        jsonPath("$.detail")
+                                .value(
+                                        "Ficha de treino deve possuir ao menos uma divisão de"
+                                                + " treino para ser liberada."));
     }
 
     private record AuthFixture(UUID userId, Authentication auth) {}

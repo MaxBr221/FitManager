@@ -2,6 +2,7 @@ package com.fitmanager.workout;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -22,9 +23,18 @@ import com.fitmanager.security.SecurityAuthorizationService;
 import com.fitmanager.student.Student;
 import com.fitmanager.student.StudentRepository;
 import com.fitmanager.support.IntegrationTest;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.flywaydb.core.Flyway;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
@@ -53,6 +63,7 @@ class WorkoutPlanIntegrationTest {
     @Autowired private WorkoutPlanRepository workoutPlanRepository;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private Clock clock;
 
     @BeforeEach
     @AfterEach
@@ -965,6 +976,427 @@ class WorkoutPlanIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void releasesDraftPlansReplacesPreviousAtomicallyPreservesHistoryAndHandlesConcurrencyInPostgres()
+            throws Exception {
+        UUID seededSupinoRetoId = UUID.fromString("10000000-0000-4000-8000-000000000001");
+        LocalDate todayUtc = LocalDate.ofInstant(Instant.now(clock), ZoneOffset.UTC);
+        String password = "Release!2026";
+
+        Academy academyAlpha = academyRepository.saveAndFlush(Academy.create("Academia Alpha T8"));
+        Academy academyBeta = academyRepository.saveAndFlush(Academy.create("Academia Beta T8"));
+
+        String profAlphaToken =
+                createProfessionalAndLogin(academyAlpha, "prof.t8.alpha@fitmanager.com", password);
+        String profBetaToken =
+                createProfessionalAndLogin(academyBeta, "prof.t8.beta@fitmanager.com", password);
+
+        User multiUser =
+                userRepository.saveAndFlush(
+                        User.createActive(
+                                "Multi T8",
+                                "multi.t8@fitmanager.com",
+                                passwordEncoder.encode(password),
+                                false));
+        membershipRepository.saveAndFlush(
+                UserAcademyMembership.grant(multiUser, academyAlpha, MembershipRole.PROFESSIONAL));
+        membershipRepository.saveAndFlush(
+                UserAcademyMembership.grant(multiUser, academyBeta, MembershipRole.STUDENT));
+        String multiToken = loginAndExtractToken(multiUser.getEmail(), password);
+
+        StudentFixture activeStudent =
+                createActiveStudent(
+                        academyAlpha, "Aluno T8", "aluno.t8.alpha@fitmanager.com", password);
+        String studentAlphaToken =
+                loginAndExtractToken(activeStudent.user().getEmail(), password);
+        StudentFixture pendingStudent =
+                createPendingStudent(
+                        academyAlpha, "Aluno Pendente T8", "pendente.t8.alpha@fitmanager.com");
+        StudentFixture betaStudent =
+                createActiveStudent(
+                        academyBeta, "Aluno Beta T8", "aluno.t8.beta@fitmanager.com", password);
+
+        UUID customAlphaExerciseId =
+                readId(
+                        mockMvc.perform(
+                                        post("/api/v1/exercises")
+                                                .header(
+                                                        "Authorization",
+                                                        "Bearer " + profAlphaToken)
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .content(
+                                                        "{\"name\":\"Crucifixo T8\",\"muscleGroup\":\"CHEST\"}"))
+                                .andExpect(status().isCreated())
+                                .andReturn());
+
+        // 1) Pré-condições de estrutura e preservação de exercício desativado antes da liberação
+        UUID plan1Id =
+                createWorkoutPlanWithDates(
+                        profAlphaToken,
+                        activeStudent.student().getId(),
+                        "Ciclo 1",
+                        todayUtc.plusDays(1),
+                        todayUtc.plusDays(30));
+        mockMvc.perform(
+                        patch("/api/v1/workout-plans/{workoutPlanId}/release", plan1Id)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isUnprocessableEntity());
+
+        UUID plan1DayA = createDay(profAlphaToken, plan1Id, "A", "Peito");
+        UUID plan1DayB = createDay(profAlphaToken, plan1Id, "B", "Costas");
+        addExerciseToDay(profAlphaToken, plan1Id, plan1DayA, seededSupinoRetoId);
+
+        // Divisão B ainda vazia -> 422
+        mockMvc.perform(
+                        patch("/api/v1/workout-plans/{workoutPlanId}/release", plan1Id)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isUnprocessableEntity());
+
+        addExerciseToDay(profAlphaToken, plan1Id, plan1DayB, customAlphaExerciseId);
+        // Desativa exercício já vinculado: liberação ainda é permitida (REGRAS_DE_NEGOCIO §4.5)
+        mockMvc.perform(
+                        patch("/api/v1/exercises/{exerciseId}/deactivate", customAlphaExerciseId)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isOk());
+
+        MvcResult release1Result =
+                mockMvc.perform(
+                                patch("/api/v1/workout-plans/{workoutPlanId}/release", plan1Id)
+                                        .header("Authorization", "Bearer " + multiToken)
+                                        .header(
+                                                SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                                academyAlpha.getId().toString()))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.id").value(plan1Id.toString()))
+                        .andExpect(jsonPath("$.status").value("RELEASED"))
+                        .andExpect(jsonPath("$.releasedAt").isNotEmpty())
+                        .andExpect(jsonPath("$.archivedAt").value(Matchers.nullValue()))
+                        .andReturn();
+        assertThat(release1Result.getResponse().getContentAsString()).doesNotContain("academyId");
+
+        // 2) Rascunhos coexistem com RELEASED; falhas (sem divisão / endsOn vencido) não arquivam plan1
+        UUID expiredDraftId =
+                createWorkoutPlanWithDates(
+                        profAlphaToken,
+                        activeStudent.student().getId(),
+                        "Ciclo Expirado",
+                        todayUtc.minusDays(10),
+                        todayUtc.minusDays(1));
+        UUID expiredDayId = createDay(profAlphaToken, expiredDraftId, "A", "Full");
+        addExerciseToDay(profAlphaToken, expiredDraftId, expiredDayId, seededSupinoRetoId);
+        mockMvc.perform(
+                        patch("/api/v1/workout-plans/{workoutPlanId}/release", expiredDraftId)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isUnprocessableEntity());
+
+        UUID plan2Id =
+                createWorkoutPlanWithDates(
+                        profAlphaToken,
+                        activeStudent.student().getId(),
+                        "Ciclo 2",
+                        todayUtc,
+                        todayUtc);
+        UUID plan2DayId = createDay(profAlphaToken, plan2Id, "A", "Superior");
+        addExerciseToDay(profAlphaToken, plan2Id, plan2DayId, seededSupinoRetoId);
+
+        // Antes de liberar plan2, plan1 segue RELEASED e plan2 segue DRAFT
+        mockMvc.perform(
+                        get("/api/v1/workout-plans/{workoutPlanId}", plan1Id)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RELEASED"));
+
+        // Libera plan2 -> arquiva plan1 automaticamente na mesma transação
+        mockMvc.perform(
+                        patch("/api/v1/workout-plans/{workoutPlanId}/release", plan2Id)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RELEASED"))
+                .andExpect(jsonPath("$.releasedAt").isNotEmpty());
+
+        mockMvc.perform(
+                        get("/api/v1/workout-plans/{workoutPlanId}", plan1Id)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ARCHIVED"))
+                .andExpect(jsonPath("$.releasedAt").isNotEmpty())
+                .andExpect(jsonPath("$.archivedAt").isNotEmpty());
+
+        // Já RELEASED e ARCHIVED retornam 422 no /release
+        mockMvc.perform(
+                        patch("/api/v1/workout-plans/{workoutPlanId}/release", plan2Id)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        patch("/api/v1/workout-plans/{workoutPlanId}/release", plan1Id)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isUnprocessableEntity());
+
+        // 3) Concorrência real em 2 liberações simultâneas para o mesmo aluno
+        UUID concurrentPlanAId =
+                createPopulatedDraft(
+                        profAlphaToken,
+                        activeStudent.student().getId(),
+                        "Concorrente A",
+                        seededSupinoRetoId);
+        UUID concurrentPlanBId =
+                createPopulatedDraft(
+                        profAlphaToken,
+                        activeStudent.student().getId(),
+                        "Concorrente B",
+                        seededSupinoRetoId);
+
+        CyclicBarrier barrier = new CyclicBarrier(2);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Callable<Integer> releaseTaskA =
+                    () -> {
+                        barrier.await(5, TimeUnit.SECONDS);
+                        return mockMvc.perform(
+                                        patch(
+                                                        "/api/v1/workout-plans/{workoutPlanId}/release",
+                                                        concurrentPlanAId)
+                                                .header("Authorization", "Bearer " + profAlphaToken))
+                                .andReturn()
+                                .getResponse()
+                                .getStatus();
+                    };
+            Callable<Integer> releaseTaskB =
+                    () -> {
+                        barrier.await(5, TimeUnit.SECONDS);
+                        return mockMvc.perform(
+                                        patch(
+                                                        "/api/v1/workout-plans/{workoutPlanId}/release",
+                                                        concurrentPlanBId)
+                                                .header("Authorization", "Bearer " + profAlphaToken))
+                                .andReturn()
+                                .getResponse()
+                                .getStatus();
+                    };
+            Future<Integer> statusA = executor.submit(releaseTaskA);
+            Future<Integer> statusB = executor.submit(releaseTaskB);
+            assertThat(statusA.get(15, TimeUnit.SECONDS)).isEqualTo(200);
+            assertThat(statusB.get(15, TimeUnit.SECONDS)).isEqualTo(200);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        List<WorkoutPlan> studentPlans =
+                workoutPlanRepository.findAllByStudentIdAndAcademyIdOrderByCreatedAtDescIdDesc(
+                        activeStudent.student().getId(), academyAlpha.getId());
+        long releasedCount = studentPlans.stream().filter(WorkoutPlan::isReleased).count();
+        assertThat(releasedCount).isEqualTo(1);
+        assertThat(workoutPlanRepository.findReleasedByStudentIdAndAcademyId(
+                        activeStudent.student().getId(), academyAlpha.getId()))
+                .get()
+                .extracting(WorkoutPlan::getId)
+                .isIn(concurrentPlanAId, concurrentPlanBId);
+        assertThat(workoutPlanRepository.findById(plan2Id)).get().matches(WorkoutPlan::isArchived);
+
+        // 3b) Concorrência real em 2 liberações simultâneas da MESMA ficha (200 + 422, valida ausencia de L1 stale)
+        UUID samePlanConcurrentId =
+                createPopulatedDraft(
+                        profAlphaToken,
+                        activeStudent.student().getId(),
+                        "Concorrente Mesmo ID",
+                        seededSupinoRetoId);
+        CyclicBarrier samePlanBarrier = new CyclicBarrier(2);
+        ExecutorService samePlanExecutor = Executors.newFixedThreadPool(2);
+        try {
+            Callable<Integer> samePlanReleaseTask =
+                    () -> {
+                        samePlanBarrier.await(5, TimeUnit.SECONDS);
+                        return mockMvc.perform(
+                                        patch(
+                                                        "/api/v1/workout-plans/{workoutPlanId}/release",
+                                                        samePlanConcurrentId)
+                                                .header("Authorization", "Bearer " + profAlphaToken))
+                                .andReturn()
+                                .getResponse()
+                                .getStatus();
+                    };
+            Future<Integer> firstAttempt = samePlanExecutor.submit(samePlanReleaseTask);
+            Future<Integer> secondAttempt = samePlanExecutor.submit(samePlanReleaseTask);
+            assertThat(
+                            List.of(
+                                    firstAttempt.get(15, TimeUnit.SECONDS),
+                                    secondAttempt.get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 422);
+        } finally {
+            samePlanExecutor.shutdownNow();
+        }
+        assertThat(workoutPlanRepository.findById(samePlanConcurrentId))
+                .get()
+                .matches(WorkoutPlan::isReleased);
+
+        // 4) PENDING_ACTIVATION libera OK; aluno desativado e UserStatus.INACTIVE bloqueiam com 422 sem arquivar atual
+        UUID pendingPlan1Id =
+                createPopulatedDraft(
+                        profAlphaToken,
+                        pendingStudent.student().getId(),
+                        "Pendente 1",
+                        seededSupinoRetoId);
+        UUID pendingPlan2Id =
+                createPopulatedDraft(
+                        profAlphaToken,
+                        pendingStudent.student().getId(),
+                        "Pendente 2",
+                        seededSupinoRetoId);
+        mockMvc.perform(
+                        patch("/api/v1/workout-plans/{workoutPlanId}/release", pendingPlan1Id)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RELEASED"));
+
+        mockMvc.perform(
+                        patch(
+                                        "/api/v1/students/{studentId}/deactivate",
+                                        pendingStudent.student().getId())
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        patch("/api/v1/workout-plans/{workoutPlanId}/release", pendingPlan2Id)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isUnprocessableEntity());
+        assertThat(workoutPlanRepository.findById(pendingPlan1Id))
+                .get()
+                .matches(WorkoutPlan::isReleased);
+
+        StudentFixture inactiveUserStudent =
+                createActiveStudent(
+                        academyAlpha, "Aluno User Inativo T8", "user.inativo.t8@fitmanager.com", password);
+        UUID inactiveUserPlan1Id =
+                createPopulatedDraft(
+                        profAlphaToken,
+                        inactiveUserStudent.student().getId(),
+                        "User Inativo 1",
+                        seededSupinoRetoId);
+        UUID inactiveUserPlan2Id =
+                createPopulatedDraft(
+                        profAlphaToken,
+                        inactiveUserStudent.student().getId(),
+                        "User Inativo 2",
+                        seededSupinoRetoId);
+        mockMvc.perform(
+                        patch("/api/v1/workout-plans/{workoutPlanId}/release", inactiveUserPlan1Id)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isOk());
+        inactiveUserStudent.user().deactivate();
+        userRepository.saveAndFlush(inactiveUserStudent.user());
+        mockMvc.perform(
+                        patch("/api/v1/workout-plans/{workoutPlanId}/release", inactiveUserPlan2Id)
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isUnprocessableEntity());
+        assertThat(workoutPlanRepository.findById(inactiveUserPlan1Id))
+                .get()
+                .matches(WorkoutPlan::isReleased);
+
+        // 5) Anti-enumeração 404 cross-academy e matriz 401/403/422/400
+        UUID betaPlanId =
+                createPopulatedDraft(
+                        profBetaToken, betaStudent.student().getId(), "Ficha Beta", seededSupinoRetoId);
+        MvcResult crossRelease =
+                mockMvc.perform(
+                                patch("/api/v1/workout-plans/{workoutPlanId}/release", betaPlanId)
+                                        .header("Authorization", "Bearer " + profAlphaToken))
+                        .andExpect(status().isNotFound())
+                        .andReturn();
+        MvcResult missingRelease =
+                mockMvc.perform(
+                                patch(
+                                                "/api/v1/workout-plans/{workoutPlanId}/release",
+                                                UUID.randomUUID())
+                                        .header("Authorization", "Bearer " + profAlphaToken))
+                        .andExpect(status().isNotFound())
+                        .andReturn();
+        assertThat(readDetail(crossRelease)).isEqualTo(readDetail(missingRelease));
+
+        mockMvc.perform(patch("/api/v1/workout-plans/{workoutPlanId}/release", plan2Id))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(
+                        patch("/api/v1/workout-plans/{workoutPlanId}/release", plan2Id)
+                                .header("Authorization", "Bearer " + studentAlphaToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        patch("/api/v1/workout-plans/{workoutPlanId}/release", plan2Id)
+                                .header("Authorization", "Bearer " + multiToken))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        patch("/api/v1/workout-plans/{workoutPlanId}/release", "invalid-uuid")
+                                .header("Authorization", "Bearer " + profAlphaToken))
+                .andExpect(status().isBadRequest());
+    }
+
+    private UUID createWorkoutPlanWithDates(
+            String token, UUID studentId, String title, LocalDate startsOn, LocalDate endsOn)
+            throws Exception {
+        String payload =
+                startsOn == null && endsOn == null
+                        ? "{\"title\":\"" + title + "\"}"
+                        : "{\"title\":\""
+                                + title
+                                + "\",\"startsOn\":\""
+                                + startsOn
+                                + "\",\"endsOn\":\""
+                                + endsOn
+                                + "\"}";
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/students/{studentId}/workout-plans", studentId)
+                                        .header("Authorization", "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(payload))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        return readId(result);
+    }
+
+    private UUID createDay(String token, UUID planId, String divisionCode, String title)
+            throws Exception {
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/workout-plans/{workoutPlanId}/days", planId)
+                                        .header("Authorization", "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"divisionCode\":\""
+                                                        + divisionCode
+                                                        + "\",\"title\":\""
+                                                        + title
+                                                        + "\"}"))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        return readId(result);
+    }
+
+    private void addExerciseToDay(String token, UUID planId, UUID dayId, UUID exerciseId)
+            throws Exception {
+        mockMvc.perform(
+                        post(
+                                        "/api/v1/workout-plans/{workoutPlanId}/days/{workoutDayId}/exercises",
+                                        planId,
+                                        dayId)
+                                .header("Authorization", "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"exerciseId\":\""
+                                                + exerciseId
+                                                + "\",\"sets\":3,\"reps\":\"10\"}"))
+                .andExpect(status().isCreated());
+    }
+
+    private UUID createPopulatedDraft(String token, UUID studentId, String title, UUID exerciseId)
+            throws Exception {
+        UUID planId = createPlan(token, studentId, title);
+        UUID dayId = createDay(token, planId, "A", "Sessão A");
+        addExerciseToDay(token, planId, dayId, exerciseId);
+        return planId;
+    }
+
+    private UUID createPlan(String token, UUID studentId, String title) throws Exception {
+        return createWorkoutPlanWithDates(token, studentId, title, null, null);
+    }
+
     private record StudentFixture(User user, UserAcademyMembership membership, Student student) {}
 
     private StudentFixture createActiveStudent(
@@ -1023,6 +1455,25 @@ class WorkoutPlanIntegrationTest {
                         .andReturn();
         JsonNode json = objectMapper.readTree(loginResult.getResponse().getContentAsString());
         return json.get("accessToken").asText();
+    }
+
+    private String createProfessionalAndLogin(Academy academy, String email, String password)
+            throws Exception {
+        User prof =
+                userRepository.saveAndFlush(
+                        User.createActive(
+                                "Prof " + academy.getName(),
+                                email,
+                                passwordEncoder.encode(password),
+                                false));
+        membershipRepository.saveAndFlush(
+                UserAcademyMembership.grant(prof, academy, MembershipRole.PROFESSIONAL));
+        return loginAndExtractToken(email, password);
+    }
+
+    private UUID readId(MvcResult result) throws Exception {
+        return UUID.fromString(
+                objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
     }
 
     private String readDetail(MvcResult result) throws Exception {

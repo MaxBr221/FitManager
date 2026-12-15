@@ -31,6 +31,7 @@ import java.lang.reflect.RecordComponent;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -1171,6 +1172,360 @@ class PrescribedExerciseServiceTest {
                                         item1.getId(),
                                         new SavePrescribedExerciseCommand(
                                                 activeGlobal.getId(), null, 3, "10", null, null, null)))
+                .isInstanceOf(BusinessRuleException.class);
+    }
+
+    @Test
+    void reordersMovesAcrossDaysAndDeletesPrescribedExercisesEnforcingRules() {
+        Instant initialCreatedAt = FIXED_NOW.minusSeconds(600);
+        Academy academy = Academy.create("Academia Alpha", null, null, null, initialCreatedAt);
+        UUID academyId = academy.getId();
+        AcademyScope professionalScope =
+                new AcademyScope(academyId, Set.of(MembershipRole.PROFESSIONAL));
+        AcademyScope studentScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
+
+        User studentUser =
+                User.createActive(
+                        "Aluno Reorg",
+                        "aluno.reorg.pe@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership membership =
+                UserAcademyMembership.grant(
+                        studentUser, academy, MembershipRole.STUDENT, initialCreatedAt);
+        Student student =
+                Student.register(
+                        academyId,
+                        membership.getId(),
+                        studentUser.getId(),
+                        studentUser.getName(),
+                        studentUser.getEmail(),
+                        null,
+                        initialCreatedAt);
+        WorkoutPlan plan =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        student.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Hipertrofia AB",
+                        null,
+                        null,
+                        null,
+                        null,
+                        initialCreatedAt);
+        WorkoutDay dayA =
+                WorkoutDay.create(
+                        academyId, plan.getId(), "A", "Peito", 1, null, initialCreatedAt);
+        WorkoutDay dayB =
+                WorkoutDay.create(
+                        academyId, plan.getId(), "B", "Costas", 2, null, initialCreatedAt);
+
+        Exercise activeGlobal =
+                Exercise.createGlobal(
+                        "Supino Reto",
+                        MuscleGroup.CHEST,
+                        Equipment.BARBELL,
+                        null,
+                        null,
+                        initialCreatedAt);
+        Exercise inactiveCustom =
+                Exercise.createCustom(
+                        academyId,
+                        "Crucifixo Antigo",
+                        MuscleGroup.CHEST,
+                        Equipment.MACHINE,
+                        null,
+                        null,
+                        initialCreatedAt);
+        inactiveCustom.deactivate(initialCreatedAt.plusSeconds(30));
+
+        PrescribedExercise a1 =
+                PrescribedExercise.create(
+                        academyId, dayA.getId(), activeGlobal.getId(), 1, 4, "8", null, 90, null, initialCreatedAt);
+        PrescribedExercise a2 =
+                PrescribedExercise.create(
+                        academyId, dayA.getId(), inactiveCustom.getId(), 2, 3, "12", null, 60, null, initialCreatedAt);
+        PrescribedExercise a3 =
+                PrescribedExercise.create(
+                        academyId, dayA.getId(), activeGlobal.getId(), 3, 3, "15", null, 45, null, initialCreatedAt);
+        PrescribedExercise b1 =
+                PrescribedExercise.create(
+                        academyId, dayB.getId(), activeGlobal.getId(), 1, 4, "10", null, 90, null, initialCreatedAt);
+
+        when(workoutPlanRepository.findByIdAndAcademyIdForUpdate(plan.getId(), academyId))
+                .thenReturn(Optional.of(plan));
+        when(studentRepository.findByIdAndAcademyId(student.getId(), academyId))
+                .thenReturn(Optional.of(student));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        membership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(membership));
+        when(workoutDayRepository.findByIdAndWorkoutPlanIdAndAcademyId(
+                        dayA.getId(), plan.getId(), academyId))
+                .thenReturn(Optional.of(dayA));
+        when(workoutDayRepository.findByIdAndWorkoutPlanIdAndAcademyId(
+                        dayB.getId(), plan.getId(), academyId))
+                .thenReturn(Optional.of(dayB));
+        when(prescribedExerciseRepository.findByIdAndWorkoutDayIdAndAcademyId(
+                        a1.getId(), dayA.getId(), academyId))
+                .thenReturn(Optional.of(a1));
+        when(prescribedExerciseRepository.findByIdAndWorkoutDayIdAndAcademyId(
+                        a2.getId(), dayA.getId(), academyId))
+                .thenReturn(Optional.of(a2));
+        when(prescribedExerciseRepository.findByIdAndWorkoutDayIdAndAcademyId(
+                        a3.getId(), dayA.getId(), academyId))
+                .thenReturn(Optional.of(a3));
+        when(exerciseRepository.findReadableById(activeGlobal.getId(), academyId))
+                .thenReturn(Optional.of(activeGlobal));
+        when(exerciseRepository.findReadableById(inactiveCustom.getId(), academyId))
+                .thenReturn(Optional.of(inactiveCustom));
+        when(exerciseRepository.findAllReadableByIdInAndAcademyId(
+                        Set.of(activeGlobal.getId(), inactiveCustom.getId()), academyId))
+                .thenReturn(List.of(activeGlobal, inactiveCustom));
+        when(exerciseRepository.findAllReadableByIdInAndAcademyId(
+                        Set.of(activeGlobal.getId()), academyId))
+                .thenReturn(List.of(activeGlobal));
+        when(prescribedExerciseRepository.saveAllAndFlush(any()))
+                .thenAnswer(inv -> inv.getArgument(0));
+        when(prescribedExerciseRepository.saveAndFlush(any(PrescribedExercise.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        // 1) Reordenação em lote (preserva exercício inativo sem N+1)
+        when(prescribedExerciseRepository.findAllByWorkoutDayIdAndAcademyId(dayA.getId(), academyId))
+                .thenReturn(List.of(a1, a2, a3));
+        List<PrescribedExerciseResponse> reordered =
+                service.reorder(
+                        professionalScope,
+                        plan.getId(),
+                        dayA.getId(),
+                        new ReorderPrescribedExercisesCommand(
+                                List.of(a3.getId(), a1.getId(), a2.getId())));
+        assertThat(reordered)
+                .extracting(PrescribedExerciseResponse::id, PrescribedExerciseResponse::position)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(a3.getId(), 1),
+                        org.assertj.core.groups.Tuple.tuple(a1.getId(), 2),
+                        org.assertj.core.groups.Tuple.tuple(a2.getId(), 3));
+        assertThat(reordered.get(2).exercise().active()).isFalse();
+
+        // Rejeições 422 no reorder (vazia, nula, elemento nulo, duplicata, falta/estrangeiro)
+        assertThatThrownBy(
+                        () ->
+                                service.reorder(
+                                        professionalScope,
+                                        plan.getId(),
+                                        dayA.getId(),
+                                        new ReorderPrescribedExercisesCommand(List.of())))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.reorder(
+                                        professionalScope,
+                                        plan.getId(),
+                                        dayA.getId(),
+                                        new ReorderPrescribedExercisesCommand(
+                                                Arrays.asList(a1.getId(), null))))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.reorder(
+                                        professionalScope,
+                                        plan.getId(),
+                                        dayA.getId(),
+                                        new ReorderPrescribedExercisesCommand(
+                                                List.of(a1.getId(), a1.getId(), a2.getId()))))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.reorder(
+                                        professionalScope,
+                                        plan.getId(),
+                                        dayA.getId(),
+                                        new ReorderPrescribedExercisesCommand(
+                                                List.of(a1.getId(), a2.getId()))))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.reorder(
+                                        professionalScope,
+                                        plan.getId(),
+                                        dayA.getId(),
+                                        new ReorderPrescribedExercisesCommand(
+                                                List.of(a1.getId(), a2.getId(), b1.getId()))))
+                .isInstanceOf(BusinessRuleException.class);
+
+        // 2) Move na mesma divisão: idempotente (null e mesma posição explícita) e reposicionamento (position=1)
+        when(prescribedExerciseRepository.findAllByWorkoutDayIdAndAcademyId(dayA.getId(), academyId))
+                .thenReturn(List.of(a3, a1, a2));
+        PrescribedExerciseResponse idempotentSameDay =
+                service.move(
+                        professionalScope,
+                        plan.getId(),
+                        dayA.getId(),
+                        a2.getId(),
+                        new MovePrescribedExerciseCommand(dayA.getId(), null));
+        assertThat(idempotentSameDay.workoutDayId()).isEqualTo(dayA.getId());
+        assertThat(idempotentSameDay.position()).isEqualTo(3);
+
+        PrescribedExerciseResponse idempotentExplicitSamePos =
+                service.move(
+                        professionalScope,
+                        plan.getId(),
+                        dayA.getId(),
+                        a2.getId(),
+                        new MovePrescribedExerciseCommand(dayA.getId(), 3));
+        assertThat(idempotentExplicitSamePos.workoutDayId()).isEqualTo(dayA.getId());
+        assertThat(idempotentExplicitSamePos.position()).isEqualTo(3);
+
+        PrescribedExerciseResponse repositionedSameDay =
+                service.move(
+                        professionalScope,
+                        plan.getId(),
+                        dayA.getId(),
+                        a2.getId(),
+                        new MovePrescribedExerciseCommand(dayA.getId(), 1));
+        assertThat(repositionedSameDay.workoutDayId()).isEqualTo(dayA.getId());
+        assertThat(repositionedSameDay.position()).isEqualTo(1);
+        assertThat(a3.getPosition()).isEqualTo(2);
+        assertThat(a1.getPosition()).isEqualTo(3);
+
+        // 3) Move entre divisões (dayA -> dayB) com position = 1 deslocando b1 -> 2 e recompactando dayA ([a3(1), a1(2)])
+        when(prescribedExerciseRepository.findAllByWorkoutDayIdAndAcademyId(dayA.getId(), academyId))
+                .thenReturn(List.of(a2, a3, a1));
+        when(prescribedExerciseRepository.findAllByWorkoutDayIdAndAcademyId(dayB.getId(), academyId))
+                .thenReturn(List.of(b1));
+
+        PrescribedExerciseResponse movedToDayB =
+                service.move(
+                        professionalScope,
+                        plan.getId(),
+                        dayA.getId(),
+                        a2.getId(),
+                        new MovePrescribedExerciseCommand(dayB.getId(), 1));
+        assertThat(movedToDayB.workoutDayId()).isEqualTo(dayB.getId());
+        assertThat(movedToDayB.position()).isEqualTo(1);
+        assertThat(movedToDayB.exercise().active()).isFalse();
+        assertThat(b1.getPosition()).isEqualTo(2);
+        assertThat(a3.getPosition()).isEqualTo(1);
+        assertThat(a1.getPosition()).isEqualTo(2);
+
+        // Move append (position = null) de dayA -> dayB vai para posição 3 em dayB e deixa [a1(1)] em dayA
+        when(prescribedExerciseRepository.findAllByWorkoutDayIdAndAcademyId(dayA.getId(), academyId))
+                .thenReturn(List.of(a3, a1));
+        when(prescribedExerciseRepository.findAllByWorkoutDayIdAndAcademyId(dayB.getId(), academyId))
+                .thenReturn(List.of(a2, b1));
+        PrescribedExerciseResponse movedAppend =
+                service.move(
+                        professionalScope,
+                        plan.getId(),
+                        dayA.getId(),
+                        a3.getId(),
+                        new MovePrescribedExerciseCommand(dayB.getId(), null));
+        assertThat(movedAppend.workoutDayId()).isEqualTo(dayB.getId());
+        assertThat(movedAppend.position()).isEqualTo(3);
+        assertThat(a1.getPosition()).isEqualTo(1);
+
+        // Rejeição 422 position fora da faixa no destino e 404 para targetWorkoutDayId estrangeiro
+        assertThatThrownBy(
+                        () ->
+                                service.move(
+                                        professionalScope,
+                                        plan.getId(),
+                                        dayA.getId(),
+                                        a1.getId(),
+                                        new MovePrescribedExerciseCommand(dayB.getId(), 4)))
+                .isInstanceOf(BusinessRuleException.class);
+        UUID foreignDayId = UUID.randomUUID();
+        when(workoutDayRepository.findByIdAndWorkoutPlanIdAndAcademyId(
+                        foreignDayId, plan.getId(), academyId))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(
+                        () ->
+                                service.move(
+                                        professionalScope,
+                                        plan.getId(),
+                                        dayA.getId(),
+                                        a1.getId(),
+                                        new MovePrescribedExerciseCommand(foreignDayId, null)))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Divisão de treino não encontrada.");
+
+        // 4) Delete remove item e recompacta posições restantes
+        PrescribedExercise d1 =
+                PrescribedExercise.create(
+                        academyId, dayB.getId(), activeGlobal.getId(), 1, 3, "10", null, null, null, initialCreatedAt);
+        PrescribedExercise d2 =
+                PrescribedExercise.create(
+                        academyId, dayB.getId(), activeGlobal.getId(), 2, 3, "10", null, null, null, initialCreatedAt);
+        PrescribedExercise d3 =
+                PrescribedExercise.create(
+                        academyId, dayB.getId(), activeGlobal.getId(), 3, 3, "10", null, null, null, initialCreatedAt);
+        when(prescribedExerciseRepository.findByIdAndWorkoutDayIdAndAcademyId(
+                        d2.getId(), dayB.getId(), academyId))
+                .thenReturn(Optional.of(d2));
+        when(prescribedExerciseRepository.findAllByWorkoutDayIdAndAcademyId(dayB.getId(), academyId))
+                .thenReturn(List.of(d1, d3));
+        service.delete(professionalScope, plan.getId(), dayB.getId(), d2.getId());
+        verify(prescribedExerciseRepository).delete(d2);
+        verify(prescribedExerciseRepository).flush();
+        assertThat(d1.getPosition()).isEqualTo(1);
+        assertThat(d3.getPosition()).isEqualTo(2);
+
+        // Escopo, 404, nulidades e ARCHIVED (422)
+        assertThatThrownBy(
+                        () ->
+                                service.reorder(
+                                        studentScope,
+                                        plan.getId(),
+                                        dayA.getId(),
+                                        new ReorderPrescribedExercisesCommand(List.of(a1.getId()))))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.move(
+                                        studentScope,
+                                        plan.getId(),
+                                        dayA.getId(),
+                                        a1.getId(),
+                                        new MovePrescribedExerciseCommand(dayB.getId(), null)))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.delete(studentScope, plan.getId(), dayA.getId(), a1.getId()))
+                .isInstanceOf(ForbiddenException.class);
+
+        assertThatThrownBy(() -> service.reorder(professionalScope, plan.getId(), dayA.getId(), null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.move(professionalScope, plan.getId(), dayA.getId(), a1.getId(), null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.delete(professionalScope, plan.getId(), dayA.getId(), null))
+                .isInstanceOf(NullPointerException.class);
+
+        UUID unknownPeId = UUID.randomUUID();
+        when(prescribedExerciseRepository.findByIdAndWorkoutDayIdAndAcademyId(
+                        unknownPeId, dayA.getId(), academyId))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.delete(professionalScope, plan.getId(), dayA.getId(), unknownPeId))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Exercício prescrito não encontrado.");
+
+        plan.archive(FIXED_NOW.plusSeconds(10));
+        assertThatThrownBy(
+                        () ->
+                                service.reorder(
+                                        professionalScope,
+                                        plan.getId(),
+                                        dayA.getId(),
+                                        new ReorderPrescribedExercisesCommand(List.of(a1.getId()))))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.move(
+                                        professionalScope,
+                                        plan.getId(),
+                                        dayA.getId(),
+                                        a1.getId(),
+                                        new MovePrescribedExerciseCommand(dayB.getId(), null)))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.delete(professionalScope, plan.getId(), dayA.getId(), a1.getId()))
                 .isInstanceOf(BusinessRuleException.class);
     }
 }

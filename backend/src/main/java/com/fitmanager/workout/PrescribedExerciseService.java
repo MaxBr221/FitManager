@@ -21,8 +21,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Casos de uso de vinculação, consulta, definição de parâmetros e posicionamento de Exercícios
- * Prescritos em Divisões de Treino no respectivo {@link AcademyScope} (TRE-05, TRE-06, ADR-0001).
+ * Casos de uso de vinculação, consulta, definição de parâmetros, reordenação, movimentação e
+ * remoção de Exercícios Prescritos em Divisões de Treino no respectivo {@link AcademyScope}
+ * (TRE-05, TRE-06 e TRE-07, ADR-0001).
  */
 @Service
 @Transactional
@@ -79,33 +80,8 @@ public class PrescribedExerciseService {
         WorkoutDay workoutDay =
                 findReadableDay(scope.academyId(), workoutPlanId, workoutDayId);
 
-        List<PrescribedExercise> items =
-                prescribedExerciseRepository.findAllByWorkoutDayIdAndAcademyId(
-                        workoutDay.getId(), scope.academyId());
-        if (items.isEmpty()) {
-            return List.of();
-        }
-
-        Set<UUID> exerciseIds =
-                items.stream()
-                        .map(PrescribedExercise::getExerciseId)
-                        .collect(Collectors.toSet());
-        Map<UUID, Exercise> exercisesById =
-                exerciseRepository
-                        .findAllReadableByIdInAndAcademyId(exerciseIds, scope.academyId())
-                        .stream()
-                        .collect(Collectors.toMap(Exercise::getId, Function.identity()));
-
-        return items.stream()
-                .map(
-                        item -> {
-                            Exercise exercise = exercisesById.get(item.getExerciseId());
-                            if (exercise == null) {
-                                throw missingLinkedExerciseState(item.getExerciseId());
-                            }
-                            return PrescribedExerciseResponse.from(item, exercise);
-                        })
-                .toList();
+        List<PrescribedExercise> items = findDayItems(workoutDay.getId(), scope.academyId());
+        return toResponsesBatch(items, scope.academyId());
     }
 
     @Transactional(readOnly = true)
@@ -124,11 +100,8 @@ public class PrescribedExerciseService {
         PrescribedExercise item =
                 findPrescribedExerciseInDay(
                         prescribedExerciseId, workoutDay.getId(), scope.academyId());
-        Exercise exercise =
-                exerciseRepository
-                        .findReadableById(item.getExerciseId(), scope.academyId())
-                        .orElseThrow(() -> missingLinkedExerciseState(item.getExerciseId()));
-        return PrescribedExerciseResponse.from(item, exercise);
+        return PrescribedExerciseResponse.from(
+                item, findLinkedExerciseOrThrow(item.getExerciseId(), scope.academyId()));
     }
 
     public PrescribedExerciseResponse add(
@@ -151,9 +124,7 @@ public class PrescribedExerciseService {
                     "Exercício desativado não pode ser adicionado à divisão de treino.");
         }
 
-        List<PrescribedExercise> existing =
-                prescribedExerciseRepository.findAllByWorkoutDayIdAndAcademyId(
-                        workoutDay.getId(), scope.academyId());
+        List<PrescribedExercise> existing = findDayItems(workoutDay.getId(), scope.academyId());
         int targetPosition = resolveAddTargetPosition(existing, command.position());
 
         Instant now = Instant.now(clock);
@@ -171,8 +142,9 @@ public class PrescribedExerciseService {
                         now);
 
         if (command.position() != null && targetPosition <= existing.size()) {
+            List<PrescribedExercise> ordered = insertItemAtPosition(existing, created, targetPosition);
             List<PrescribedExercise> shiftedSiblings =
-                    resequenceExcludingTarget(existing, created, targetPosition, now);
+                    resequenceContiguous(ordered, created.getId(), now);
             if (!shiftedSiblings.isEmpty()) {
                 prescribedExerciseRepository.saveAllAndFlush(shiftedSiblings);
             }
@@ -211,9 +183,7 @@ public class PrescribedExerciseService {
         Integer requestedPosition = command.position();
         List<PrescribedExercise> existing = null;
         if (requestedPosition != null) {
-            existing =
-                    prescribedExerciseRepository.findAllByWorkoutDayIdAndAcademyId(
-                            workoutDay.getId(), scope.academyId());
+            existing = findDayItems(workoutDay.getId(), scope.academyId());
             validatePositionRange(requestedPosition, existing.size());
         }
 
@@ -232,14 +202,168 @@ public class PrescribedExerciseService {
                     prescribedExerciseRepository.saveAndFlush(current), targetExercise);
         }
 
-        List<PrescribedExercise> changedSiblings =
-                resequenceExcludingTarget(existing, current, requestedPosition, now);
-        current.moveToPosition(requestedPosition, now);
-        List<PrescribedExercise> toSave = new ArrayList<>(changedSiblings.size() + 1);
-        toSave.add(current);
-        toSave.addAll(changedSiblings);
-        prescribedExerciseRepository.saveAllAndFlush(toSave);
+        resequenceAndSaveTargetMove(existing, current, requestedPosition, now);
         return PrescribedExerciseResponse.from(current, targetExercise);
+    }
+
+    public List<PrescribedExerciseResponse> reorder(
+            AcademyScope scope,
+            UUID workoutPlanId,
+            UUID workoutDayId,
+            ReorderPrescribedExercisesCommand command) {
+        WorkoutAccessSupport.requireProfessionalScope(scope);
+        Objects.requireNonNull(workoutPlanId, "workoutPlanId não pode ser nulo.");
+        Objects.requireNonNull(workoutDayId, "workoutDayId não pode ser nulo.");
+        Objects.requireNonNull(command, "command não pode ser nulo.");
+
+        WorkoutDay workoutDay =
+                findEditableDayLocked(scope.academyId(), workoutPlanId, workoutDayId);
+
+        List<PrescribedExercise> orderedItems =
+                WorkoutAccessSupport.resolveOrderedPermutation(
+                        command.prescribedExerciseIds(),
+                        () -> findDayItems(workoutDay.getId(), scope.academyId()),
+                        PrescribedExercise::getId,
+                        "Lista de exercícios prescritos para reordenação é obrigatória e não pode"
+                                + " conter itens nulos.",
+                        "Lista de exercícios prescritos para reordenação contém identificadores"
+                                + " duplicados.",
+                        "Reordenação deve conter exatamente todos os exercícios prescritos da"
+                                + " divisão de treino.");
+        List<PrescribedExercise> changed =
+                resequenceContiguous(orderedItems, null, Instant.now(clock));
+        if (!changed.isEmpty()) {
+            prescribedExerciseRepository.saveAllAndFlush(changed);
+        }
+        return toResponsesBatch(orderedItems, scope.academyId());
+    }
+
+    public PrescribedExerciseResponse move(
+            AcademyScope scope,
+            UUID workoutPlanId,
+            UUID workoutDayId,
+            UUID prescribedExerciseId,
+            MovePrescribedExerciseCommand command) {
+        WorkoutAccessSupport.requireProfessionalScope(scope);
+        Objects.requireNonNull(workoutPlanId, "workoutPlanId não pode ser nulo.");
+        Objects.requireNonNull(workoutDayId, "workoutDayId não pode ser nulo.");
+        Objects.requireNonNull(prescribedExerciseId, "prescribedExerciseId não pode ser nulo.");
+        Objects.requireNonNull(command, "command não pode ser nulo.");
+        Objects.requireNonNull(command.targetWorkoutDayId(), "targetWorkoutDayId não pode ser nulo.");
+
+        WorkoutDay sourceDay =
+                findEditableDayLocked(scope.academyId(), workoutPlanId, workoutDayId);
+        PrescribedExercise current =
+                findPrescribedExerciseInDay(
+                        prescribedExerciseId, sourceDay.getId(), scope.academyId());
+        WorkoutDay targetDay =
+                sourceDay.getId().equals(command.targetWorkoutDayId())
+                        ? sourceDay
+                        : WorkoutAccessSupport.findDayInPlan(
+                                workoutDayRepository,
+                                command.targetWorkoutDayId(),
+                                sourceDay.getWorkoutPlanId(),
+                                scope.academyId());
+
+        Exercise linkedExercise =
+                findLinkedExerciseOrThrow(current.getExerciseId(), scope.academyId());
+        Instant now = Instant.now(clock);
+
+        if (targetDay.getId().equals(sourceDay.getId())) {
+            Integer requestedPosition = command.position();
+            if (requestedPosition == null || requestedPosition == current.getPosition()) {
+                return PrescribedExerciseResponse.from(current, linkedExercise);
+            }
+            List<PrescribedExercise> sourceItems = findDayItems(sourceDay.getId(), scope.academyId());
+            validatePositionRange(requestedPosition, sourceItems.size());
+            resequenceAndSaveTargetMove(sourceItems, current, requestedPosition, now);
+            return PrescribedExerciseResponse.from(current, linkedExercise);
+        }
+
+        List<PrescribedExercise> targetExisting = findDayItems(targetDay.getId(), scope.academyId());
+        int targetPosition = resolveAddTargetPosition(targetExisting, command.position());
+        List<PrescribedExercise> sourceExisting = findDayItems(sourceDay.getId(), scope.academyId());
+
+        List<PrescribedExercise> remainingSource = excludeItem(sourceExisting, current.getId());
+        List<PrescribedExercise> changedSource = resequenceContiguous(remainingSource, null, now);
+        List<PrescribedExercise> targetOrdered =
+                insertItemAtPosition(targetExisting, current, targetPosition);
+        List<PrescribedExercise> changedTarget =
+                resequenceContiguous(targetOrdered, current.getId(), now);
+
+        current.moveToDay(targetDay.getId(), targetPosition, now);
+        List<PrescribedExercise> toSave =
+                new ArrayList<>(1 + changedSource.size() + changedTarget.size());
+        toSave.add(current);
+        toSave.addAll(changedSource);
+        toSave.addAll(changedTarget);
+        prescribedExerciseRepository.saveAllAndFlush(toSave);
+        return PrescribedExerciseResponse.from(current, linkedExercise);
+    }
+
+    public void delete(
+            AcademyScope scope,
+            UUID workoutPlanId,
+            UUID workoutDayId,
+            UUID prescribedExerciseId) {
+        WorkoutAccessSupport.requireProfessionalScope(scope);
+        Objects.requireNonNull(workoutPlanId, "workoutPlanId não pode ser nulo.");
+        Objects.requireNonNull(workoutDayId, "workoutDayId não pode ser nulo.");
+        Objects.requireNonNull(prescribedExerciseId, "prescribedExerciseId não pode ser nulo.");
+
+        WorkoutDay workoutDay =
+                findEditableDayLocked(scope.academyId(), workoutPlanId, workoutDayId);
+        PrescribedExercise current =
+                findPrescribedExerciseInDay(
+                        prescribedExerciseId, workoutDay.getId(), scope.academyId());
+
+        prescribedExerciseRepository.delete(current);
+        prescribedExerciseRepository.flush();
+
+        List<PrescribedExercise> remaining = findDayItems(workoutDay.getId(), scope.academyId());
+        List<PrescribedExercise> changed =
+                resequenceContiguous(remaining, null, Instant.now(clock));
+        if (!changed.isEmpty()) {
+            prescribedExerciseRepository.saveAllAndFlush(changed);
+        }
+    }
+
+    private List<PrescribedExercise> findDayItems(UUID workoutDayId, UUID academyId) {
+        return prescribedExerciseRepository.findAllByWorkoutDayIdAndAcademyId(
+                workoutDayId, academyId);
+    }
+
+    private List<PrescribedExerciseResponse> toResponsesBatch(
+            List<PrescribedExercise> items, UUID academyId) {
+        if (items.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> exerciseIds =
+                items.stream()
+                        .map(PrescribedExercise::getExerciseId)
+                        .collect(Collectors.toSet());
+        Map<UUID, Exercise> exercisesById =
+                exerciseRepository
+                        .findAllReadableByIdInAndAcademyId(exerciseIds, academyId)
+                        .stream()
+                        .collect(Collectors.toMap(Exercise::getId, Function.identity()));
+
+        return items.stream()
+                .map(
+                        item -> {
+                            Exercise exercise = exercisesById.get(item.getExerciseId());
+                            if (exercise == null) {
+                                throw missingLinkedExerciseState(item.getExerciseId());
+                            }
+                            return PrescribedExerciseResponse.from(item, exercise);
+                        })
+                .toList();
+    }
+
+    private Exercise findLinkedExerciseOrThrow(UUID exerciseId, UUID academyId) {
+        return exerciseRepository
+                .findReadableById(exerciseId, academyId)
+                .orElseThrow(() -> missingLinkedExerciseState(exerciseId));
     }
 
     private WorkoutDay findReadableDay(UUID academyId, UUID workoutPlanId, UUID workoutDayId) {
@@ -263,29 +387,53 @@ public class PrescribedExerciseService {
                 workoutDayRepository, workoutDayId, workoutPlan.getId(), academyId);
     }
 
-    private static List<PrescribedExercise> resequenceExcludingTarget(
+    private void resequenceAndSaveTargetMove(
             List<PrescribedExercise> existing,
             PrescribedExercise targetItem,
-            int targetPosition,
+            int requestedPosition,
             Instant now) {
-        List<PrescribedExercise> reordered = new ArrayList<>(existing.size() + 1);
-        for (PrescribedExercise item : existing) {
-            if (!item.getId().equals(targetItem.getId())) {
-                reordered.add(item);
-            }
-        }
-        reordered.add(targetPosition - 1, targetItem);
+        List<PrescribedExercise> ordered =
+                insertItemAtPosition(existing, targetItem, requestedPosition);
+        List<PrescribedExercise> changedSiblings =
+                resequenceContiguous(ordered, targetItem.getId(), now);
+        targetItem.moveToPosition(requestedPosition, now);
+        List<PrescribedExercise> toSave = new ArrayList<>(changedSiblings.size() + 1);
+        toSave.add(targetItem);
+        toSave.addAll(changedSiblings);
+        prescribedExerciseRepository.saveAllAndFlush(toSave);
+    }
 
-        List<PrescribedExercise> changedSiblings = new ArrayList<>();
-        for (int index = 0; index < reordered.size(); index++) {
-            PrescribedExercise item = reordered.get(index);
-            int desiredPosition = index + 1;
-            if (!item.getId().equals(targetItem.getId()) && item.getPosition() != desiredPosition) {
-                item.moveToPosition(desiredPosition, now);
-                changedSiblings.add(item);
+    private static List<PrescribedExercise> insertItemAtPosition(
+            List<PrescribedExercise> existing, PrescribedExercise targetItem, int targetPosition) {
+        List<PrescribedExercise> reordered = excludeItem(existing, targetItem.getId());
+        reordered.add(targetPosition - 1, targetItem);
+        return reordered;
+    }
+
+    private static List<PrescribedExercise> excludeItem(
+            List<PrescribedExercise> existing, UUID excludedId) {
+        List<PrescribedExercise> remaining = new ArrayList<>(existing.size());
+        for (PrescribedExercise item : existing) {
+            if (!item.getId().equals(excludedId)) {
+                remaining.add(item);
             }
         }
-        return changedSiblings;
+        return remaining;
+    }
+
+    private static List<PrescribedExercise> resequenceContiguous(
+            List<PrescribedExercise> orderedItems, UUID skipItemId, Instant now) {
+        List<PrescribedExercise> changed = new ArrayList<>();
+        for (int index = 0; index < orderedItems.size(); index++) {
+            PrescribedExercise item = orderedItems.get(index);
+            int desiredPosition = index + 1;
+            if ((skipItemId == null || !item.getId().equals(skipItemId))
+                    && item.getPosition() != desiredPosition) {
+                item.moveToPosition(desiredPosition, now);
+                changed.add(item);
+            }
+        }
+        return changed;
     }
 
     private PrescribedExercise findPrescribedExerciseInDay(

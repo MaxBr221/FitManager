@@ -55,6 +55,12 @@ class WorkoutPlanTest {
         assertThat(plan.getArchivedAt()).isNull();
         assertThat(plan.isEffectiveOn(LocalDate.of(2026, 12, 20))).isFalse();
 
+        plan.ensureReleasableOn(LocalDate.of(2027, 2, 14));
+        assertThatThrownBy(() -> plan.ensureReleasableOn(LocalDate.of(2027, 2, 15)))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> plan.ensureReleasableOn(null))
+                .isInstanceOf(NullPointerException.class);
+
         plan.release(RELEASED_AT);
         assertThat(plan.getStatus()).isEqualTo(WorkoutPlanStatus.RELEASED);
         assertThat(plan.isReleased()).isTrue();
