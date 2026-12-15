@@ -14,6 +14,8 @@ public interface StudentRepository
 
     Optional<Student> findByMembershipIdAndAcademyId(UUID membershipId, UUID academyId);
 
+    Optional<Student> findByUserIdAndAcademyId(UUID userId, UUID academyId);
+
     Optional<Student> findByIdAndAcademyId(UUID id, UUID academyId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

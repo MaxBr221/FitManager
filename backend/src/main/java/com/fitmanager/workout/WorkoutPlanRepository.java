@@ -43,6 +43,12 @@ public interface WorkoutPlanRepository extends JpaRepository<WorkoutPlan, UUID> 
     List<WorkoutPlan> findAllByStudentIdAndAcademyIdOrderByCreatedAtDescIdDesc(
             UUID studentId, UUID academyId);
 
+    List<WorkoutPlan> findAllByStudentIdAndAcademyIdAndStatusOrderByCreatedAtDescIdDesc(
+            UUID studentId, UUID academyId, WorkoutPlanStatus status);
+
+    List<WorkoutPlan> findAllByStudentIdAndAcademyIdAndStatusOrderByArchivedAtDescIdDesc(
+            UUID studentId, UUID academyId, WorkoutPlanStatus status);
+
     List<WorkoutPlan> findAllByAcademyIdAndStatusOrderByUpdatedAtDescIdDesc(
             UUID academyId, WorkoutPlanStatus status);
 }

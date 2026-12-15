@@ -32,6 +32,7 @@ import com.fitmanager.support.TestPasswordHashes;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.hamcrest.Matchers;
@@ -297,7 +298,7 @@ class WorkoutPlanControllerTest {
         when(workoutPlanService.create(alphaScope, alphaProf.userId(), studentId, expectedCommand))
                 .thenReturn(createdResponse);
         when(workoutPlanService.getById(alphaScope, planId)).thenReturn(createdResponse);
-        when(workoutPlanService.listByStudent(alphaScope, studentId))
+        when(workoutPlanService.listByStudent(alphaScope, studentId, null))
                 .thenReturn(List.of(createdResponse));
 
         String requestBody =
@@ -370,7 +371,7 @@ class WorkoutPlanControllerTest {
                         .andExpect(jsonPath("$[0].id").value(planId.toString()))
                         .andReturn();
         assertThat(listResult.getResponse().getContentAsString()).doesNotContain("academyId");
-        verify(workoutPlanService).listByStudent(alphaScope, studentId);
+        verify(workoutPlanService).listByStudent(alphaScope, studentId, null);
 
         // Bean Validation 400 sem vazar rejectedValue + JSON/data inválidos -> 400
         String tooLongTitle = "a".repeat(WorkoutPlan.MAX_TITLE_LENGTH + 1);
@@ -420,7 +421,7 @@ class WorkoutPlanControllerTest {
 
         doThrow(new ResourceNotFoundException("Aluno não encontrado."))
                 .when(workoutPlanService)
-                .listByStudent(alphaScope, unknownId);
+                .listByStudent(alphaScope, unknownId, null);
         mockMvc.perform(
                         get("/api/v1/students/{studentId}/workout-plans", unknownId)
                                 .with(authentication(alphaProf.auth())))
@@ -711,6 +712,577 @@ class WorkoutPlanControllerTest {
                                 .value(
                                         "Ficha de treino deve possuir ao menos uma divisão de"
                                                 + " treino para ser liberada."));
+    }
+
+    @Test
+    void archivesWorkoutPlanEnforcingSecurityHeaderValidationAndErrorPropagation()
+            throws Exception {
+        Academy academyAlpha = Academy.create("Academia Alpha");
+        Academy academyBeta = Academy.create("Academia Beta");
+        AuthFixture alphaProf = academyAuth(academyAlpha, MembershipRole.PROFESSIONAL);
+        AuthFixture multiAuth = multiAcademyAuth(academyAlpha, academyBeta);
+        AcademyScope alphaScope =
+                new AcademyScope(academyAlpha.getId(), Set.of(MembershipRole.PROFESSIONAL));
+
+        UUID planId = UUID.fromString("20000000-0000-4000-8000-000000000020");
+        UUID studentId = UUID.fromString("10000000-0000-4000-8000-000000000010");
+        String archivePath = "/api/v1/workout-plans/{workoutPlanId}/archive";
+
+        mockMvc.perform(patch(archivePath, planId)).andExpect(status().isUnauthorized());
+
+        for (Authentication disallowed :
+                List.of(platformAdminAuth(), academyAuth(academyAlpha, MembershipRole.STUDENT).auth())) {
+            mockMvc.perform(patch(archivePath, planId).with(authentication(disallowed)))
+                    .andExpect(status().isForbidden());
+        }
+
+        mockMvc.perform(patch(archivePath, planId).with(authentication(multiAuth.auth())))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        patch(archivePath, planId)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyBeta.getId().toString())
+                                .with(authentication(alphaProf.auth())))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        patch(archivePath, "not-a-uuid")
+                                .with(authentication(alphaProf.auth())))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        mockMvc.perform(
+                        patch(archivePath, planId)
+                                .header(SecurityAuthorizationService.ACADEMY_ID_HEADER, "invalid")
+                                .with(authentication(alphaProf.auth())))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(workoutPlanService);
+
+        Instant now = Instant.parse("2026-12-15T04:00:00Z");
+        WorkoutPlanResponse archived =
+                new WorkoutPlanResponse(
+                        planId,
+                        studentId,
+                        multiAuth.userId(),
+                        null,
+                        "Hipertrofia AB",
+                        "Massa",
+                        null,
+                        WorkoutPlanStatus.ARCHIVED,
+                        LocalDate.of(2026, 12, 15),
+                        LocalDate.of(2027, 2, 15),
+                        now.minusSeconds(600),
+                        now,
+                        now.minusSeconds(900),
+                        now);
+        when(workoutPlanService.archive(alphaScope, planId)).thenReturn(archived);
+
+        MvcResult success =
+                mockMvc.perform(
+                                patch(archivePath, planId)
+                                        .header(
+                                                SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                                academyAlpha.getId().toString())
+                                        .with(authentication(multiAuth.auth())))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.id").value(planId.toString()))
+                        .andExpect(jsonPath("$.status").value("ARCHIVED"))
+                        .andExpect(jsonPath("$.releasedAt").value(now.minusSeconds(600).toString()))
+                        .andExpect(jsonPath("$.archivedAt").value(now.toString()))
+                        .andReturn();
+        assertThat(success.getResponse().getContentAsString()).doesNotContain("academyId");
+
+        UUID unknownId = UUID.fromString("30000000-0000-4000-8000-000000000030");
+        doThrow(new ResourceNotFoundException("Ficha de treino não encontrada."))
+                .when(workoutPlanService)
+                .archive(alphaScope, unknownId);
+        mockMvc.perform(patch(archivePath, unknownId).with(authentication(alphaProf.auth())))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Ficha de treino não encontrada."));
+
+        doThrow(new BusinessRuleException("Academia desativada não permite arquivar fichas de treino."))
+                .when(workoutPlanService)
+                .archive(alphaScope, planId);
+        mockMvc.perform(patch(archivePath, planId).with(authentication(alphaProf.auth())))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(
+                        jsonPath("$.detail")
+                                .value("Academia desativada não permite arquivar fichas de treino."));
+    }
+
+    @Test
+    void listsStudentWorkoutPlansWithOptionalStatusFilterEnforcingSecurityAndBadRequest()
+            throws Exception {
+        Academy academyAlpha = Academy.create("Academia Alpha");
+        Academy academyBeta = Academy.create("Academia Beta");
+        AuthFixture alphaProf = academyAuth(academyAlpha, MembershipRole.PROFESSIONAL);
+        AuthFixture multiAuth = multiAcademyAuth(academyAlpha, academyBeta);
+        AcademyScope alphaScope =
+                new AcademyScope(academyAlpha.getId(), Set.of(MembershipRole.PROFESSIONAL));
+
+        UUID studentId = UUID.fromString("10000000-0000-4000-8000-000000000010");
+        UUID planId = UUID.fromString("20000000-0000-4000-8000-000000000020");
+        Instant now = Instant.parse("2026-12-15T04:00:00Z");
+        String listPath = "/api/v1/students/{studentId}/workout-plans";
+
+        mockMvc.perform(get(listPath, studentId).param("status", "ARCHIVED"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(
+                        get(listPath, studentId)
+                                .param("status", "ARCHIVED")
+                                .with(
+                                        authentication(
+                                                academyAuth(academyAlpha, MembershipRole.STUDENT)
+                                                        .auth())))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        get(listPath, studentId)
+                                .param("status", "ARCHIVED")
+                                .with(authentication(multiAuth.auth())))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        get(listPath, studentId)
+                                .param("status", "INVALIDO")
+                                .with(authentication(alphaProf.auth())))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        verifyNoInteractions(workoutPlanService);
+
+        WorkoutPlanResponse archived =
+                new WorkoutPlanResponse(
+                        planId,
+                        studentId,
+                        alphaProf.userId(),
+                        null,
+                        "Histórico Anterior",
+                        null,
+                        null,
+                        WorkoutPlanStatus.ARCHIVED,
+                        null,
+                        null,
+                        now.minusSeconds(600),
+                        now,
+                        now.minusSeconds(900),
+                        now);
+        when(workoutPlanService.listByStudent(alphaScope, studentId, WorkoutPlanStatus.ARCHIVED))
+                .thenReturn(List.of(archived));
+
+        MvcResult filtered =
+                mockMvc.perform(
+                                get(listPath, studentId)
+                                        .param("status", "ARCHIVED")
+                                        .header(
+                                                SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                                academyAlpha.getId().toString())
+                                        .with(authentication(multiAuth.auth())))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$", Matchers.hasSize(1)))
+                        .andExpect(jsonPath("$[0].id").value(planId.toString()))
+                        .andExpect(jsonPath("$[0].status").value("ARCHIVED"))
+                        .andExpect(jsonPath("$[0].archivedAt").value(now.toString()))
+                        .andReturn();
+        assertThat(filtered.getResponse().getContentAsString()).doesNotContain("academyId");
+        verify(workoutPlanService).listByStudent(alphaScope, studentId, WorkoutPlanStatus.ARCHIVED);
+
+        when(workoutPlanService.listByStudent(alphaScope, studentId, WorkoutPlanStatus.DRAFT))
+                .thenReturn(List.of());
+        mockMvc.perform(
+                        get(listPath, studentId)
+                                .param("status", "DRAFT")
+                                .with(authentication(alphaProf.auth())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", Matchers.hasSize(0)));
+
+        when(workoutPlanService.listByStudent(alphaScope, studentId, WorkoutPlanStatus.RELEASED))
+                .thenReturn(List.of());
+        mockMvc.perform(
+                        get(listPath, studentId)
+                                .param("status", "RELEASED")
+                                .with(authentication(alphaProf.auth())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", Matchers.hasSize(0)));
+
+        UUID unknownStudentId = UUID.fromString("30000000-0000-4000-8000-000000000030");
+        doThrow(new ResourceNotFoundException("Aluno não encontrado."))
+                .when(workoutPlanService)
+                .listByStudent(alphaScope, unknownStudentId, WorkoutPlanStatus.RELEASED);
+        mockMvc.perform(
+                        get(listPath, unknownStudentId)
+                                .param("status", "RELEASED")
+                                .with(authentication(alphaProf.auth())))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Aluno não encontrado."));
+    }
+
+    @Test
+    void duplicatesWorkoutPlanWithOptionalBodyValidatingInputsSecurityAndPropagatingErrors()
+            throws Exception {
+        Academy academyAlpha = Academy.create("Academia Alpha");
+        Academy academyBeta = Academy.create("Academia Beta");
+        AuthFixture alphaProf = academyAuth(academyAlpha, MembershipRole.PROFESSIONAL);
+        AuthFixture multiAuth = multiAcademyAuth(academyAlpha, academyBeta);
+        AcademyScope alphaScope =
+                new AcademyScope(academyAlpha.getId(), Set.of(MembershipRole.PROFESSIONAL));
+
+        UUID sourcePlanId = UUID.fromString("20000000-0000-4000-8000-000000000020");
+        UUID copiedSameId = UUID.fromString("20000000-0000-4000-8000-000000000021");
+        UUID copiedOtherId = UUID.fromString("20000000-0000-4000-8000-000000000022");
+        UUID sourceStudentId = UUID.fromString("10000000-0000-4000-8000-000000000010");
+        UUID targetStudentId = UUID.fromString("10000000-0000-4000-8000-000000000011");
+        String duplicatePath = "/api/v1/workout-plans/{workoutPlanId}/duplicate";
+
+        mockMvc.perform(post(duplicatePath, sourcePlanId)).andExpect(status().isUnauthorized());
+
+        for (Authentication disallowed :
+                List.of(platformAdminAuth(), academyAuth(academyAlpha, MembershipRole.STUDENT).auth())) {
+            mockMvc.perform(post(duplicatePath, sourcePlanId).with(authentication(disallowed)))
+                    .andExpect(status().isForbidden());
+        }
+
+        mockMvc.perform(post(duplicatePath, sourcePlanId).with(authentication(multiAuth.auth())))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        post(duplicatePath, sourcePlanId)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyBeta.getId().toString())
+                                .with(authentication(alphaProf.auth())))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        post(duplicatePath, "not-a-uuid")
+                                .with(authentication(alphaProf.auth())))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        mockMvc.perform(
+                        post(duplicatePath, sourcePlanId)
+                                .header(SecurityAuthorizationService.ACADEMY_ID_HEADER, "invalid")
+                                .with(authentication(alphaProf.auth())))
+                .andExpect(status().isBadRequest());
+
+        String tooLongGoal = "g".repeat(WorkoutPlan.MAX_GOAL_LENGTH + 1);
+        MvcResult blankTitleResult =
+                mockMvc.perform(
+                                post(duplicatePath, sourcePlanId)
+                                        .with(authentication(alphaProf.auth()))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"title\":\"   \",\"goal\":\"" + tooLongGoal + "\"}"))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                        .andReturn();
+        assertThat(blankTitleResult.getResponse().getContentAsString())
+                .doesNotContain("rejectedValue")
+                .doesNotContain(tooLongGoal);
+
+        mockMvc.perform(
+                        post(duplicatePath, sourcePlanId)
+                                .with(authentication(alphaProf.auth()))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"startsOn\":\"15/01/2027\"}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(workoutPlanService);
+
+        Instant now = Instant.parse("2026-12-15T12:00:00Z");
+        WorkoutPlanResponse sameStudentCopy =
+                new WorkoutPlanResponse(
+                        copiedSameId,
+                        sourceStudentId,
+                        multiAuth.userId(),
+                        sourcePlanId,
+                        "Hipertrofia AB",
+                        "Massa",
+                        "Notas herdadas",
+                        WorkoutPlanStatus.DRAFT,
+                        null,
+                        null,
+                        null,
+                        null,
+                        now,
+                        now);
+        when(workoutPlanService.duplicate(
+                        alphaScope,
+                        multiAuth.userId(),
+                        sourcePlanId,
+                        DuplicateWorkoutPlanCommand.empty()))
+                .thenReturn(sameStudentCopy);
+
+        // Sem body nem Content-Type: herda defaults e inicia startsOn/endsOn como null
+        MvcResult emptyBodyResult =
+                mockMvc.perform(
+                                post(duplicatePath, sourcePlanId)
+                                        .header(
+                                                SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                                academyAlpha.getId().toString())
+                                        .with(authentication(multiAuth.auth())))
+                        .andExpect(status().isCreated())
+                        .andExpect(
+                                header().string(
+                                                "Location",
+                                                Matchers.endsWith(
+                                                        "/api/v1/workout-plans/" + copiedSameId)))
+                        .andExpect(jsonPath("$.id").value(copiedSameId.toString()))
+                        .andExpect(jsonPath("$.studentId").value(sourceStudentId.toString()))
+                        .andExpect(jsonPath("$.sourcePlanId").value(sourcePlanId.toString()))
+                        .andExpect(jsonPath("$.status").value("DRAFT"))
+                        .andExpect(jsonPath("$.startsOn").value(Matchers.nullValue()))
+                        .andExpect(jsonPath("$.endsOn").value(Matchers.nullValue()))
+                        .andReturn();
+        assertThat(emptyBodyResult.getResponse().getContentAsString()).doesNotContain("academyId");
+
+        DuplicateWorkoutPlanCommand overrideCommand =
+                new DuplicateWorkoutPlanCommand(
+                        targetStudentId,
+                        "Ciclo Q1 Adaptado",
+                        "Resistência",
+                        "Linha 1\nLinha 2",
+                        LocalDate.of(2027, 1, 10),
+                        LocalDate.of(2027, 3, 10));
+        WorkoutPlanResponse overrideCopy =
+                new WorkoutPlanResponse(
+                        copiedOtherId,
+                        targetStudentId,
+                        alphaProf.userId(),
+                        sourcePlanId,
+                        "Ciclo Q1 Adaptado",
+                        "Resistência",
+                        "Linha 1\nLinha 2",
+                        WorkoutPlanStatus.DRAFT,
+                        LocalDate.of(2027, 1, 10),
+                        LocalDate.of(2027, 3, 10),
+                        null,
+                        null,
+                        now,
+                        now);
+        when(workoutPlanService.duplicate(
+                        alphaScope, alphaProf.userId(), sourcePlanId, overrideCommand))
+                .thenReturn(overrideCopy);
+
+        String overrideBody =
+                """
+                {
+                  "targetStudentId": "%s",
+                  "title": "  Ciclo Q1 Adaptado  ",
+                  "goal": "  Resistência  ",
+                  "notes": "  Linha 1\\nLinha 2  ",
+                  "startsOn": "2027-01-10",
+                  "endsOn": "2027-03-10"
+                }
+                """
+                        .formatted(targetStudentId);
+
+        MvcResult overrideResult =
+                mockMvc.perform(
+                                post(duplicatePath, sourcePlanId)
+                                        .with(authentication(alphaProf.auth()))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(overrideBody))
+                        .andExpect(status().isCreated())
+                        .andExpect(
+                                header().string(
+                                                "Location",
+                                                Matchers.endsWith(
+                                                        "/api/v1/workout-plans/" + copiedOtherId)))
+                        .andExpect(jsonPath("$.id").value(copiedOtherId.toString()))
+                        .andExpect(jsonPath("$.studentId").value(targetStudentId.toString()))
+                        .andExpect(jsonPath("$.sourcePlanId").value(sourcePlanId.toString()))
+                        .andExpect(jsonPath("$.title").value("Ciclo Q1 Adaptado"))
+                        .andExpect(jsonPath("$.startsOn").value("2027-01-10"))
+                        .andExpect(jsonPath("$.endsOn").value("2027-03-10"))
+                        .andReturn();
+        assertThat(overrideResult.getResponse().getContentAsString()).doesNotContain("academyId");
+
+        UUID unknownId = UUID.fromString("30000000-0000-4000-8000-000000000030");
+        doThrow(new ResourceNotFoundException("Ficha de treino não encontrada."))
+                .when(workoutPlanService)
+                .duplicate(
+                        alphaScope,
+                        alphaProf.userId(),
+                        unknownId,
+                        DuplicateWorkoutPlanCommand.empty());
+        mockMvc.perform(
+                        post(duplicatePath, unknownId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}")
+                                .with(authentication(alphaProf.auth())))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Ficha de treino não encontrada."));
+
+        doThrow(new BusinessRuleException("Vínculo de aluno inativo não permite duplicar ficha de treino."))
+                .when(workoutPlanService)
+                .duplicate(
+                        alphaScope,
+                        alphaProf.userId(),
+                        sourcePlanId,
+                        DuplicateWorkoutPlanCommand.empty());
+        mockMvc.perform(
+                        post(duplicatePath, sourcePlanId)
+                                .with(authentication(alphaProf.auth())))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(
+                        jsonPath("$.detail")
+                                .value("Vínculo de aluno inativo não permite duplicar ficha de treino."));
+    }
+
+    @Test
+    void returnsCurrentWorkoutPlanForStudentAndProfessionalEnforcingSecurityEmpty204AndErrors()
+            throws Exception {
+        Academy academyAlpha = Academy.create("Academia Alpha");
+        Academy academyBeta = Academy.create("Academia Beta");
+        AuthFixture alphaProf = academyAuth(academyAlpha, MembershipRole.PROFESSIONAL);
+        AuthFixture alphaStudent = academyAuth(academyAlpha, MembershipRole.STUDENT);
+        AuthFixture multiAuth = multiAcademyAuth(academyAlpha, academyBeta);
+        AcademyScope alphaProfScope =
+                new AcademyScope(academyAlpha.getId(), Set.of(MembershipRole.PROFESSIONAL));
+        AcademyScope alphaStudentScope =
+                new AcademyScope(academyAlpha.getId(), Set.of(MembershipRole.STUDENT));
+        AcademyScope betaStudentScope =
+                new AcademyScope(academyBeta.getId(), Set.of(MembershipRole.STUDENT));
+
+        UUID studentId = UUID.fromString("10000000-0000-4000-8000-000000000010");
+        UUID planId = UUID.fromString("20000000-0000-4000-8000-000000000020");
+        String meCurrentPath = "/api/v1/students/me/workout-plan";
+        String profCurrentPath = "/api/v1/students/{studentId}/workout-plans/current";
+
+        // 1) Segurança /me/workout-plan (@RequireAcademyStudent)
+        mockMvc.perform(get(meCurrentPath)).andExpect(status().isUnauthorized());
+        for (Authentication disallowed : List.of(platformAdminAuth(), alphaProf.auth())) {
+            mockMvc.perform(get(meCurrentPath).with(authentication(disallowed)))
+                    .andExpect(status().isForbidden());
+        }
+        mockMvc.perform(get(meCurrentPath).with(authentication(multiAuth.auth())))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        get(meCurrentPath)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyAlpha.getId().toString())
+                                .with(authentication(multiAuth.auth())))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        get(meCurrentPath)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyBeta.getId().toString())
+                                .with(authentication(alphaStudent.auth())))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        get(meCurrentPath)
+                                .header(SecurityAuthorizationService.ACADEMY_ID_HEADER, "invalid")
+                                .with(authentication(alphaStudent.auth())))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+
+        // 2) Segurança /students/{studentId}/workout-plans/current (@RequireAcademyProfessional)
+        mockMvc.perform(get(profCurrentPath, studentId)).andExpect(status().isUnauthorized());
+        for (Authentication disallowed : List.of(platformAdminAuth(), alphaStudent.auth())) {
+            mockMvc.perform(get(profCurrentPath, studentId).with(authentication(disallowed)))
+                    .andExpect(status().isForbidden());
+        }
+        mockMvc.perform(get(profCurrentPath, studentId).with(authentication(multiAuth.auth())))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(
+                        get(profCurrentPath, studentId)
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        academyBeta.getId().toString())
+                                .with(authentication(alphaProf.auth())))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get(profCurrentPath, "not-a-uuid").with(authentication(alphaProf.auth())))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(
+                        get(profCurrentPath, studentId)
+                                .header(SecurityAuthorizationService.ACADEMY_ID_HEADER, "invalid")
+                                .with(authentication(alphaProf.auth())))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(workoutPlanService);
+
+        Instant now = Instant.parse("2026-12-15T12:00:00Z");
+        WorkoutPlanResponse released =
+                new WorkoutPlanResponse(
+                        planId,
+                        studentId,
+                        alphaProf.userId(),
+                        null,
+                        "Hipertrofia Vigente",
+                        "Força",
+                        null,
+                        WorkoutPlanStatus.RELEASED,
+                        LocalDate.of(2026, 12, 1),
+                        LocalDate.of(2027, 1, 31),
+                        now,
+                        null,
+                        now.minusSeconds(300),
+                        now);
+
+        when(workoutPlanService.getOwnCurrentWorkoutPlan(betaStudentScope, multiAuth.userId()))
+                .thenReturn(Optional.of(released));
+        MvcResult meOk =
+                mockMvc.perform(
+                                get(meCurrentPath)
+                                        .header(
+                                                SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                                academyBeta.getId().toString())
+                                        .with(authentication(multiAuth.auth())))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.id").value(planId.toString()))
+                        .andExpect(jsonPath("$.status").value("RELEASED"))
+                        .andExpect(jsonPath("$.title").value("Hipertrofia Vigente"))
+                        .andReturn();
+        assertThat(meOk.getResponse().getContentAsString()).doesNotContain("academyId");
+
+        when(workoutPlanService.getOwnCurrentWorkoutPlan(alphaStudentScope, alphaStudent.userId()))
+                .thenReturn(Optional.empty());
+        mockMvc.perform(get(meCurrentPath).with(authentication(alphaStudent.auth())))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        doThrow(new BusinessRuleException("Vínculo de aluno inativo não permite consultar ficha de treino."))
+                .when(workoutPlanService)
+                .getOwnCurrentWorkoutPlan(alphaStudentScope, alphaStudent.userId());
+        mockMvc.perform(get(meCurrentPath).with(authentication(alphaStudent.auth())))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+
+        doThrow(new ResourceNotFoundException("Aluno não encontrado."))
+                .when(workoutPlanService)
+                .getOwnCurrentWorkoutPlan(alphaStudentScope, alphaStudent.userId());
+        mockMvc.perform(get(meCurrentPath).with(authentication(alphaStudent.auth())))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Aluno não encontrado."));
+
+        when(workoutPlanService.getCurrentByStudent(alphaProfScope, studentId))
+                .thenReturn(Optional.of(released));
+        MvcResult profOk =
+                mockMvc.perform(
+                                get(profCurrentPath, studentId)
+                                        .header(
+                                                SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                                academyAlpha.getId().toString())
+                                        .with(authentication(multiAuth.auth())))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.id").value(planId.toString()))
+                        .andExpect(jsonPath("$.status").value("RELEASED"))
+                        .andReturn();
+        assertThat(profOk.getResponse().getContentAsString()).doesNotContain("academyId");
+
+        when(workoutPlanService.getCurrentByStudent(alphaProfScope, studentId))
+                .thenReturn(Optional.empty());
+        mockMvc.perform(get(profCurrentPath, studentId).with(authentication(alphaProf.auth())))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        UUID unknownStudentId = UUID.fromString("30000000-0000-4000-8000-000000000030");
+        doThrow(new ResourceNotFoundException("Aluno não encontrado."))
+                .when(workoutPlanService)
+                .getCurrentByStudent(alphaProfScope, unknownStudentId);
+        mockMvc.perform(get(profCurrentPath, unknownStudentId).with(authentication(alphaProf.auth())))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Aluno não encontrado."));
     }
 
     private record AuthFixture(UUID userId, Authentication auth) {}

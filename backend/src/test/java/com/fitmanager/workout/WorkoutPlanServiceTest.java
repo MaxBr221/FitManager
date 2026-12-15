@@ -3,6 +3,7 @@ package com.fitmanager.workout;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -22,6 +23,7 @@ import com.fitmanager.student.Student;
 import com.fitmanager.student.StudentRepository;
 import com.fitmanager.support.TestPasswordHashes;
 import java.lang.reflect.RecordComponent;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -1323,5 +1325,1230 @@ class WorkoutPlanServiceTest {
         assertThatThrownBy(() -> service.release(professionalScope, unknownPlanId))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Ficha de treino não encontrada.");
+    }
+
+    @Test
+    void archivesDraftAndReleasedPlansIdempotentlyIncludingInactiveStudentAndRejectsInactiveAcademyAndUnauthorized() {
+        Instant initialCreatedAt = FIXED_NOW.minusSeconds(900);
+        Instant releasedAt = FIXED_NOW.minusSeconds(300);
+        Instant previousArchivedAt = FIXED_NOW.minusSeconds(120);
+        Academy academy = Academy.create("Academia Alpha Archive", null, null, null, initialCreatedAt);
+        UUID academyId = academy.getId();
+        AcademyScope professionalScope =
+                new AcademyScope(academyId, Set.of(MembershipRole.PROFESSIONAL));
+        AcademyScope studentScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
+
+        User activeUser =
+                User.createActive(
+                        "Aluno Archive",
+                        "aluno.archive@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership activeMembership =
+                UserAcademyMembership.grant(
+                        activeUser, academy, MembershipRole.STUDENT, initialCreatedAt);
+        Student student =
+                Student.register(
+                        academyId,
+                        activeMembership.getId(),
+                        activeUser.getId(),
+                        activeUser.getName(),
+                        activeUser.getEmail(),
+                        null,
+                        initialCreatedAt);
+
+        WorkoutPlan draft =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        student.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Rascunho Arquivável",
+                        "Base",
+                        null,
+                        null,
+                        null,
+                        initialCreatedAt);
+        WorkoutPlan released =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        student.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Liberada Arquivável",
+                        "Hipertrofia",
+                        null,
+                        null,
+                        null,
+                        initialCreatedAt);
+        released.release(releasedAt);
+        WorkoutPlan alreadyArchived =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        student.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Histórico Anterior",
+                        null,
+                        null,
+                        null,
+                        null,
+                        initialCreatedAt);
+        alreadyArchived.archive(previousArchivedAt);
+
+        when(workoutPlanRepository.findStudentIdByIdAndAcademyId(draft.getId(), academyId))
+                .thenReturn(Optional.of(student.getId()));
+        when(workoutPlanRepository.findStudentIdByIdAndAcademyId(released.getId(), academyId))
+                .thenReturn(Optional.of(student.getId()));
+        when(workoutPlanRepository.findStudentIdByIdAndAcademyId(alreadyArchived.getId(), academyId))
+                .thenReturn(Optional.of(student.getId()));
+        when(studentRepository.findByIdAndAcademyIdForUpdate(student.getId(), academyId))
+                .thenReturn(Optional.of(student));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        activeMembership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(activeMembership));
+        when(workoutPlanRepository.findByIdAndAcademyIdForUpdate(draft.getId(), academyId))
+                .thenReturn(Optional.of(draft));
+        when(workoutPlanRepository.findByIdAndAcademyIdForUpdate(released.getId(), academyId))
+                .thenReturn(Optional.of(released));
+        when(workoutPlanRepository.findByIdAndAcademyIdForUpdate(
+                        alreadyArchived.getId(), academyId))
+                .thenReturn(Optional.of(alreadyArchived));
+        when(workoutPlanRepository.saveAndFlush(any(WorkoutPlan.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        WorkoutPlanResponse archivedDraft = service.archive(professionalScope, draft.getId());
+        assertThat(archivedDraft.status()).isEqualTo(WorkoutPlanStatus.ARCHIVED);
+        assertThat(archivedDraft.releasedAt()).isNull();
+        assertThat(archivedDraft.archivedAt()).isEqualTo(FIXED_NOW);
+        assertThat(archivedDraft.updatedAt()).isEqualTo(FIXED_NOW);
+
+        InOrder archiveOrder =
+                Mockito.inOrder(workoutPlanRepository, studentRepository, membershipRepository);
+        archiveOrder
+                .verify(workoutPlanRepository)
+                .findStudentIdByIdAndAcademyId(draft.getId(), academyId);
+        archiveOrder
+                .verify(studentRepository)
+                .findByIdAndAcademyIdForUpdate(student.getId(), academyId);
+        archiveOrder
+                .verify(membershipRepository)
+                .findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        activeMembership.getId(), academyId, MembershipRole.STUDENT);
+        archiveOrder
+                .verify(workoutPlanRepository)
+                .findByIdAndAcademyIdForUpdate(draft.getId(), academyId);
+        archiveOrder.verify(workoutPlanRepository).saveAndFlush(draft);
+
+        WorkoutPlanResponse archivedReleased =
+                service.archive(professionalScope, released.getId());
+        assertThat(archivedReleased.status()).isEqualTo(WorkoutPlanStatus.ARCHIVED);
+        assertThat(archivedReleased.releasedAt()).isEqualTo(releasedAt);
+        assertThat(archivedReleased.archivedAt()).isEqualTo(FIXED_NOW);
+
+        WorkoutPlanResponse idempotentResponse =
+                service.archive(professionalScope, alreadyArchived.getId());
+        assertThat(idempotentResponse.status()).isEqualTo(WorkoutPlanStatus.ARCHIVED);
+        assertThat(idempotentResponse.archivedAt()).isEqualTo(previousArchivedAt);
+        assertThat(idempotentResponse.updatedAt()).isEqualTo(previousArchivedAt);
+        verify(workoutPlanRepository, never()).saveAndFlush(alreadyArchived);
+
+        // Vínculo e usuário desativados continuam permitindo arquivamento pela academia ativa
+        activeMembership.deactivate(FIXED_NOW.minusSeconds(30));
+        activeUser.deactivate();
+        WorkoutPlan releasedForInactiveStudent =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        student.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Ficha Aluno Desativado",
+                        null,
+                        null,
+                        null,
+                        null,
+                        initialCreatedAt);
+        releasedForInactiveStudent.release(releasedAt);
+        when(workoutPlanRepository.findStudentIdByIdAndAcademyId(
+                        releasedForInactiveStudent.getId(), academyId))
+                .thenReturn(Optional.of(student.getId()));
+        when(workoutPlanRepository.findByIdAndAcademyIdForUpdate(
+                        releasedForInactiveStudent.getId(), academyId))
+                .thenReturn(Optional.of(releasedForInactiveStudent));
+
+        WorkoutPlanResponse archivedInactiveStudentPlan =
+                service.archive(professionalScope, releasedForInactiveStudent.getId());
+        assertThat(archivedInactiveStudentPlan.status()).isEqualTo(WorkoutPlanStatus.ARCHIVED);
+        assertThat(archivedInactiveStudentPlan.archivedAt()).isEqualTo(FIXED_NOW);
+
+        // Academia desativada continua bloqueada com 422
+        Academy inactiveAcademy =
+                Academy.create("Academia Desativada Archive", null, null, null, initialCreatedAt);
+        inactiveAcademy.deactivate(FIXED_NOW.minusSeconds(10));
+        UserAcademyMembership inactiveAcademyMembership =
+                UserAcademyMembership.grant(
+                        activeUser, inactiveAcademy, MembershipRole.STUDENT, initialCreatedAt);
+        Student studentInInactiveAcademy =
+                Student.register(
+                        inactiveAcademy.getId(),
+                        inactiveAcademyMembership.getId(),
+                        activeUser.getId(),
+                        activeUser.getName(),
+                        activeUser.getEmail(),
+                        null,
+                        initialCreatedAt);
+        WorkoutPlan inactiveAcademyPlan =
+                WorkoutPlan.createDraft(
+                        inactiveAcademy.getId(),
+                        studentInInactiveAcademy.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Academia Inativa Archive",
+                        null,
+                        null,
+                        null,
+                        null,
+                        initialCreatedAt);
+        AcademyScope inactiveAcademyScope =
+                new AcademyScope(inactiveAcademy.getId(), Set.of(MembershipRole.PROFESSIONAL));
+        when(workoutPlanRepository.findStudentIdByIdAndAcademyId(
+                        inactiveAcademyPlan.getId(), inactiveAcademy.getId()))
+                .thenReturn(Optional.of(studentInInactiveAcademy.getId()));
+        when(studentRepository.findByIdAndAcademyIdForUpdate(
+                        studentInInactiveAcademy.getId(), inactiveAcademy.getId()))
+                .thenReturn(Optional.of(studentInInactiveAcademy));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        inactiveAcademyMembership.getId(),
+                        inactiveAcademy.getId(),
+                        MembershipRole.STUDENT))
+                .thenReturn(Optional.of(inactiveAcademyMembership));
+        assertThatThrownBy(() -> service.archive(inactiveAcademyScope, inactiveAcademyPlan.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Academia desativada não permite arquivar fichas de treino.");
+        verify(workoutPlanRepository, never()).saveAndFlush(inactiveAcademyPlan);
+
+        assertThatThrownBy(() -> service.archive(studentScope, draft.getId()))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.archive(null, draft.getId()))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.archive(professionalScope, null))
+                .isInstanceOf(NullPointerException.class);
+
+        UUID unknownPlanId = UUID.randomUUID();
+        when(workoutPlanRepository.findStudentIdByIdAndAcademyId(unknownPlanId, academyId))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.archive(professionalScope, unknownPlanId))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Ficha de treino não encontrada.");
+    }
+
+    @Test
+    void listsStudentWorkoutPlansFilteringByOptionalStatusAndOrderingArchivedHistory() {
+        Academy academy = Academy.create("Academia History", null, null, null, FIXED_NOW.minusSeconds(600));
+        UUID academyId = academy.getId();
+        AcademyScope professionalScope =
+                new AcademyScope(academyId, Set.of(MembershipRole.PROFESSIONAL));
+        AcademyScope studentScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
+        Student student =
+                Student.register(
+                        academyId,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "Aluno Histórico",
+                        "hist@fitmanager.com",
+                        null,
+                        FIXED_NOW.minusSeconds(500));
+        UUID studentId = student.getId();
+
+        WorkoutPlan draft =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        studentId,
+                        ACTOR_USER_ID,
+                        null,
+                        "Rascunho",
+                        null,
+                        null,
+                        null,
+                        null,
+                        FIXED_NOW);
+        WorkoutPlan released =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        studentId,
+                        ACTOR_USER_ID,
+                        null,
+                        "Vigente",
+                        null,
+                        null,
+                        null,
+                        null,
+                        FIXED_NOW.minusSeconds(100));
+        released.release(FIXED_NOW.minusSeconds(80));
+        WorkoutPlan archivedRecent =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        studentId,
+                        ACTOR_USER_ID,
+                        null,
+                        "Arquivada Recente",
+                        null,
+                        null,
+                        null,
+                        null,
+                        FIXED_NOW.minusSeconds(300));
+        archivedRecent.archive(FIXED_NOW.minusSeconds(10));
+        WorkoutPlan archivedOlder =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        studentId,
+                        ACTOR_USER_ID,
+                        null,
+                        "Arquivada Antiga",
+                        null,
+                        null,
+                        null,
+                        null,
+                        FIXED_NOW.minusSeconds(200));
+        archivedOlder.archive(FIXED_NOW.minusSeconds(50));
+
+        when(studentRepository.findByIdAndAcademyId(studentId, academyId))
+                .thenReturn(Optional.of(student));
+        when(workoutPlanRepository.findAllByStudentIdAndAcademyIdOrderByCreatedAtDescIdDesc(
+                        studentId, academyId))
+                .thenReturn(List.of(draft, released, archivedOlder, archivedRecent));
+        when(workoutPlanRepository
+                        .findAllByStudentIdAndAcademyIdAndStatusOrderByArchivedAtDescIdDesc(
+                                studentId, academyId, WorkoutPlanStatus.ARCHIVED))
+                .thenReturn(List.of(archivedRecent, archivedOlder));
+        when(workoutPlanRepository
+                        .findAllByStudentIdAndAcademyIdAndStatusOrderByCreatedAtDescIdDesc(
+                                studentId, academyId, WorkoutPlanStatus.DRAFT))
+                .thenReturn(List.of(draft));
+        when(workoutPlanRepository
+                        .findAllByStudentIdAndAcademyIdAndStatusOrderByCreatedAtDescIdDesc(
+                                studentId, academyId, WorkoutPlanStatus.RELEASED))
+                .thenReturn(List.of(released));
+
+        assertThat(service.listByStudent(professionalScope, studentId, null))
+                .extracting(WorkoutPlanResponse::id)
+                .containsExactly(
+                        draft.getId(),
+                        released.getId(),
+                        archivedOlder.getId(),
+                        archivedRecent.getId());
+        assertThat(
+                        service.listByStudent(
+                                professionalScope, studentId, WorkoutPlanStatus.ARCHIVED))
+                .extracting(WorkoutPlanResponse::id)
+                .containsExactly(archivedRecent.getId(), archivedOlder.getId());
+        assertThat(service.listByStudent(professionalScope, studentId, WorkoutPlanStatus.DRAFT))
+                .extracting(WorkoutPlanResponse::id)
+                .containsExactly(draft.getId());
+        assertThat(
+                        service.listByStudent(
+                                professionalScope, studentId, WorkoutPlanStatus.RELEASED))
+                .extracting(WorkoutPlanResponse::id)
+                .containsExactly(released.getId());
+        verifyNoInteractions(membershipRepository);
+
+        assertThatThrownBy(() -> service.listByStudent(studentScope, studentId, WorkoutPlanStatus.ARCHIVED))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.listByStudent(professionalScope, null, WorkoutPlanStatus.ARCHIVED))
+                .isInstanceOf(NullPointerException.class);
+
+        UUID missingStudentId = UUID.randomUUID();
+        when(studentRepository.findByIdAndAcademyId(missingStudentId, academyId))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(
+                        () ->
+                                service.listByStudent(
+                                        professionalScope,
+                                        missingStudentId,
+                                        WorkoutPlanStatus.ARCHIVED))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Aluno não encontrado.");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void duplicatesArchivedAndReleasedPlansToSameOrDifferentStudentInBatchPreservingInactiveExercises() {
+        Instant createdAt = FIXED_NOW.minusSeconds(1200);
+        Academy academy = Academy.create("Academia Duplicação", null, null, null, createdAt);
+        UUID academyId = academy.getId();
+        AcademyScope professionalScope =
+                new AcademyScope(academyId, Set.of(MembershipRole.PROFESSIONAL));
+
+        User sourceUser =
+                User.createActive(
+                        "Aluno Origem",
+                        "origem.dup@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership sourceMembership =
+                UserAcademyMembership.grant(sourceUser, academy, MembershipRole.STUDENT, createdAt);
+        sourceMembership.deactivate(FIXED_NOW.minusSeconds(300));
+        Student sourceStudent =
+                Student.register(
+                        academyId,
+                        sourceMembership.getId(),
+                        sourceUser.getId(),
+                        sourceUser.getName(),
+                        sourceUser.getEmail(),
+                        null,
+                        createdAt);
+
+        User targetUser =
+                User.createActive(
+                        "Aluno Destino",
+                        "destino.dup@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership targetActiveMembership =
+                UserAcademyMembership.grant(targetUser, academy, MembershipRole.STUDENT, createdAt);
+        Student activeOriginOrTarget =
+                Student.register(
+                        academyId,
+                        targetActiveMembership.getId(),
+                        targetUser.getId(),
+                        targetUser.getName(),
+                        targetUser.getEmail(),
+                        null,
+                        createdAt);
+
+        User pendingUser =
+                User.createPendingActivation(
+                        "Aluno Pendente Destino",
+                        "pendente.dup@fitmanager.com",
+                        false,
+                        createdAt);
+        UserAcademyMembership pendingTargetMembership =
+                UserAcademyMembership.grant(
+                        pendingUser, academy, MembershipRole.STUDENT, createdAt);
+        Student pendingTargetStudent =
+                Student.register(
+                        academyId,
+                        pendingTargetMembership.getId(),
+                        pendingUser.getId(),
+                        pendingUser.getName(),
+                        pendingUser.getEmail(),
+                        null,
+                        createdAt);
+
+        WorkoutPlan archivedSource =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        activeOriginOrTarget.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Hipertrofia Base",
+                        "Ganho de massa",
+                        "Controle excêntrico",
+                        LocalDate.of(2026, 1, 1),
+                        LocalDate.of(2026, 3, 1),
+                        createdAt);
+        archivedSource.release(createdAt.plusSeconds(60));
+        archivedSource.archive(createdAt.plusSeconds(600));
+
+        WorkoutDay dayA =
+                WorkoutDay.create(
+                        academyId, archivedSource.getId(), "A", "Peito e Tríceps", 1, "Foco A", createdAt);
+        WorkoutDay dayB =
+                WorkoutDay.create(
+                        academyId, archivedSource.getId(), "B", "Costas e Bíceps", 2, null, createdAt);
+        UUID inactiveCatalogExerciseId = UUID.randomUUID();
+        UUID activeCatalogExerciseId = UUID.randomUUID();
+        PrescribedExercise exA1 =
+                PrescribedExercise.create(
+                        academyId,
+                        dayA.getId(),
+                        inactiveCatalogExerciseId,
+                        1,
+                        4,
+                        "8-10",
+                        new BigDecimal("42.50"),
+                        90,
+                        "Cadência 3-1-1",
+                        createdAt);
+        PrescribedExercise exA2 =
+                PrescribedExercise.create(
+                        academyId,
+                        dayA.getId(),
+                        activeCatalogExerciseId,
+                        2,
+                        3,
+                        "12",
+                        new BigDecimal("20.00"),
+                        60,
+                        null,
+                        createdAt);
+        PrescribedExercise exB1 =
+                PrescribedExercise.create(
+                        academyId,
+                        dayB.getId(),
+                        activeCatalogExerciseId,
+                        1,
+                        3,
+                        "Falha",
+                        null,
+                        60,
+                        null,
+                        createdAt);
+
+        when(workoutPlanRepository.findStudentIdByIdAndAcademyId(archivedSource.getId(), academyId))
+                .thenReturn(Optional.of(activeOriginOrTarget.getId()));
+        when(studentRepository.findByIdAndAcademyIdForUpdate(activeOriginOrTarget.getId(), academyId))
+                .thenReturn(Optional.of(activeOriginOrTarget));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        targetActiveMembership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(targetActiveMembership));
+        when(workoutPlanRepository.findByIdAndAcademyIdForUpdate(archivedSource.getId(), academyId))
+                .thenReturn(Optional.of(archivedSource));
+        when(workoutDayRepository.findAllByWorkoutPlanIdAndAcademyId(
+                        archivedSource.getId(), academyId))
+                .thenReturn(List.of(dayA, dayB));
+        when(prescribedExerciseRepository.findAllByWorkoutDayIdInAndAcademyId(
+                        List.of(dayA.getId(), dayB.getId()), academyId))
+                .thenReturn(List.of(exA1, exA2, exB1));
+        when(workoutPlanRepository.saveAndFlush(any(WorkoutPlan.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(workoutDayRepository.saveAllAndFlush(anyList()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(prescribedExerciseRepository.saveAllAndFlush(anyList()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        WorkoutPlanResponse sameStudentCopy =
+                service.duplicate(
+                        professionalScope,
+                        ACTOR_USER_ID,
+                        archivedSource.getId(),
+                        DuplicateWorkoutPlanCommand.empty());
+
+        assertThat(sameStudentCopy.id()).isNotEqualTo(archivedSource.getId());
+        assertThat(sameStudentCopy.studentId()).isEqualTo(activeOriginOrTarget.getId());
+        assertThat(sameStudentCopy.createdByUserId()).isEqualTo(ACTOR_USER_ID);
+        assertThat(sameStudentCopy.sourcePlanId()).isEqualTo(archivedSource.getId());
+        assertThat(sameStudentCopy.title()).isEqualTo("Hipertrofia Base");
+        assertThat(sameStudentCopy.goal()).isEqualTo("Ganho de massa");
+        assertThat(sameStudentCopy.notes()).isEqualTo("Controle excêntrico");
+        assertThat(sameStudentCopy.status()).isEqualTo(WorkoutPlanStatus.DRAFT);
+        assertThat(sameStudentCopy.startsOn()).isNull();
+        assertThat(sameStudentCopy.endsOn()).isNull();
+        assertThat(sameStudentCopy.releasedAt()).isNull();
+        assertThat(sameStudentCopy.archivedAt()).isNull();
+        assertThat(sameStudentCopy.createdAt()).isEqualTo(FIXED_NOW);
+
+        ArgumentCaptor<List<WorkoutDay>> daysCaptor = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<List<PrescribedExercise>> exercisesCaptor =
+                ArgumentCaptor.forClass(List.class);
+        InOrder order =
+                Mockito.inOrder(
+                        workoutPlanRepository,
+                        studentRepository,
+                        membershipRepository,
+                        workoutDayRepository,
+                        prescribedExerciseRepository);
+        order.verify(workoutPlanRepository)
+                .findStudentIdByIdAndAcademyId(archivedSource.getId(), academyId);
+        order.verify(studentRepository)
+                .findByIdAndAcademyIdForUpdate(activeOriginOrTarget.getId(), academyId);
+        order.verify(membershipRepository)
+                .findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        targetActiveMembership.getId(), academyId, MembershipRole.STUDENT);
+        order.verify(workoutPlanRepository)
+                .findByIdAndAcademyIdForUpdate(archivedSource.getId(), academyId);
+        order.verify(workoutPlanRepository).saveAndFlush(any(WorkoutPlan.class));
+        order.verify(workoutDayRepository).saveAllAndFlush(daysCaptor.capture());
+        order.verify(prescribedExerciseRepository).saveAllAndFlush(exercisesCaptor.capture());
+
+        List<WorkoutDay> copiedDays = daysCaptor.getValue();
+        assertThat(copiedDays).hasSize(2);
+        assertThat(copiedDays.get(0).getId()).isNotEqualTo(dayA.getId());
+        assertThat(copiedDays.get(0).getWorkoutPlanId()).isEqualTo(sameStudentCopy.id());
+        assertThat(copiedDays.get(0).getDivisionCode()).isEqualTo("A");
+        assertThat(copiedDays.get(0).getTitle()).isEqualTo("Peito e Tríceps");
+        assertThat(copiedDays.get(0).getPosition()).isEqualTo(1);
+        assertThat(copiedDays.get(0).getNotes()).isEqualTo("Foco A");
+        assertThat(copiedDays.get(1).getPosition()).isEqualTo(2);
+
+        List<PrescribedExercise> copiedExercises = exercisesCaptor.getValue();
+        assertThat(copiedExercises).hasSize(3);
+        assertThat(copiedExercises.get(0).getId()).isNotEqualTo(exA1.getId());
+        assertThat(copiedExercises.get(0).getWorkoutDayId()).isEqualTo(copiedDays.get(0).getId());
+        assertThat(copiedExercises.get(0).getExerciseId()).isEqualTo(inactiveCatalogExerciseId);
+        assertThat(copiedExercises.get(0).getPosition()).isEqualTo(1);
+        assertThat(copiedExercises.get(0).getSets()).isEqualTo(4);
+        assertThat(copiedExercises.get(0).getReps()).isEqualTo("8-10");
+        assertThat(copiedExercises.get(0).getSuggestedLoadKg())
+                .isEqualByComparingTo(new BigDecimal("42.50"));
+        assertThat(copiedExercises.get(0).getRestSeconds()).isEqualTo(90);
+        assertThat(copiedExercises.get(0).getNotes()).isEqualTo("Cadência 3-1-1");
+        assertThat(copiedExercises.get(1).getWorkoutDayId()).isEqualTo(copiedDays.get(0).getId());
+        assertThat(copiedExercises.get(1).getPosition()).isEqualTo(2);
+        assertThat(copiedExercises.get(1).getSuggestedLoadKg())
+                .isEqualByComparingTo(new BigDecimal("20.00"));
+        assertThat(copiedExercises.get(2).getWorkoutDayId()).isEqualTo(copiedDays.get(1).getId());
+        assertThat(copiedExercises.get(2).getExerciseId()).isEqualTo(activeCatalogExerciseId);
+        assertThat(copiedExercises.get(2).getPosition()).isEqualTo(1);
+        assertThat(copiedExercises.get(2).getSuggestedLoadKg()).isNull();
+
+        // Duplicação entre alunos diferentes: origem desativada (RELEASED) -> destino PENDING_ACTIVATION com overrides
+        WorkoutPlan releasedSourceFromInactiveStudent =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        sourceStudent.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Modelo Original",
+                        "Resistência",
+                        "Nota original",
+                        null,
+                        null,
+                        createdAt);
+        releasedSourceFromInactiveStudent.release(createdAt.plusSeconds(30));
+
+        when(workoutPlanRepository.findStudentIdByIdAndAcademyId(
+                        releasedSourceFromInactiveStudent.getId(), academyId))
+                .thenReturn(Optional.of(sourceStudent.getId()));
+        when(studentRepository.findByIdAndAcademyIdForUpdate(
+                        pendingTargetStudent.getId(), academyId))
+                .thenReturn(Optional.of(pendingTargetStudent));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        pendingTargetMembership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(pendingTargetMembership));
+        when(workoutPlanRepository.findByIdAndAcademyIdForUpdate(
+                        releasedSourceFromInactiveStudent.getId(), academyId))
+                .thenReturn(Optional.of(releasedSourceFromInactiveStudent));
+        when(workoutDayRepository.findAllByWorkoutPlanIdAndAcademyId(
+                        releasedSourceFromInactiveStudent.getId(), academyId))
+                .thenReturn(List.of());
+
+        UUID otherActorUserId = UUID.randomUUID();
+        LocalDate newStart = LocalDate.of(2027, 2, 1);
+        LocalDate newEnd = LocalDate.of(2027, 4, 1);
+        WorkoutPlanResponse crossStudentCopy =
+                service.duplicate(
+                        professionalScope,
+                        otherActorUserId,
+                        releasedSourceFromInactiveStudent.getId(),
+                        new DuplicateWorkoutPlanCommand(
+                                pendingTargetStudent.getId(),
+                                "Modelo Adaptado",
+                                "Força Pura",
+                                "Ajustado para aluno B",
+                                newStart,
+                                newEnd));
+
+        assertThat(crossStudentCopy.studentId()).isEqualTo(pendingTargetStudent.getId());
+        assertThat(crossStudentCopy.createdByUserId()).isEqualTo(otherActorUserId);
+        assertThat(crossStudentCopy.sourcePlanId())
+                .isEqualTo(releasedSourceFromInactiveStudent.getId());
+        assertThat(crossStudentCopy.title()).isEqualTo("Modelo Adaptado");
+        assertThat(crossStudentCopy.goal()).isEqualTo("Força Pura");
+        assertThat(crossStudentCopy.notes()).isEqualTo("Ajustado para aluno B");
+        assertThat(crossStudentCopy.startsOn()).isEqualTo(newStart);
+        assertThat(crossStudentCopy.endsOn()).isEqualTo(newEnd);
+        assertThat(crossStudentCopy.status()).isEqualTo(WorkoutPlanStatus.DRAFT);
+
+        // Duplicação de DRAFT com divisão sem exercícios prescritos
+        WorkoutPlan draftWithEmptyDay =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        pendingTargetStudent.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Rascunho Sem Exercícios",
+                        null,
+                        null,
+                        null,
+                        null,
+                        createdAt);
+        WorkoutDay emptyDay =
+                WorkoutDay.create(
+                        academyId, draftWithEmptyDay.getId(), "A", "Divisão Vazia", 1, null, createdAt);
+        when(workoutPlanRepository.findStudentIdByIdAndAcademyId(
+                        draftWithEmptyDay.getId(), academyId))
+                .thenReturn(Optional.of(pendingTargetStudent.getId()));
+        when(workoutPlanRepository.findByIdAndAcademyIdForUpdate(
+                        draftWithEmptyDay.getId(), academyId))
+                .thenReturn(Optional.of(draftWithEmptyDay));
+        when(workoutDayRepository.findAllByWorkoutPlanIdAndAcademyId(
+                        draftWithEmptyDay.getId(), academyId))
+                .thenReturn(List.of(emptyDay));
+        when(prescribedExerciseRepository.findAllByWorkoutDayIdInAndAcademyId(
+                        List.of(emptyDay.getId()), academyId))
+                .thenReturn(List.of());
+
+        WorkoutPlanResponse emptyDayCopy =
+                service.duplicate(
+                        professionalScope,
+                        ACTOR_USER_ID,
+                        draftWithEmptyDay.getId(),
+                        DuplicateWorkoutPlanCommand.empty());
+        assertThat(emptyDayCopy.status()).isEqualTo(WorkoutPlanStatus.DRAFT);
+        assertThat(emptyDayCopy.sourcePlanId()).isEqualTo(draftWithEmptyDay.getId());
+        verify(prescribedExerciseRepository, Mockito.times(1)).saveAllAndFlush(anyList());
+    }
+
+    @Test
+    void rejectsDuplicateWhenTargetStudentOrAcademyIneligibleInvalidDatesOrUnauthorized() {
+        Instant createdAt = FIXED_NOW.minusSeconds(600);
+        Academy academy = Academy.create("Academia Dup Guards", null, null, null, createdAt);
+        UUID academyId = academy.getId();
+        AcademyScope professionalScope =
+                new AcademyScope(academyId, Set.of(MembershipRole.PROFESSIONAL));
+        AcademyScope studentScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
+
+        User inactiveMemberUser =
+                User.createActive(
+                        "Aluno Inativo Dup",
+                        "inativo.dup@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership inactiveMembership =
+                UserAcademyMembership.grant(
+                        inactiveMemberUser, academy, MembershipRole.STUDENT, createdAt);
+        inactiveMembership.deactivate(FIXED_NOW.minusSeconds(30));
+        Student inactiveStudent =
+                Student.register(
+                        academyId,
+                        inactiveMembership.getId(),
+                        inactiveMemberUser.getId(),
+                        inactiveMemberUser.getName(),
+                        inactiveMemberUser.getEmail(),
+                        null,
+                        createdAt);
+
+        User inactiveUser =
+                User.createActive(
+                        "User Inativo Dup",
+                        "user.inativo.dup@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        inactiveUser.deactivate();
+        UserAcademyMembership activeMembershipInactiveUser =
+                UserAcademyMembership.grant(
+                        inactiveUser, academy, MembershipRole.STUDENT, createdAt);
+        Student studentWithInactiveUser =
+                Student.register(
+                        academyId,
+                        activeMembershipInactiveUser.getId(),
+                        inactiveUser.getId(),
+                        inactiveUser.getName(),
+                        inactiveUser.getEmail(),
+                        null,
+                        createdAt);
+
+        WorkoutPlan sourcePlan =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        inactiveStudent.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Fonte",
+                        null,
+                        null,
+                        null,
+                        null,
+                        createdAt);
+
+        when(workoutPlanRepository.findStudentIdByIdAndAcademyId(sourcePlan.getId(), academyId))
+                .thenReturn(Optional.of(inactiveStudent.getId()));
+        when(studentRepository.findByIdAndAcademyIdForUpdate(inactiveStudent.getId(), academyId))
+                .thenReturn(Optional.of(inactiveStudent));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        inactiveMembership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(inactiveMembership));
+
+        assertThatThrownBy(
+                        () ->
+                                service.duplicate(
+                                        professionalScope,
+                                        ACTOR_USER_ID,
+                                        sourcePlan.getId(),
+                                        DuplicateWorkoutPlanCommand.empty()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Vínculo de aluno inativo não permite duplicar ficha de treino.");
+
+        when(studentRepository.findByIdAndAcademyIdForUpdate(
+                        studentWithInactiveUser.getId(), academyId))
+                .thenReturn(Optional.of(studentWithInactiveUser));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        activeMembershipInactiveUser.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(activeMembershipInactiveUser));
+        assertThatThrownBy(
+                        () ->
+                                service.duplicate(
+                                        professionalScope,
+                                        ACTOR_USER_ID,
+                                        sourcePlan.getId(),
+                                        new DuplicateWorkoutPlanCommand(
+                                                studentWithInactiveUser.getId(),
+                                                null,
+                                                null,
+                                                null,
+                                                null,
+                                                null)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Conta de usuário desativada não permite duplicar ficha de treino.");
+
+        Academy inactiveAcademy =
+                Academy.create("Academia Inativa Dup", null, null, null, createdAt);
+        inactiveAcademy.deactivate(FIXED_NOW.minusSeconds(10));
+        User activeUser =
+                User.createActive(
+                        "Ativo Acad Inativa",
+                        "ativo.acad.dup@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership inactiveAcademyMembership =
+                UserAcademyMembership.grant(
+                        activeUser, inactiveAcademy, MembershipRole.STUDENT, createdAt);
+        Student studentInInactiveAcademy =
+                Student.register(
+                        inactiveAcademy.getId(),
+                        inactiveAcademyMembership.getId(),
+                        activeUser.getId(),
+                        activeUser.getName(),
+                        activeUser.getEmail(),
+                        null,
+                        createdAt);
+        WorkoutPlan inactiveAcademyPlan =
+                WorkoutPlan.createDraft(
+                        inactiveAcademy.getId(),
+                        studentInInactiveAcademy.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Fonte Acad Inativa",
+                        null,
+                        null,
+                        null,
+                        null,
+                        createdAt);
+        AcademyScope inactiveAcademyScope =
+                new AcademyScope(inactiveAcademy.getId(), Set.of(MembershipRole.PROFESSIONAL));
+        when(workoutPlanRepository.findStudentIdByIdAndAcademyId(
+                        inactiveAcademyPlan.getId(), inactiveAcademy.getId()))
+                .thenReturn(Optional.of(studentInInactiveAcademy.getId()));
+        when(studentRepository.findByIdAndAcademyIdForUpdate(
+                        studentInInactiveAcademy.getId(), inactiveAcademy.getId()))
+                .thenReturn(Optional.of(studentInInactiveAcademy));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        inactiveAcademyMembership.getId(),
+                        inactiveAcademy.getId(),
+                        MembershipRole.STUDENT))
+                .thenReturn(Optional.of(inactiveAcademyMembership));
+        assertThatThrownBy(
+                        () ->
+                                service.duplicate(
+                                        inactiveAcademyScope,
+                                        ACTOR_USER_ID,
+                                        inactiveAcademyPlan.getId(),
+                                        DuplicateWorkoutPlanCommand.empty()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Academia desativada não permite duplicar fichas de treino.");
+
+        // Datas invertidas / controle proibido bloqueados antes de persistir
+        User validUser =
+                User.createActive(
+                        "Aluno Válido Dup",
+                        "valido.dup@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership validMembership =
+                UserAcademyMembership.grant(validUser, academy, MembershipRole.STUDENT, createdAt);
+        Student validStudent =
+                Student.register(
+                        academyId,
+                        validMembership.getId(),
+                        validUser.getId(),
+                        validUser.getName(),
+                        validUser.getEmail(),
+                        null,
+                        createdAt);
+        when(studentRepository.findByIdAndAcademyIdForUpdate(validStudent.getId(), academyId))
+                .thenReturn(Optional.of(validStudent));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        validMembership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(validMembership));
+        when(workoutPlanRepository.findByIdAndAcademyIdForUpdate(sourcePlan.getId(), academyId))
+                .thenReturn(Optional.of(sourcePlan));
+
+        assertThatThrownBy(
+                        () ->
+                                service.duplicate(
+                                        professionalScope,
+                                        ACTOR_USER_ID,
+                                        sourcePlan.getId(),
+                                        new DuplicateWorkoutPlanCommand(
+                                                validStudent.getId(),
+                                                null,
+                                                null,
+                                                null,
+                                                LocalDate.of(2027, 2, 10),
+                                                LocalDate.of(2027, 2, 9))))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.duplicate(
+                                        professionalScope,
+                                        ACTOR_USER_ID,
+                                        sourcePlan.getId(),
+                                        new DuplicateWorkoutPlanCommand(
+                                                validStudent.getId(),
+                                                "Treino\nInválido",
+                                                null,
+                                                null,
+                                                null,
+                                                null)))
+                .isInstanceOf(BusinessRuleException.class);
+
+        UUID unknownStudentId = UUID.randomUUID();
+        when(studentRepository.findByIdAndAcademyIdForUpdate(unknownStudentId, academyId))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(
+                        () ->
+                                service.duplicate(
+                                        professionalScope,
+                                        ACTOR_USER_ID,
+                                        sourcePlan.getId(),
+                                        new DuplicateWorkoutPlanCommand(
+                                                unknownStudentId, null, null, null, null, null)))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Aluno não encontrado.");
+
+        UUID unknownPlanId = UUID.randomUUID();
+        when(workoutPlanRepository.findStudentIdByIdAndAcademyId(unknownPlanId, academyId))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(
+                        () ->
+                                service.duplicate(
+                                        professionalScope,
+                                        ACTOR_USER_ID,
+                                        unknownPlanId,
+                                        DuplicateWorkoutPlanCommand.empty()))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Ficha de treino não encontrada.");
+
+        assertThatThrownBy(
+                        () ->
+                                service.duplicate(
+                                        studentScope,
+                                        ACTOR_USER_ID,
+                                        sourcePlan.getId(),
+                                        DuplicateWorkoutPlanCommand.empty()))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.duplicate(
+                                        null,
+                                        ACTOR_USER_ID,
+                                        sourcePlan.getId(),
+                                        DuplicateWorkoutPlanCommand.empty()))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.duplicate(
+                                        professionalScope,
+                                        null,
+                                        sourcePlan.getId(),
+                                        DuplicateWorkoutPlanCommand.empty()))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.duplicate(
+                                        professionalScope,
+                                        ACTOR_USER_ID,
+                                        null,
+                                        DuplicateWorkoutPlanCommand.empty()))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(
+                        () ->
+                                service.duplicate(
+                                        professionalScope,
+                                        ACTOR_USER_ID,
+                                        sourcePlan.getId(),
+                                        null))
+                .isInstanceOf(NullPointerException.class);
+
+        verify(workoutPlanRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void resolvesCurrentWorkoutPlanOnlyWhenReleasedAndEffectiveForBothStudentAndProfessional() {
+        Instant createdAt = FIXED_NOW.minusSeconds(1800);
+        LocalDate todayUtc = LocalDate.ofInstant(FIXED_NOW, ZoneOffset.UTC);
+        Academy academy = Academy.create("Academia Vigente", null, null, null, createdAt);
+        UUID academyId = academy.getId();
+        AcademyScope studentScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
+        AcademyScope professionalScope =
+                new AcademyScope(academyId, Set.of(MembershipRole.PROFESSIONAL));
+
+        User studentUser =
+                User.createActive(
+                        "Aluno Atual",
+                        "atual@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership membership =
+                UserAcademyMembership.grant(
+                        studentUser, academy, MembershipRole.STUDENT, createdAt);
+        Student student =
+                Student.register(
+                        academyId,
+                        membership.getId(),
+                        studentUser.getId(),
+                        studentUser.getName(),
+                        studentUser.getEmail(),
+                        null,
+                        createdAt);
+
+        when(studentRepository.findByUserIdAndAcademyId(studentUser.getId(), academyId))
+                .thenReturn(Optional.of(student));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        membership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(membership));
+        when(studentRepository.findByIdAndAcademyId(student.getId(), academyId))
+                .thenReturn(Optional.of(student));
+
+        // 1) Sem ficha RELEASED (ou caso o repositório retornasse rascunho não-RELEASED) -> vazio
+        when(workoutPlanRepository.findReleasedByStudentIdAndAcademyId(student.getId(), academyId))
+                .thenReturn(Optional.empty());
+        assertThat(service.getOwnCurrentWorkoutPlan(studentScope, studentUser.getId())).isEmpty();
+        assertThat(service.getCurrentByStudent(professionalScope, student.getId())).isEmpty();
+
+        WorkoutPlan nonReleasedGuard =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        student.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Rascunho Nunca Atual",
+                        null,
+                        null,
+                        null,
+                        null,
+                        createdAt);
+        when(workoutPlanRepository.findReleasedByStudentIdAndAcademyId(student.getId(), academyId))
+                .thenReturn(Optional.of(nonReleasedGuard));
+        assertThat(service.getOwnCurrentWorkoutPlan(studentScope, studentUser.getId())).isEmpty();
+        assertThat(service.getCurrentByStudent(professionalScope, student.getId())).isEmpty();
+
+        // 2) RELEASED com startsOn futura -> ainda não vigente -> vazio
+        WorkoutPlan futureReleased =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        student.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Ciclo Futuro",
+                        null,
+                        null,
+                        todayUtc.plusDays(1),
+                        todayUtc.plusDays(30),
+                        createdAt);
+        futureReleased.release(FIXED_NOW.minusSeconds(60));
+        when(workoutPlanRepository.findReleasedByStudentIdAndAcademyId(student.getId(), academyId))
+                .thenReturn(Optional.of(futureReleased));
+        assertThat(service.getOwnCurrentWorkoutPlan(studentScope, studentUser.getId())).isEmpty();
+        assertThat(service.getCurrentByStudent(professionalScope, student.getId())).isEmpty();
+
+        // 3) RELEASED expirada (endsOn < hoje UTC) -> vazio
+        WorkoutPlan expiredReleased =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        student.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Ciclo Expirado",
+                        null,
+                        null,
+                        todayUtc.minusDays(30),
+                        todayUtc.minusDays(1),
+                        createdAt);
+        expiredReleased.release(FIXED_NOW.minusSeconds(60));
+        when(workoutPlanRepository.findReleasedByStudentIdAndAcademyId(student.getId(), academyId))
+                .thenReturn(Optional.of(expiredReleased));
+        assertThat(service.getOwnCurrentWorkoutPlan(studentScope, studentUser.getId())).isEmpty();
+        assertThat(service.getCurrentByStudent(professionalScope, student.getId())).isEmpty();
+
+        // 4) RELEASED vigente sem datas (null/null) e nos limites exatos [hoje, hoje] -> presente para ambos
+        WorkoutPlan openEndedReleased =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        student.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Ciclo Aberto",
+                        null,
+                        null,
+                        null,
+                        null,
+                        createdAt);
+        openEndedReleased.release(FIXED_NOW.minusSeconds(45));
+        when(workoutPlanRepository.findReleasedByStudentIdAndAcademyId(student.getId(), academyId))
+                .thenReturn(Optional.of(openEndedReleased));
+        assertThat(service.getOwnCurrentWorkoutPlan(studentScope, studentUser.getId()))
+                .isPresent()
+                .get()
+                .extracting(WorkoutPlanResponse::id)
+                .isEqualTo(openEndedReleased.getId());
+
+        WorkoutPlan boundaryReleased =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        student.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Ciclo Hoje",
+                        "Hipertrofia",
+                        "Ativo hoje",
+                        todayUtc,
+                        todayUtc,
+                        createdAt);
+        boundaryReleased.release(FIXED_NOW.minusSeconds(30));
+        when(workoutPlanRepository.findReleasedByStudentIdAndAcademyId(student.getId(), academyId))
+                .thenReturn(Optional.of(boundaryReleased));
+        assertThat(service.getOwnCurrentWorkoutPlan(studentScope, studentUser.getId()))
+                .isPresent()
+                .get()
+                .satisfies(
+                        res -> {
+                            assertThat(res.id()).isEqualTo(boundaryReleased.getId());
+                            assertThat(res.status()).isEqualTo(WorkoutPlanStatus.RELEASED);
+                            assertThat(res.title()).isEqualTo("Ciclo Hoje");
+                        });
+        assertThat(service.getCurrentByStudent(professionalScope, student.getId()))
+                .isPresent()
+                .get()
+                .extracting(WorkoutPlanResponse::id)
+                .isEqualTo(boundaryReleased.getId());
+
+        // 5) Profissional continua visualizando RELEASED vigente mesmo com vínculo do aluno inativo
+        membership.deactivate(FIXED_NOW.minusSeconds(10));
+        assertThat(service.getCurrentByStudent(professionalScope, student.getId()))
+                .isPresent()
+                .get()
+                .extracting(WorkoutPlanResponse::id)
+                .isEqualTo(boundaryReleased.getId());
+
+        verify(workoutPlanRepository, never()).saveAndFlush(any());
+        verify(workoutPlanRepository, never())
+                .findAllByStudentIdAndAcademyIdOrderByCreatedAtDescIdDesc(any(), any());
+    }
+
+    @Test
+    void rejectsUnauthorizedOrIneligibleAccessToCurrentWorkoutPlanQueries() {
+        Instant createdAt = FIXED_NOW.minusSeconds(600);
+        Academy academy = Academy.create("Academia Guards Atual", null, null, null, createdAt);
+        UUID academyId = academy.getId();
+        AcademyScope studentScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
+        AcademyScope professionalScope =
+                new AcademyScope(academyId, Set.of(MembershipRole.PROFESSIONAL));
+
+        User activeUser =
+                User.createActive(
+                        "Aluno Guard",
+                        "guard.atual@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership membership =
+                UserAcademyMembership.grant(
+                        activeUser, academy, MembershipRole.STUDENT, createdAt);
+        Student student =
+                Student.register(
+                        academyId,
+                        membership.getId(),
+                        activeUser.getId(),
+                        activeUser.getName(),
+                        activeUser.getEmail(),
+                        null,
+                        createdAt);
+
+        assertThatThrownBy(() -> service.getOwnCurrentWorkoutPlan(professionalScope, activeUser.getId()))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.getOwnCurrentWorkoutPlan(null, activeUser.getId()))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.getOwnCurrentWorkoutPlan(studentScope, null))
+                .isInstanceOf(NullPointerException.class);
+
+        assertThatThrownBy(() -> service.getCurrentByStudent(studentScope, student.getId()))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.getCurrentByStudent(null, student.getId()))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.getCurrentByStudent(professionalScope, null))
+                .isInstanceOf(NullPointerException.class);
+
+        when(studentRepository.findByUserIdAndAcademyId(activeUser.getId(), academyId))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.getOwnCurrentWorkoutPlan(studentScope, activeUser.getId()))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Aluno não encontrado.");
+
+        when(studentRepository.findByIdAndAcademyId(student.getId(), academyId))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.getCurrentByStudent(professionalScope, student.getId()))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Aluno não encontrado.");
+
+        when(studentRepository.findByUserIdAndAcademyId(activeUser.getId(), academyId))
+                .thenReturn(Optional.of(student));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        membership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(membership));
+
+        membership.deactivate(FIXED_NOW.minusSeconds(20));
+        assertThatThrownBy(() -> service.getOwnCurrentWorkoutPlan(studentScope, activeUser.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Vínculo de aluno inativo não permite consultar ficha de treino.");
+
+        UserAcademyMembership activeMembershipInactiveUser =
+                UserAcademyMembership.grant(
+                        activeUser, academy, MembershipRole.STUDENT, createdAt);
+        activeUser.deactivate();
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        membership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(activeMembershipInactiveUser));
+        assertThatThrownBy(() -> service.getOwnCurrentWorkoutPlan(studentScope, activeUser.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Conta de usuário desativada não permite consultar ficha de treino.");
+
+        User reactivatedUser =
+                User.createActive(
+                        "Aluno Acad Inativa",
+                        "acad.inativa.atual@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        Academy inactiveAcademy =
+                Academy.create("Acad Inativa Atual", null, null, null, createdAt);
+        inactiveAcademy.deactivate(FIXED_NOW.minusSeconds(5));
+        UserAcademyMembership inactiveAcademyMembership =
+                UserAcademyMembership.grant(
+                        reactivatedUser, inactiveAcademy, MembershipRole.STUDENT, createdAt);
+        Student studentInInactiveAcademy =
+                Student.register(
+                        inactiveAcademy.getId(),
+                        inactiveAcademyMembership.getId(),
+                        reactivatedUser.getId(),
+                        reactivatedUser.getName(),
+                        reactivatedUser.getEmail(),
+                        null,
+                        createdAt);
+        AcademyScope inactiveAcademyStudentScope =
+                new AcademyScope(inactiveAcademy.getId(), Set.of(MembershipRole.STUDENT));
+        when(studentRepository.findByUserIdAndAcademyId(
+                        reactivatedUser.getId(), inactiveAcademy.getId()))
+                .thenReturn(Optional.of(studentInInactiveAcademy));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        inactiveAcademyMembership.getId(),
+                        inactiveAcademy.getId(),
+                        MembershipRole.STUDENT))
+                .thenReturn(Optional.of(inactiveAcademyMembership));
+        assertThatThrownBy(
+                        () ->
+                                service.getOwnCurrentWorkoutPlan(
+                                        inactiveAcademyStudentScope, reactivatedUser.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Academia desativada não permite consultar fichas de treino.");
     }
 }

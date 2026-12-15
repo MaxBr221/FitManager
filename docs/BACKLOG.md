@@ -653,10 +653,59 @@ uma vez.
     `uq_workout_plans_released_student`; validado com `WorkoutPlanTest`, `WorkoutPlanServiceTest`,
     `WorkoutPlanControllerTest` e `WorkoutPlanIntegrationTest` em Testcontainers PostgreSQL
     incluindo concorrência `CyclicBarrier`, suíte completa `277/277`.)*
--   [ ] TRE-09 (P0) Manter fichas anteriores no histórico.
--   [ ] TRE-10 (P1) Duplicar ficha ou usar modelos.
--   [ ] TRE-11 (P0) Validar que somente ficha liberada seja apresentada
-    como atual.
+-   [x] TRE-09 (P0) Manter fichas anteriores no histórico. *(Concluído em 2026-12-15 —
+    arquivamento manual idempotente em `PATCH /api/v1/workout-plans/{workoutPlanId}/archive`
+    (`200 OK` com `WorkoutPlanResponse` sem `academyId`, preservando `archivedAt` e `updatedAt`
+    originais em fichas já `ARCHIVED`) via `WorkoutPlanController` sob `@RequireAcademyProfessional`
+    e sem endpoint `DELETE` físico (`REGRAS_DE_NEGOCIO.md` §§5.7, 10.1); projeção escalar
+    `WorkoutPlanRepository.findStudentIdByIdAndAcademyId` seguida de lock sequencial `Student ->
+    WorkoutPlan` (`WorkoutAccessSupport.lockAndValidateActiveAcademyForStudent` com
+    `StudentPlanAction.ARCHIVE`), permitindo arquivar fichas `DRAFT`/`RELEASED` mesmo com
+    vínculo/usuário de aluno desativados e bloqueando academia desativada (`422` no service / `403`
+    via HTTP); filtro opcional `?status=DRAFT|RELEASED|ARCHIVED` em
+    `GET /api/v1/students/{studentId}/workout-plans` (`400 ProblemDetail` em valor inválido) com
+    ordenação `archivedAt DESC, id DESC` no histórico `ARCHIVED` via
+    `findAllByStudentIdAndAcademyIdAndStatusOrderByArchivedAtDescIdDesc` e manutenção de
+    `createdAt DESC, id DESC` nos demais estados ou sem filtro; preservação integral de fichas
+    `ARCHIVED` com divisões e exercícios desativados nos `GET`s granulares e bloqueio `422` em
+    toda mutação; validado com `WorkoutPlanServiceTest`, `WorkoutPlanControllerTest` e
+    `WorkoutPlanIntegrationTest` em Testcontainers PostgreSQL incluindo concorrência `archive` ×
+    `release` e ordenação oposta `archivedAt DESC` vs `createdAt DESC`, suíte completa `282/282`.)*
+-   [x] TRE-10 (P1) Duplicar ficha ou usar modelos. *(Concluído em 2026-12-15 —
+    endpoint `POST /api/v1/workout-plans/{workoutPlanId}/duplicate` (`201 Created`, header
+    `Location`, body `WorkoutPlanResponse` sem `academyId`) via `WorkoutPlanController` sob
+    `@RequireAcademyProfessional`, com payload opcional `DuplicateWorkoutPlanRequest`/`Command`
+    (`targetStudentId` opcional defaultando para o mesmo aluno, overrides opcionais de
+    `title`/`goal`/`notes`/`startsOn`/`endsOn`, normalização compartilhada
+    `DomainText.trimLateralSpacesPreservingEmpty` distinguindo `title == null` de branco explícito
+    `400` e preservando controles para validação `422`); orquestração
+    `WorkoutPlanService.duplicate` com projeção escalar `findStudentIdByIdAndAcademyId`, lock
+    sequencial `Student -> WorkoutPlan` (`StudentPlanAction.DUPLICATE`), herança de título/objetivo/notas
+    com `startsOn`/`endsOn` limpos por padrão e linhagem via `sourcePlanId` (`V12`), cópia em lote
+    sem N+1 de `WorkoutDay` (`1..N`) e `PrescribedExercise` (`1..M`), permissão de copiar fichas
+    `DRAFT`/`RELEASED`/`ARCHIVED` inclusive de aluno origem desativado e com exercícios inativos no
+    catálogo (`REGRAS_DE_NEGOCIO.md` §4.5), bloqueio `422` para destino/usuário/academia inativos e
+    `404` anti-enumeração para origem ou `targetStudentId` estrangeiros; validado com
+    `DuplicateWorkoutPlanRequestTest`, `SaveWorkoutPlanRequestTest`, `WorkoutPlanServiceTest`,
+    `WorkoutPlanControllerTest` e `WorkoutPlanIntegrationTest` em Testcontainers PostgreSQL,
+    suíte completa `288/288`.)*
+-   [x] TRE-11 (P0) Validar que somente ficha liberada seja apresentada
+    como atual. *(Concluído em 2026-12-15 — endpoints complementares
+    `GET /api/v1/students/me/workout-plan` sob `@RequireAcademyStudent` (resolvendo o aluno no
+    servidor via `StudentRepository.findByUserIdAndAcademyId` apoiado em `uq_students_academy_user`,
+    validando elegibilidade ativa em `WorkoutAccessSupport.validateOwnStudentEligibility` com
+    `StudentPlanAction.VIEW_OWN`) e `GET /api/v1/students/{studentId}/workout-plans/current` sob
+    `@RequireAcademyProfessional` (permitindo consulta pelo profissional mesmo com aluno
+    desativado e `404` anti-enumeração cross-academy) via `WorkoutPlanController` e
+    `WorkoutPlanService` (`getOwnCurrentWorkoutPlan` e `getCurrentByStudent` `@Transactional(readOnly = true)`
+    compartilhando `findCurrentPlanResponse`), avaliando exclusivamente `status == RELEASED` e
+    vigência em UTC via `WorkoutPlan.isEffectiveOn(hoje UTC)` sem mutações silenciosas,
+    retornando `200 OK` com `WorkoutPlanResponse` sem `academyId` ou `204 No Content` quando há
+    somente rascunhos `DRAFT`, histórico `ARCHIVED`, ficha `RELEASED` futura/expirada ou nenhuma
+    ficha; validado com `WorkoutPlanServiceTest`, `WorkoutPlanControllerTest` e
+    `WorkoutPlanIntegrationTest` em Testcontainers PostgreSQL cobrindo isolamento entre alunos,
+    usuário multi-papel com `X-Academy-Id`, bloqueio `403` do aluno em rotas profissionais e
+    `ADR-0002` após desativação, suíte completa `292/292`.)*
 
 ## 8. Área do aluno (ALP)
 

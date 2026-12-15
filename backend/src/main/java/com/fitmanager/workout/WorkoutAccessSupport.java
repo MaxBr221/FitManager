@@ -21,8 +21,8 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
- * Regras compartilhadas de escopo profissional, busca multi-academia anti-enumeração e
- * elegibilidade do aluno para mutações em Fichas de Treino e suas divisões.
+ * Regras compartilhadas de escopo por papel, busca multi-academia anti-enumeração e elegibilidade
+ * do aluno para operações em Fichas de Treino e suas divisões.
  */
 final class WorkoutAccessSupport {
 
@@ -33,9 +33,23 @@ final class WorkoutAccessSupport {
     private WorkoutAccessSupport() {}
 
     static void requireProfessionalScope(AcademyScope scope) {
-        if (scope == null || !scope.hasRole(MembershipRole.PROFESSIONAL)) {
-            throw new ForbiddenException(
-                    "Apenas profissionais ativos da academia podem gerenciar fichas de treino.");
+        requireScopeRole(
+                scope,
+                MembershipRole.PROFESSIONAL,
+                "Apenas profissionais ativos da academia podem gerenciar fichas de treino.");
+    }
+
+    static void requireStudentScope(AcademyScope scope) {
+        requireScopeRole(
+                scope,
+                MembershipRole.STUDENT,
+                "Apenas alunos ativos da academia podem consultar sua ficha atual.");
+    }
+
+    private static void requireScopeRole(
+            AcademyScope scope, MembershipRole requiredRole, String forbiddenMessage) {
+        if (scope == null || !scope.hasRole(requiredRole)) {
+            throw new ForbiddenException(forbiddenMessage);
         }
     }
 
@@ -123,6 +137,21 @@ final class WorkoutAccessSupport {
         return orderedIds.stream().map(existingById::get).toList();
     }
 
+    static Student validateOwnStudentEligibility(
+            StudentRepository studentRepository,
+            UserAcademyMembershipRepository membershipRepository,
+            UUID academyId,
+            UUID userId) {
+        Student student =
+                studentRepository
+                        .findByUserIdAndAcademyId(userId, academyId)
+                        .orElseThrow(
+                                () -> new ResourceNotFoundException(STUDENT_NOT_FOUND_MESSAGE));
+        validateStudentMembership(
+                membershipRepository, student, academyId, StudentPlanAction.VIEW_OWN, true);
+        return student;
+    }
+
     static void validateEligibleStudentMembership(
             StudentRepository studentRepository,
             UserAcademyMembershipRepository membershipRepository,
@@ -130,7 +159,7 @@ final class WorkoutAccessSupport {
             UUID studentId,
             StudentPlanAction action) {
         Student student = findStudentInAcademy(studentRepository, studentId, academyId);
-        validateStudentMembership(membershipRepository, student, academyId, action);
+        validateStudentMembership(membershipRepository, student, academyId, action, true);
     }
 
     static void lockAndValidateEligibleStudentMembership(
@@ -139,19 +168,42 @@ final class WorkoutAccessSupport {
             UUID academyId,
             UUID studentId,
             StudentPlanAction action) {
+        lockAndValidateStudentMembership(
+                studentRepository, membershipRepository, academyId, studentId, action, true);
+    }
+
+    static void lockAndValidateActiveAcademyForStudent(
+            StudentRepository studentRepository,
+            UserAcademyMembershipRepository membershipRepository,
+            UUID academyId,
+            UUID studentId,
+            StudentPlanAction action) {
+        lockAndValidateStudentMembership(
+                studentRepository, membershipRepository, academyId, studentId, action, false);
+    }
+
+    private static void lockAndValidateStudentMembership(
+            StudentRepository studentRepository,
+            UserAcademyMembershipRepository membershipRepository,
+            UUID academyId,
+            UUID studentId,
+            StudentPlanAction action,
+            boolean requireActiveStudent) {
         Student student =
                 studentRepository
                         .findByIdAndAcademyIdForUpdate(studentId, academyId)
                         .orElseThrow(
                                 () -> new ResourceNotFoundException(STUDENT_NOT_FOUND_MESSAGE));
-        validateStudentMembership(membershipRepository, student, academyId, action);
+        validateStudentMembership(
+                membershipRepository, student, academyId, action, requireActiveStudent);
     }
 
     private static void validateStudentMembership(
             UserAcademyMembershipRepository membershipRepository,
             Student student,
             UUID academyId,
-            StudentPlanAction action) {
+            StudentPlanAction action,
+            boolean requireActiveStudent) {
         UserAcademyMembership studentMembership =
                 membershipRepository
                         .findWithUserAndAcademyByIdAndAcademyIdAndRole(
@@ -159,10 +211,10 @@ final class WorkoutAccessSupport {
                         .orElseThrow(
                                 () -> new ResourceNotFoundException(STUDENT_NOT_FOUND_MESSAGE));
 
-        if (!studentMembership.isActive()) {
+        if (requireActiveStudent && !studentMembership.isActive()) {
             throw new BusinessRuleException(action.inactiveMembershipMessage());
         }
-        if (studentMembership.getUser().getStatus() == UserStatus.INACTIVE) {
+        if (requireActiveStudent && studentMembership.getUser().getStatus() == UserStatus.INACTIVE) {
             throw new BusinessRuleException(action.inactiveUserMessage());
         }
         if (!studentMembership.getAcademy().isActive()) {
@@ -173,7 +225,10 @@ final class WorkoutAccessSupport {
     enum StudentPlanAction {
         CREATE("criar"),
         UPDATE("alterar"),
-        RELEASE("liberar");
+        RELEASE("liberar"),
+        ARCHIVE("arquivar"),
+        DUPLICATE("duplicar"),
+        VIEW_OWN("consultar");
 
         private final String verb;
 

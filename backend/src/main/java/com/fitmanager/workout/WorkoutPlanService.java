@@ -10,8 +10,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -19,9 +23,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Casos de uso de criação em rascunho, edição de metadados, liberação atômica e leitura de Fichas
- * de Treino vinculadas a alunos no respectivo {@link AcademyScope} (Recurso Privado de Academia,
- * ADR-0001).
+ * Casos de uso de criação em rascunho, edição de metadados, liberação atômica, arquivamento
+ * preservando histórico, duplicação profunda com linhagem, validação de ficha atual e consulta
+ * filtrada de Fichas de Treino vinculadas a alunos no respectivo {@link AcademyScope} (Recurso
+ * Privado de Academia, ADR-0001).
  */
 @Service
 @Transactional
@@ -118,14 +123,7 @@ public class WorkoutPlanService {
         WorkoutAccessSupport.requireProfessionalScope(scope);
         Objects.requireNonNull(workoutPlanId, "workoutPlanId não pode ser nulo.");
 
-        UUID studentId =
-                workoutPlanRepository
-                        .findStudentIdByIdAndAcademyId(workoutPlanId, scope.academyId())
-                        .orElseThrow(
-                                () ->
-                                        new ResourceNotFoundException(
-                                                WorkoutAccessSupport
-                                                        .WORKOUT_PLAN_NOT_FOUND_MESSAGE));
+        UUID studentId = findStudentIdInAcademy(scope.academyId(), workoutPlanId);
         WorkoutAccessSupport.lockAndValidateEligibleStudentMembership(
                 studentRepository,
                 membershipRepository,
@@ -174,6 +172,94 @@ public class WorkoutPlanService {
         return WorkoutPlanResponse.from(workoutPlanRepository.saveAndFlush(targetPlan));
     }
 
+    public WorkoutPlanResponse archive(AcademyScope scope, UUID workoutPlanId) {
+        WorkoutAccessSupport.requireProfessionalScope(scope);
+        Objects.requireNonNull(workoutPlanId, "workoutPlanId não pode ser nulo.");
+
+        UUID studentId = findStudentIdInAcademy(scope.academyId(), workoutPlanId);
+        WorkoutAccessSupport.lockAndValidateActiveAcademyForStudent(
+                studentRepository,
+                membershipRepository,
+                scope.academyId(),
+                studentId,
+                WorkoutAccessSupport.StudentPlanAction.ARCHIVE);
+
+        WorkoutPlan targetPlan =
+                WorkoutAccessSupport.findPlanInAcademyForUpdate(
+                        workoutPlanRepository, workoutPlanId, scope.academyId());
+        if (targetPlan.isArchived()) {
+            return WorkoutPlanResponse.from(targetPlan);
+        }
+
+        targetPlan.archive(Instant.now(clock));
+        return WorkoutPlanResponse.from(workoutPlanRepository.saveAndFlush(targetPlan));
+    }
+
+    public WorkoutPlanResponse duplicate(
+            AcademyScope scope,
+            UUID actorUserId,
+            UUID sourceWorkoutPlanId,
+            DuplicateWorkoutPlanCommand command) {
+        WorkoutAccessSupport.requireProfessionalScope(scope);
+        Objects.requireNonNull(actorUserId, "actorUserId não pode ser nulo.");
+        Objects.requireNonNull(sourceWorkoutPlanId, "sourceWorkoutPlanId não pode ser nulo.");
+        Objects.requireNonNull(command, "command não pode ser nulo.");
+
+        UUID sourceStudentId = findStudentIdInAcademy(scope.academyId(), sourceWorkoutPlanId);
+        UUID targetStudentId =
+                command.targetStudentId() != null ? command.targetStudentId() : sourceStudentId;
+
+        WorkoutAccessSupport.lockAndValidateEligibleStudentMembership(
+                studentRepository,
+                membershipRepository,
+                scope.academyId(),
+                targetStudentId,
+                WorkoutAccessSupport.StudentPlanAction.DUPLICATE);
+
+        WorkoutPlan sourcePlan =
+                WorkoutAccessSupport.findPlanInAcademyForUpdate(
+                        workoutPlanRepository, sourceWorkoutPlanId, scope.academyId());
+
+        Instant now = Instant.now(clock);
+        WorkoutPlan duplicatedPlan =
+                WorkoutPlan.createDraft(
+                        scope.academyId(),
+                        targetStudentId,
+                        actorUserId,
+                        sourcePlan.getId(),
+                        command.title() != null ? command.title() : sourcePlan.getTitle(),
+                        command.goal() != null ? command.goal() : sourcePlan.getGoal(),
+                        command.notes() != null ? command.notes() : sourcePlan.getNotes(),
+                        command.startsOn(),
+                        command.endsOn(),
+                        now);
+        WorkoutPlan savedPlan = workoutPlanRepository.saveAndFlush(duplicatedPlan);
+        copyDaysAndPrescribedExercises(
+                scope.academyId(), sourcePlan.getId(), savedPlan.getId(), now);
+        return WorkoutPlanResponse.from(savedPlan);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<WorkoutPlanResponse> getOwnCurrentWorkoutPlan(
+            AcademyScope scope, UUID actorUserId) {
+        WorkoutAccessSupport.requireStudentScope(scope);
+        Objects.requireNonNull(actorUserId, "actorUserId não pode ser nulo.");
+        Student student =
+                WorkoutAccessSupport.validateOwnStudentEligibility(
+                        studentRepository, membershipRepository, scope.academyId(), actorUserId);
+        return findCurrentPlanResponse(student.getId(), scope.academyId());
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<WorkoutPlanResponse> getCurrentByStudent(AcademyScope scope, UUID studentId) {
+        WorkoutAccessSupport.requireProfessionalScope(scope);
+        Objects.requireNonNull(studentId, "studentId não pode ser nulo.");
+        Student student =
+                WorkoutAccessSupport.findStudentInAcademy(
+                        studentRepository, studentId, scope.academyId());
+        return findCurrentPlanResponse(student.getId(), scope.academyId());
+    }
+
     @Transactional(readOnly = true)
     public WorkoutPlanResponse getById(AcademyScope scope, UUID workoutPlanId) {
         WorkoutAccessSupport.requireProfessionalScope(scope);
@@ -185,16 +271,112 @@ public class WorkoutPlanService {
 
     @Transactional(readOnly = true)
     public List<WorkoutPlanResponse> listByStudent(AcademyScope scope, UUID studentId) {
+        return listByStudent(scope, studentId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<WorkoutPlanResponse> listByStudent(
+            AcademyScope scope, UUID studentId, WorkoutPlanStatus status) {
         WorkoutAccessSupport.requireProfessionalScope(scope);
         Objects.requireNonNull(studentId, "studentId não pode ser nulo.");
         Student student =
                 WorkoutAccessSupport.findStudentInAcademy(
                         studentRepository, studentId, scope.academyId());
+        List<WorkoutPlan> plans;
+        if (status == null) {
+            plans =
+                    workoutPlanRepository.findAllByStudentIdAndAcademyIdOrderByCreatedAtDescIdDesc(
+                            student.getId(), scope.academyId());
+        } else if (status == WorkoutPlanStatus.ARCHIVED) {
+            plans =
+                    workoutPlanRepository
+                            .findAllByStudentIdAndAcademyIdAndStatusOrderByArchivedAtDescIdDesc(
+                                    student.getId(), scope.academyId(), WorkoutPlanStatus.ARCHIVED);
+        } else {
+            plans =
+                    workoutPlanRepository
+                            .findAllByStudentIdAndAcademyIdAndStatusOrderByCreatedAtDescIdDesc(
+                                    student.getId(), scope.academyId(), status);
+        }
+        return plans.stream().map(WorkoutPlanResponse::from).toList();
+    }
+
+    private void copyDaysAndPrescribedExercises(
+            UUID academyId, UUID sourcePlanId, UUID targetPlanId, Instant now) {
+        List<WorkoutDay> sourceDays =
+                workoutDayRepository.findAllByWorkoutPlanIdAndAcademyId(sourcePlanId, academyId);
+        if (sourceDays.isEmpty()) {
+            return;
+        }
+
+        List<WorkoutDay> copiedDays = new ArrayList<>(sourceDays.size());
+        List<UUID> sourceDayIds = new ArrayList<>(sourceDays.size());
+        Map<UUID, UUID> targetDayIdBySourceDayId = new HashMap<>(sourceDays.size() * 2);
+        for (int index = 0; index < sourceDays.size(); index++) {
+            WorkoutDay sourceDay = sourceDays.get(index);
+            WorkoutDay copiedDay =
+                    WorkoutDay.create(
+                            academyId,
+                            targetPlanId,
+                            sourceDay.getDivisionCode(),
+                            sourceDay.getTitle(),
+                            index + 1,
+                            sourceDay.getNotes(),
+                            now);
+            copiedDays.add(copiedDay);
+            sourceDayIds.add(sourceDay.getId());
+            targetDayIdBySourceDayId.put(sourceDay.getId(), copiedDay.getId());
+        }
+        workoutDayRepository.saveAllAndFlush(copiedDays);
+
+        List<PrescribedExercise> sourceExercises =
+                prescribedExerciseRepository.findAllByWorkoutDayIdInAndAcademyId(
+                        sourceDayIds, academyId);
+        if (sourceExercises.isEmpty()) {
+            return;
+        }
+
+        Map<UUID, Integer> positionByTargetDayId = new HashMap<>(copiedDays.size() * 2);
+        List<PrescribedExercise> copiedExercises = new ArrayList<>(sourceExercises.size());
+        for (PrescribedExercise sourceExercise : sourceExercises) {
+            UUID targetDayId = targetDayIdBySourceDayId.get(sourceExercise.getWorkoutDayId());
+            if (targetDayId == null) {
+                throw new IllegalStateException(
+                        "Divisão de origem ausente ao duplicar exercício prescrito: "
+                                + sourceExercise.getWorkoutDayId());
+            }
+            int nextPosition = positionByTargetDayId.getOrDefault(targetDayId, 0) + 1;
+            positionByTargetDayId.put(targetDayId, nextPosition);
+            copiedExercises.add(
+                    PrescribedExercise.create(
+                            academyId,
+                            targetDayId,
+                            sourceExercise.getExerciseId(),
+                            nextPosition,
+                            sourceExercise.getSets(),
+                            sourceExercise.getReps(),
+                            sourceExercise.getSuggestedLoadKg(),
+                            sourceExercise.getRestSeconds(),
+                            sourceExercise.getNotes(),
+                            now));
+        }
+        prescribedExerciseRepository.saveAllAndFlush(copiedExercises);
+    }
+
+    private Optional<WorkoutPlanResponse> findCurrentPlanResponse(UUID studentId, UUID academyId) {
+        LocalDate todayUtc = LocalDate.ofInstant(Instant.now(clock), ZoneOffset.UTC);
         return workoutPlanRepository
-                .findAllByStudentIdAndAcademyIdOrderByCreatedAtDescIdDesc(
-                        student.getId(), scope.academyId())
-                .stream()
-                .map(WorkoutPlanResponse::from)
-                .toList();
+                .findReleasedByStudentIdAndAcademyId(studentId, academyId)
+                .filter(plan -> plan.isEffectiveOn(todayUtc))
+                .map(WorkoutPlanResponse::from);
+    }
+
+    private UUID findStudentIdInAcademy(UUID academyId, UUID workoutPlanId) {
+        return workoutPlanRepository
+                .findStudentIdByIdAndAcademyId(workoutPlanId, academyId)
+                .orElseThrow(
+                        () ->
+                                new ResourceNotFoundException(
+                                        WorkoutAccessSupport.WORKOUT_PLAN_NOT_FOUND_MESSAGE));
     }
 }
