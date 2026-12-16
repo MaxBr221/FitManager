@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fitmanager.academy.Academy;
 import com.fitmanager.academy.AcademyRepository;
 import com.fitmanager.support.IntegrationTest;
+import com.fitmanager.support.TestDatabaseCleaner;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
@@ -38,7 +39,7 @@ class ExerciseSchemaAndRepositoryIntegrationTest {
     @BeforeEach
     @AfterEach
     void cleanDatabase() {
-        ExerciseTestDatabaseCleaner.cleanPreservingSeededStandardLibrary(jdbcTemplate);
+        TestDatabaseCleaner.cleanPreservingSeededStandardLibrary(jdbcTemplate);
     }
 
     @Test

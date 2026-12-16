@@ -2,6 +2,7 @@ package com.fitmanager.workout;
 
 import com.fitmanager.common.exception.BusinessRuleException;
 import com.fitmanager.common.validation.DomainText;
+import com.fitmanager.common.validation.DomainValidation;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -222,7 +223,7 @@ public class WorkoutPlan {
     }
 
     public static String normalizeTitle(String rawTitle) {
-        return WorkoutDomainValidation.requireSingleLineText(
+        return DomainValidation.requireSingleLineText(
                 rawTitle,
                 MAX_TITLE_LENGTH,
                 "Título da ficha de treino é obrigatório.",
@@ -232,7 +233,7 @@ public class WorkoutPlan {
     }
 
     public static String normalizeGoal(String rawGoal) {
-        return WorkoutDomainValidation.normalizeOptionalSingleLineText(
+        return DomainValidation.normalizeOptionalSingleLineText(
                 rawGoal,
                 MAX_GOAL_LENGTH,
                 "Objetivo da ficha de treino deve ter no máximo "
@@ -243,7 +244,7 @@ public class WorkoutPlan {
     }
 
     public static String normalizeNotes(String rawNotes) {
-        return WorkoutDomainValidation.normalizeOptionalMultilineText(
+        return DomainValidation.normalizeOptionalMultilineText(
                 rawNotes,
                 MAX_NOTES_LENGTH,
                 "Observações da ficha de treino devem ter no máximo "

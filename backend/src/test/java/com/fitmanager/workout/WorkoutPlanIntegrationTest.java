@@ -24,6 +24,7 @@ import com.fitmanager.security.SecurityAuthorizationService;
 import com.fitmanager.student.Student;
 import com.fitmanager.student.StudentRepository;
 import com.fitmanager.support.IntegrationTest;
+import com.fitmanager.support.TestDatabaseCleaner;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -69,7 +70,7 @@ class WorkoutPlanIntegrationTest {
     @BeforeEach
     @AfterEach
     void cleanDatabasePreservingSeededStandardLibrary() {
-        WorkoutTestDatabaseCleaner.cleanPreservingSeededStandardLibrary(jdbcTemplate);
+        TestDatabaseCleaner.cleanPreservingSeededStandardLibrary(jdbcTemplate);
     }
 
     @Test

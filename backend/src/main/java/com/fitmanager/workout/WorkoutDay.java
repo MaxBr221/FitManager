@@ -1,6 +1,7 @@
 package com.fitmanager.workout;
 
 import com.fitmanager.common.validation.DomainText;
+import com.fitmanager.common.validation.DomainValidation;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -87,7 +88,7 @@ public class WorkoutDay {
                 workoutPlanId,
                 normalizeDivisionCode(divisionCode),
                 normalizeTitle(title),
-                WorkoutDomainValidation.requirePositivePosition(position),
+                DomainValidation.requirePositivePosition(position),
                 normalizeNotes(notes),
                 now);
     }
@@ -105,12 +106,12 @@ public class WorkoutDay {
 
     public void moveToPosition(int newPosition, Instant now) {
         Objects.requireNonNull(now, "now não pode ser nulo.");
-        this.position = WorkoutDomainValidation.requirePositivePosition(newPosition);
+        this.position = DomainValidation.requirePositivePosition(newPosition);
         this.updatedAt = now;
     }
 
     public static String normalizeDivisionCode(String rawCode) {
-        return WorkoutDomainValidation.normalizeOptionalSingleLineText(
+        return DomainValidation.normalizeOptionalSingleLineText(
                 rawCode,
                 MAX_DIVISION_CODE_LENGTH,
                 "Código da divisão deve ter no máximo " + MAX_DIVISION_CODE_LENGTH + " caracteres.",
@@ -118,7 +119,7 @@ public class WorkoutDay {
     }
 
     public static String normalizeTitle(String rawTitle) {
-        return WorkoutDomainValidation.requireSingleLineText(
+        return DomainValidation.requireSingleLineText(
                 rawTitle,
                 MAX_TITLE_LENGTH,
                 "Título da divisão de treino é obrigatório.",
@@ -130,7 +131,7 @@ public class WorkoutDay {
     }
 
     public static String normalizeNotes(String rawNotes) {
-        return WorkoutDomainValidation.normalizeOptionalMultilineText(
+        return DomainValidation.normalizeOptionalMultilineText(
                 rawNotes,
                 MAX_NOTES_LENGTH,
                 "Observações da divisão de treino devem ter no máximo "

@@ -17,6 +17,7 @@ import com.fitmanager.identity.UserRepository;
 import com.fitmanager.student.Student;
 import com.fitmanager.student.StudentRepository;
 import com.fitmanager.support.IntegrationTest;
+import com.fitmanager.support.TestDatabaseCleaner;
 import com.fitmanager.support.TestPasswordHashes;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -81,7 +82,7 @@ class WorkoutSchemaAndRepositoryIntegrationTest {
     @BeforeEach
     @AfterEach
     void cleanDatabasePreservingSeededStandardLibrary() {
-        WorkoutTestDatabaseCleaner.cleanPreservingSeededStandardLibrary(jdbcTemplate);
+        TestDatabaseCleaner.cleanPreservingSeededStandardLibrary(jdbcTemplate);
     }
 
     @Test

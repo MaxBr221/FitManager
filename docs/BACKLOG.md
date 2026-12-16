@@ -724,7 +724,15 @@ uma vez.
 
 ## 9. Registros e evolução (EVO)
 
--   [ ] EVO-01 (P0) Modelar registro de execução de treino.
+-   [x] EVO-01 (P0) Modelar registro de execução de treino. *(Concluído em
+    2026-12-16 — `com.fitmanager.execution` com `WorkoutSession`,
+    `ExecutedExercise` e `ExecutedSet`, migration `V13` com FKs compostas
+    por `academy_id`, índice único parcial de uma sessão `IN_PROGRESS` por
+    aluno, ficha vinculada obrigatoriamente ao próprio aluno, snapshot
+    imutável da prescrição preservado via `ON DELETE SET NULL
+    (prescribed_exercise_id)`, ordenação `DEFERRABLE`, imutabilidade de
+    sessões `COMPLETED`/`CANCELLED` (§6.8) e validações compartilhadas em
+    `DomainValidation`, validado em `@Tag("unit")` e `@IntegrationTest`.)*
 -   [ ] EVO-02 (P0) Registrar início e conclusão de sessão.
 -   [ ] EVO-03 (P0) Registrar exercícios e séries realmente executados.
 -   [ ] EVO-04 (P0) Diferenciar prescrição da execução real.

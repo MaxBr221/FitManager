@@ -1,15 +1,21 @@
-package com.fitmanager.workout;
+package com.fitmanager.support;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Limpeza local dos dados de treino preservando os exercícios padrão semeados pela V11. */
-final class WorkoutTestDatabaseCleaner {
+/**
+ * Utilitário compartilhado de limpeza para testes de integração, preservando os exercícios padrão
+ * semeados pela migration V11 em execuções que compartilham o container PostgreSQL.
+ */
+public final class TestDatabaseCleaner {
 
     private static final String V11_SEED_UUID_PREFIX = "10000000-0000-4000-8000-%";
 
-    private WorkoutTestDatabaseCleaner() {}
+    private TestDatabaseCleaner() {}
 
-    static void cleanPreservingSeededStandardLibrary(JdbcTemplate jdbcTemplate) {
+    public static void cleanPreservingSeededStandardLibrary(JdbcTemplate jdbcTemplate) {
+        jdbcTemplate.update("DELETE FROM executed_sets");
+        jdbcTemplate.update("DELETE FROM executed_exercises");
+        jdbcTemplate.update("DELETE FROM workout_sessions");
         jdbcTemplate.update("DELETE FROM prescribed_exercises");
         jdbcTemplate.update("DELETE FROM workout_days");
         jdbcTemplate.update("DELETE FROM workout_plans");

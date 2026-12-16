@@ -1,12 +1,11 @@
 package com.fitmanager.workout;
 
-import com.fitmanager.common.exception.BusinessRuleException;
+import com.fitmanager.common.validation.DomainValidation;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -18,11 +17,11 @@ import java.util.UUID;
 @Table(name = "prescribed_exercises")
 public class PrescribedExercise {
 
-    public static final int MAX_SETS = 50;
-    public static final int MAX_REPS_LENGTH = 40;
-    public static final int MAX_REST_SECONDS = 600;
+    public static final int MAX_SETS = DomainValidation.MAX_PRESCRIBED_SETS;
+    public static final int MAX_REPS_LENGTH = DomainValidation.MAX_PRESCRIBED_REPS_LENGTH;
+    public static final int MAX_REST_SECONDS = DomainValidation.MAX_PRESCRIBED_REST_SECONDS;
     public static final int MAX_NOTES_LENGTH = 500;
-    public static final BigDecimal MAX_SUGGESTED_LOAD_KG = new BigDecimal("9999.99");
+    public static final BigDecimal MAX_SUGGESTED_LOAD_KG = DomainValidation.DEFAULT_MAX_LOAD_KG;
 
     @Id
     @Column(name = "id", nullable = false, updatable = false)
@@ -109,7 +108,7 @@ public class PrescribedExercise {
                 academyId,
                 workoutDayId,
                 exerciseId,
-                WorkoutDomainValidation.requirePositivePosition(position),
+                DomainValidation.requirePositivePosition(position),
                 validateSets(sets),
                 normalizeReps(reps),
                 normalizeSuggestedLoadKg(suggestedLoadKg),
@@ -144,65 +143,37 @@ public class PrescribedExercise {
 
     public void moveToPosition(int newPosition, Instant now) {
         Objects.requireNonNull(now, "now não pode ser nulo.");
-        this.position = WorkoutDomainValidation.requirePositivePosition(newPosition);
+        this.position = DomainValidation.requirePositivePosition(newPosition);
         this.updatedAt = now;
     }
 
     public void moveToDay(UUID targetWorkoutDayId, int newPosition, Instant now) {
         Objects.requireNonNull(targetWorkoutDayId, "targetWorkoutDayId não pode ser nulo.");
         Objects.requireNonNull(now, "now não pode ser nulo.");
-        this.position = WorkoutDomainValidation.requirePositivePosition(newPosition);
+        this.position = DomainValidation.requirePositivePosition(newPosition);
         this.workoutDayId = targetWorkoutDayId;
         this.updatedAt = now;
     }
 
     public static int validateSets(int sets) {
-        if (sets < 1 || sets > MAX_SETS) {
-            throw new BusinessRuleException(
-                    "Quantidade de séries deve estar entre 1 e " + MAX_SETS + ".");
-        }
-        return sets;
+        return DomainValidation.requirePrescribedSets(sets);
     }
 
     public static String normalizeReps(String rawReps) {
-        return WorkoutDomainValidation.requireSingleLineText(
-                rawReps,
-                MAX_REPS_LENGTH,
-                "Repetições prescritas são obrigatórias.",
-                "Repetições prescritas devem ter no máximo " + MAX_REPS_LENGTH + " caracteres.",
-                "Repetições prescritas não devem conter quebras de linha ou caracteres de"
-                        + " controle.");
+        return DomainValidation.normalizePrescribedReps(rawReps);
     }
 
     public static BigDecimal normalizeSuggestedLoadKg(BigDecimal rawLoad) {
-        if (rawLoad == null) {
-            return null;
-        }
-        if (rawLoad.compareTo(BigDecimal.ZERO) < 0
-                || rawLoad.compareTo(MAX_SUGGESTED_LOAD_KG) > 0) {
-            throw new BusinessRuleException(
-                    "Carga sugerida deve estar entre 0 e 9999,99 kg.");
-        }
-        if (rawLoad.stripTrailingZeros().scale() > 2) {
-            throw new BusinessRuleException(
-                    "Carga sugerida deve ter no máximo 2 casas decimais.");
-        }
-        return rawLoad.setScale(2, RoundingMode.UNNECESSARY);
+        return DomainValidation.normalizeOptionalLoadKg(
+                rawLoad, MAX_SUGGESTED_LOAD_KG, "Carga sugerida");
     }
 
     public static Integer validateRestSeconds(Integer restSeconds) {
-        if (restSeconds == null) {
-            return null;
-        }
-        if (restSeconds < 0 || restSeconds > MAX_REST_SECONDS) {
-            throw new BusinessRuleException(
-                    "Tempo de descanso deve estar entre 0 e " + MAX_REST_SECONDS + " segundos.");
-        }
-        return restSeconds;
+        return DomainValidation.normalizePrescribedRestSeconds(restSeconds);
     }
 
     public static String normalizeNotes(String rawNotes) {
-        return WorkoutDomainValidation.normalizeOptionalMultilineText(
+        return DomainValidation.normalizeOptionalMultilineText(
                 rawNotes,
                 MAX_NOTES_LENGTH,
                 "Observações do exercício prescrito devem ter no máximo "

@@ -93,8 +93,10 @@ implementação.
 6.  O aluno consulta somente seus próprios registros.
 7.  O profissional autorizado pode consultar registros dos alunos sob
     sua responsabilidade.
-8.  **A definir:** se será permitido editar ou cancelar uma sessão já
-    finalizada e como registrar essa correção.
+8.  No MVP, sessões já finalizadas (`COMPLETED`) ou canceladas
+    (`CANCELLED`) são imutáveis para preservar a integridade histórica
+    dos registros de execução (sem edição ou cancelamento retroativo após
+    o encerramento).
 
 ## 7. Acompanhamento
 

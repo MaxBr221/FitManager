@@ -23,6 +23,7 @@ import com.fitmanager.identity.UserAcademyMembershipRepository;
 import com.fitmanager.identity.UserRepository;
 import com.fitmanager.security.SecurityAuthorizationService;
 import com.fitmanager.support.IntegrationTest;
+import com.fitmanager.support.TestDatabaseCleaner;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -81,7 +82,7 @@ class ExerciseCustomIntegrationTest {
     @BeforeEach
     @AfterEach
     void cleanDatabasePreservingSeededStandardLibrary() {
-        ExerciseTestDatabaseCleaner.cleanPreservingSeededStandardLibrary(jdbcTemplate);
+        TestDatabaseCleaner.cleanPreservingSeededStandardLibrary(jdbcTemplate);
     }
 
     @Test

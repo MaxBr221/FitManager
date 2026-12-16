@@ -32,6 +32,10 @@ _Avoid_: Filtro de tenant, academia enviada pelo cliente, contexto livre
 Movimento ou atividade física catalogada no FitManager com nome, atributos opcionais de classificação/demonstração e estado ativo ou inativo para uso em prescrições de treino.
 _Avoid_: Atividade avulsa, item sem catálogo
 
+**Exercício Executado**:
+Registro real de realização de um **Exercício** dentro de uma **Sessão de Treino** do **Aluno**, preservando a referência ao que foi originalmente prescrito sem alterar o **Exercício Prescrito** na **Ficha de Treino**.
+_Avoid_: Exercício prescrito, série isolada, item da biblioteca
+
 **Exercício Padrão**:
 **Exercício** mantido como **Recurso Global Compartilhado**, disponível para leitura por todas as **Academias** e protegido contra alteração ou desativação por elas.
 _Avoid_: Exercício público editável, cópia global da academia
@@ -59,6 +63,14 @@ _Avoid_: Dado público, template do sistema
 **Recurso Privado de Academia**:
 Dado pertencente exclusivamente a uma **Academia** (como cadastros de **Alunos**, fichas, avaliações e execuções), inacessível e invisível para outras **Academias**.
 _Avoid_: Dado local, registro interno
+
+**Série Executada**:
+Registro individual de uma série realizada dentro de um **Exercício Executado**, capturando ordem da série, repetições realizadas, carga utilizada e observações.
+_Avoid_: Série prescrita, prescrição alvo, exercício completo
+
+**Sessão de Treino**:
+Registro histórico da realização prática de um treino por um **Aluno** dentro de uma **Academia** como **Recurso Privado de Academia** — tipicamente vinculada a uma **Divisão de Treino** de uma **Ficha de Treino** — com início, conclusão ou cancelamento e imutabilidade após encerramento.
+_Avoid_: Divisão de treino, ficha planejada, rascunho de prescrição
 
 **Usuário**:
 Identidade única de autenticação de uma pessoa no FitManager, reunindo e-mail único, credencial de acesso, estado da conta e eventual papel de **Administrador da Plataforma**, separada dos **Vínculos** com **Academias**.

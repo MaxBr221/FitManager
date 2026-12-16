@@ -18,6 +18,7 @@ import com.fitmanager.identity.UserAcademyMembershipRepository;
 import com.fitmanager.identity.UserRepository;
 import com.fitmanager.security.SecurityAuthorizationService;
 import com.fitmanager.support.IntegrationTest;
+import com.fitmanager.support.TestDatabaseCleaner;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -67,7 +68,7 @@ class ExerciseCatalogIntegrationTest {
     @BeforeEach
     @AfterEach
     void cleanDatabasePreservingSeededStandardLibrary() {
-        ExerciseTestDatabaseCleaner.cleanPreservingSeededStandardLibrary(jdbcTemplate);
+        TestDatabaseCleaner.cleanPreservingSeededStandardLibrary(jdbcTemplate);
     }
 
     @Test
