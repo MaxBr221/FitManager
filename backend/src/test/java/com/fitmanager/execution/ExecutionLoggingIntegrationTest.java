@@ -189,7 +189,8 @@ class ExecutionLoggingIntegrationTest {
                                                         + "\",\"notes\":\"  Extra 1  \"}"))
                         .andExpect(status().isCreated())
                         .andExpect(jsonPath("$.position").value(2))
-                        .andExpect(jsonPath("$.prescribedExerciseId").value(Matchers.nullValue()))
+                        .andExpect(jsonPath("$.origin").value("EXTRA"))
+                        .andExpect(jsonPath("$.prescribed").value(Matchers.nullValue()))
                         .andReturn();
         UUID extra1Id =
                 UUID.fromString(
@@ -319,8 +320,8 @@ class ExecutionLoggingIntegrationTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"status\":\"SKIPPED\",\"notes\":\"Fila no aparelho\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("SKIPPED"))
-                .andExpect(jsonPath("$.notes").value("Fila no aparelho"));
+                .andExpect(jsonPath("$.performed.status").value("SKIPPED"))
+                .andExpect(jsonPath("$.performed.notes").value("Fila no aparelho"));
         mockMvc.perform(
                         patch(
                                         "/api/v1/workout-sessions/{sessionId}/exercises/{id}",
@@ -330,8 +331,8 @@ class ExecutionLoggingIntegrationTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"status\":\"COMPLETED\",\"notes\":\"   \"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("COMPLETED"))
-                .andExpect(jsonPath("$.notes").value(Matchers.nullValue()));
+                .andExpect(jsonPath("$.performed.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.performed.notes").value(Matchers.nullValue()));
 
         // Remoção de série intermediária (3 -> remove #2 -> #3 vira #2)
         String extra2SetsBase =

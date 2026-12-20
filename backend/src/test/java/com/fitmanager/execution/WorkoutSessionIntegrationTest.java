@@ -218,10 +218,13 @@ class WorkoutSessionIntegrationTest {
                         .andExpect(jsonPath("$.workoutDayId").value(dayA.getId().toString()))
                         .andExpect(jsonPath("$.notes").value("Treino forte"))
                         .andExpect(jsonPath("$.exercises", Matchers.hasSize(2)))
+                        .andExpect(jsonPath("$.summary.prescribedExercisesCount").value(2))
+                        .andExpect(jsonPath("$.summary.extraExercisesCount").value(0))
                         .andExpect(jsonPath("$.exercises[0].position").value(1))
-                        .andExpect(jsonPath("$.exercises[0].prescribedSets").value(4))
-                        .andExpect(jsonPath("$.exercises[0].prescribedReps").value("8-12"))
-                        .andExpect(jsonPath("$.exercises[0].status").value("PENDING"))
+                        .andExpect(jsonPath("$.exercises[0].origin").value("PRESCRIBED"))
+                        .andExpect(jsonPath("$.exercises[0].prescribed.sets").value(4))
+                        .andExpect(jsonPath("$.exercises[0].prescribed.reps").value("8-12"))
+                        .andExpect(jsonPath("$.exercises[0].performed.status").value("PENDING"))
                         .andExpect(jsonPath("$.exercises[1].position").value(2))
                         .andExpect(jsonPath("$.exercises[1].exerciseId").value(SEEDED_SECOND_EXERCISE_ID.toString()))
                         .andReturn();
@@ -249,9 +252,10 @@ class WorkoutSessionIntegrationTest {
                                 .header("Authorization", "Bearer " + studentA.token()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(sessionId.toString()))
-                .andExpect(jsonPath("$.exercises[0].prescribedSets").value(4))
-                .andExpect(jsonPath("$.exercises[0].prescribedReps").value("8-12"))
-                .andExpect(jsonPath("$.exercises[0].prescribedLoadKg").value(60.0));
+                .andExpect(jsonPath("$.exercises[0].origin").value("PRESCRIBED"))
+                .andExpect(jsonPath("$.exercises[0].prescribed.sets").value(4))
+                .andExpect(jsonPath("$.exercises[0].prescribed.reps").value("8-12"))
+                .andExpect(jsonPath("$.exercises[0].prescribed.loadKg").value(60.0));
 
         // Outro aluno/academia não enxerga a sessão -> 404
         mockMvc.perform(

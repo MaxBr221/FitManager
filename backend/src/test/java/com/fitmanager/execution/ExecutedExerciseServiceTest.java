@@ -177,10 +177,11 @@ class ExecutedExerciseServiceTest {
                         new AddExecutedExerciseCommand(active.getId(), "  Extra no final  "));
 
         assertThat(added.exerciseId()).isEqualTo(active.getId());
-        assertThat(added.prescribedExerciseId()).isNull();
+        assertThat(added.origin()).isEqualTo(ExecutedExerciseOrigin.EXTRA);
+        assertThat(added.prescribed()).isNull();
         assertThat(added.position()).isEqualTo(2);
-        assertThat(added.status()).isEqualTo(ExecutedExerciseStatus.PENDING);
-        assertThat(added.notes()).isEqualTo("Extra no final");
+        assertThat(added.performed().status()).isEqualTo(ExecutedExerciseStatus.PENDING);
+        assertThat(added.performed().notes()).isEqualTo("Extra no final");
         assertThat(added.sets()).isEmpty();
     }
 
@@ -222,8 +223,8 @@ class ExecutedExerciseServiceTest {
                         activeSession.getId(),
                         ex.getId(),
                         new UpdateExecutedExerciseCommand(ExecutedExerciseStatus.COMPLETED, null));
-        assertThat(completed.status()).isEqualTo(ExecutedExerciseStatus.COMPLETED);
-        assertThat(completed.notes()).isEqualTo("Nota inicial");
+        assertThat(completed.performed().status()).isEqualTo(ExecutedExerciseStatus.COMPLETED);
+        assertThat(completed.performed().notes()).isEqualTo("Nota inicial");
 
         // Limpa notas explicitamente com string vazia mantendo status
         ExecutedExerciseResponse cleared =
@@ -233,8 +234,8 @@ class ExecutedExerciseServiceTest {
                         activeSession.getId(),
                         ex.getId(),
                         new UpdateExecutedExerciseCommand(null, ""));
-        assertThat(cleared.status()).isEqualTo(ExecutedExerciseStatus.COMPLETED);
-        assertThat(cleared.notes()).isNull();
+        assertThat(cleared.performed().status()).isEqualTo(ExecutedExerciseStatus.COMPLETED);
+        assertThat(cleared.performed().notes()).isNull();
 
         // Sessão encerrada -> 422
         activeSession.complete(FIXED_NOW.minusSeconds(30));

@@ -1,5 +1,6 @@
 package com.fitmanager.execution;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,4 +40,28 @@ public interface ExecutedExerciseRepository extends JpaRepository<ExecutedExerci
     List<ExecutedExercise> findAllByWorkoutSessionIdAndAcademyId(
             @Param("workoutSessionId") UUID workoutSessionId,
             @Param("academyId") UUID academyId);
+
+    /**
+     * Consulta interna em lote; chamadores devem usar {@link
+     * #findAllByWorkoutSessionIdInAndAcademyId} para tratar coleções vazias ou nulas com segurança.
+     */
+    @Query(
+            """
+            SELECT ee
+            FROM ExecutedExercise ee
+            WHERE ee.workoutSessionId IN :workoutSessionIds
+              AND ee.academyId = :academyId
+            ORDER BY ee.workoutSessionId ASC, ee.position ASC, ee.id ASC
+            """)
+    List<ExecutedExercise> findAllByWorkoutSessionIdsExact(
+            @Param("workoutSessionIds") Collection<UUID> workoutSessionIds,
+            @Param("academyId") UUID academyId);
+
+    default List<ExecutedExercise> findAllByWorkoutSessionIdInAndAcademyId(
+            Collection<UUID> workoutSessionIds, UUID academyId) {
+        if (academyId == null || workoutSessionIds == null || workoutSessionIds.isEmpty()) {
+            return List.of();
+        }
+        return findAllByWorkoutSessionIdsExact(workoutSessionIds, academyId);
+    }
 }

@@ -185,10 +185,15 @@ class WorkoutSessionServiceTest {
         assertThat(response.notes()).isEqualTo("Bora treinar!");
         assertThat(response.exercises()).hasSize(2);
         assertThat(response.exercises().get(0).position()).isEqualTo(1);
-        assertThat(response.exercises().get(0).prescribedExerciseId()).isEqualTo(item1.getId());
-        assertThat(response.exercises().get(0).status()).isEqualTo(ExecutedExerciseStatus.PENDING);
+        assertThat(response.exercises().get(0).origin()).isEqualTo(ExecutedExerciseOrigin.PRESCRIBED);
+        assertThat(response.exercises().get(0).prescribed().prescribedExerciseId())
+                .isEqualTo(item1.getId());
+        assertThat(response.exercises().get(0).performed().status())
+                .isEqualTo(ExecutedExerciseStatus.PENDING);
         assertThat(response.exercises().get(1).position()).isEqualTo(2);
-        assertThat(response.exercises().get(1).prescribedLoadKg()).isNull();
+        assertThat(response.exercises().get(1).prescribed().loadKg()).isNull();
+        assertThat(response.summary().prescribedExercisesCount()).isEqualTo(2);
+        assertThat(response.summary().extraExercisesCount()).isZero();
     }
 
     @Test

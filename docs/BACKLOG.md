@@ -755,9 +755,30 @@ uma vez.
     `COALESCE(MAX(...), 0)` e recompactação `1..N` via `DEFERRABLE`, lock
     pessimista na sessão raiz, elegibilidade ativa (`UserStatus.ACTIVE`),
     validado em `@Tag("unit")` e `@IntegrationTest`.)*
--   [ ] EVO-04 (P0) Diferenciar prescrição da execução real.
--   [ ] EVO-05 (P0) Exibir histórico ao aluno e ao profissional
-    autorizado.
+-   [x] EVO-04 (P0) Diferenciar prescrição da execução real. *(Concluído em
+    2026-12-20 — contrato de resposta estruturado sem duplicação em
+    `com.fitmanager.execution` (`ExecutedExerciseOrigin` `PRESCRIBED`/`EXTRA`,
+    `PrescribedSnapshotResponse`, `PerformedSummaryResponse` com aritmética
+    exata `BigDecimal` escala 2 apenas sobre séries concluídas e
+    `Math.addExact`, invariante `origin` ⇔ `prescribed != null` e
+    `WorkoutSessionSummaryResponse` planejado vs realizado), mantendo
+    `PRESCRIBED` mesmo após `ON DELETE SET NULL` e validando `403` para
+    aluno em mutações de ficha, divisões e exercícios prescritos em
+    `PrescriptionExecutionSeparationIntegrationTest` e `@Tag("unit")`.)*
+-   [x] EVO-05 (P0) Exibir histórico ao aluno e ao profissional
+    autorizado. *(Concluído em 2026-12-20 — consultas paginadas e
+    filtráveis via `WorkoutSessionHistoryController`,
+    `WorkoutSessionHistoryService` e JPQL dinâmico tipado em
+    `WorkoutSessionRepositoryImpl`: `GET /api/v1/workout-sessions` (aluno),
+    `GET /api/v1/students/{studentId}/workout-sessions` e
+    `GET /api/v1/students/{studentId}/workout-sessions/{sessionId}`
+    (profissional), filtros `status`, `workoutPlanId`, `from`/`to` UTC
+    (`422` se `from > to`), paginação `page`/`size` (`400` para inválidos,
+    proteção contra overflow `offset > Integer.MAX_VALUE`), ordenação
+    determinística `startedAt DESC, id DESC`, carregamento em lote de
+    resumos (`summary`) sem N+1, leitura histórica de alunos desativados
+    pelo profissional e `404` anti-enumeração, sem nova migration.
+    Validado com suíte completa: `337` testes passando, `0` falhas.)*
 -   [ ] EVO-06 (P1) Exibir frequência e evolução de cargas.
 -   [ ] EVO-07 (P1) Identificar alunos sem registros recentes.
 -   [ ] EVO-08 (P1) Sinalizar fichas que podem precisar de revisão, sem

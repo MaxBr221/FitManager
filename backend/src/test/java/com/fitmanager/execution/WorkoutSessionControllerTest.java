@@ -148,14 +148,22 @@ class WorkoutSessionControllerTest {
                 new ExecutedExerciseResponse(
                         UUID.fromString("60000000-0000-4000-8000-000000000060"),
                         exerciseId,
-                        UUID.fromString("70000000-0000-4000-8000-000000000070"),
                         1,
-                        4,
-                        "8-12",
-                        new BigDecimal("50.00"),
-                        90,
-                        ExecutedExerciseStatus.PENDING,
-                        null,
+                        ExecutedExerciseOrigin.PRESCRIBED,
+                        new PrescribedSnapshotResponse(
+                                UUID.fromString("70000000-0000-4000-8000-000000000070"),
+                                4,
+                                "8-12",
+                                new BigDecimal("50.00"),
+                                90),
+                        new PerformedSummaryResponse(
+                                ExecutedExerciseStatus.PENDING,
+                                null,
+                                0,
+                                0,
+                                0,
+                                null,
+                                null),
                         FIXED_NOW,
                         FIXED_NOW,
                         List.of());
@@ -172,6 +180,7 @@ class WorkoutSessionControllerTest {
                         "Foco total",
                         FIXED_NOW,
                         FIXED_NOW,
+                        WorkoutSessionSummaryResponse.from(List.of(ex)),
                         List.of(ex));
 
         // Sem X-Academy-Id para usuário multi-vínculo -> 422
@@ -208,7 +217,11 @@ class WorkoutSessionControllerTest {
                                                         "/api/v1/workout-sessions/" + sessionId)))
                         .andExpect(jsonPath("$.id").value(sessionId.toString()))
                         .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                        .andExpect(jsonPath("$.summary.prescribedExercisesCount").value(1))
                         .andExpect(jsonPath("$.exercises[0].position").value(1))
+                        .andExpect(jsonPath("$.exercises[0].origin").value("PRESCRIBED"))
+                        .andExpect(jsonPath("$.exercises[0].prescribed.sets").value(4))
+                        .andExpect(jsonPath("$.exercises[0].performed.status").value("PENDING"))
                         .andReturn();
         assertThat(created.getResponse().getContentAsString()).doesNotContain("academyId");
 
@@ -249,6 +262,7 @@ class WorkoutSessionControllerTest {
                         "Foco total",
                         FIXED_NOW,
                         FIXED_NOW.plusSeconds(3600),
+                        WorkoutSessionSummaryResponse.from(List.of(ex)),
                         List.of(ex));
         when(workoutSessionService.complete(betaStudentScope, student.userId(), sessionId, null))
                 .thenReturn(completedResponse);
@@ -274,6 +288,7 @@ class WorkoutSessionControllerTest {
                         "Dor",
                         FIXED_NOW,
                         FIXED_NOW.plusSeconds(600),
+                        WorkoutSessionSummaryResponse.from(List.of(ex)),
                         List.of(ex));
         when(workoutSessionService.cancel(
                         betaStudentScope,

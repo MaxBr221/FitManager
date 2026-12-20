@@ -142,14 +142,17 @@ class ExecutedExerciseControllerTest {
                 new ExecutedExerciseResponse(
                         executedExerciseId,
                         catalogExerciseId,
-                        null,
                         1,
+                        ExecutedExerciseOrigin.EXTRA,
                         null,
-                        null,
-                        null,
-                        null,
-                        ExecutedExerciseStatus.PENDING,
-                        "Extra",
+                        new PerformedSummaryResponse(
+                                ExecutedExerciseStatus.PENDING,
+                                "Extra",
+                                0,
+                                0,
+                                0,
+                                null,
+                                null),
                         FIXED_NOW,
                         FIXED_NOW,
                         List.of());
@@ -204,14 +207,17 @@ class ExecutedExerciseControllerTest {
                         new ExecutedExerciseResponse(
                                 executedExerciseId,
                                 catalogExerciseId,
-                                null,
                                 1,
+                                ExecutedExerciseOrigin.EXTRA,
                                 null,
-                                null,
-                                null,
-                                null,
-                                ExecutedExerciseStatus.COMPLETED,
-                                "Extra",
+                                new PerformedSummaryResponse(
+                                        ExecutedExerciseStatus.COMPLETED,
+                                        "Extra",
+                                        0,
+                                        0,
+                                        0,
+                                        null,
+                                        null),
                                 FIXED_NOW,
                                 FIXED_NOW,
                                 List.of()));
@@ -224,7 +230,9 @@ class ExecutedExerciseControllerTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"status\":\"COMPLETED\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("COMPLETED"));
+                .andExpect(jsonPath("$.origin").value("EXTRA"))
+                .andExpect(jsonPath("$.prescribed").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.performed.status").value("COMPLETED"));
 
         mockMvc.perform(
                         delete(

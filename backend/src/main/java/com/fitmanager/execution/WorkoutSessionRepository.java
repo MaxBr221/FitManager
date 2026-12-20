@@ -10,7 +10,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 /** Repositório multi-academia para Sessões de Treino executadas por Alunos (ADR-0001). */
-public interface WorkoutSessionRepository extends JpaRepository<WorkoutSession, UUID> {
+public interface WorkoutSessionRepository
+        extends JpaRepository<WorkoutSession, UUID>, WorkoutSessionRepositoryCustom {
 
     Optional<WorkoutSession> findByIdAndAcademyId(UUID id, UUID academyId);
 

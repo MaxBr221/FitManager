@@ -30,6 +30,14 @@ final class ExecutionAccessSupport {
 
     private ExecutionAccessSupport() {}
 
+    static void requireProfessionalScope(AcademyScope scope) {
+        if (scope == null || !scope.hasRole(MembershipRole.PROFESSIONAL)) {
+            throw new ForbiddenException(
+                    "Apenas profissionais ativos da academia podem consultar o histórico de"
+                            + " alunos.");
+        }
+    }
+
     static Student resolveAuthenticatedStudent(
             AcademyScope scope,
             UUID actorUserId,

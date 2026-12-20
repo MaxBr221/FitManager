@@ -5,7 +5,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Visão de resposta de uma Sessão de Treino sem expor identificadores internos de tenancy. */
+/**
+ * Visão de resposta de uma Sessão de Treino com resumo planejado vs realizado, sem expor
+ * identificadores internos de tenancy (EVO-04).
+ */
 public record WorkoutSessionResponse(
         UUID id,
         UUID studentId,
@@ -18,9 +21,11 @@ public record WorkoutSessionResponse(
         String notes,
         Instant createdAt,
         Instant updatedAt,
+        WorkoutSessionSummaryResponse summary,
         List<ExecutedExerciseResponse> exercises) {
 
     public WorkoutSessionResponse {
+        Objects.requireNonNull(summary, "summary não pode ser nulo.");
         exercises = List.copyOf(Objects.requireNonNull(exercises, "exercises não pode ser nulo."));
     }
 
@@ -40,6 +45,7 @@ public record WorkoutSessionResponse(
                 session.getNotes(),
                 session.getCreatedAt(),
                 session.getUpdatedAt(),
+                WorkoutSessionSummaryResponse.from(exercises),
                 exercises);
     }
 }

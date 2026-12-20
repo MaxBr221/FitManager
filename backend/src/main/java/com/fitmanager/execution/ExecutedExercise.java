@@ -177,6 +177,12 @@ public class ExecutedExercise {
         return prescribedExerciseId != null || prescribedSets != null;
     }
 
+    public ExecutedExerciseOrigin getOrigin() {
+        return isFromPrescription()
+                ? ExecutedExerciseOrigin.PRESCRIBED
+                : ExecutedExerciseOrigin.EXTRA;
+    }
+
     public void moveToPosition(int position, Instant now) {
         Objects.requireNonNull(now, "now não pode ser nulo.");
         this.position = DomainValidation.requirePositivePosition(position);
