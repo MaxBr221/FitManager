@@ -65,4 +65,29 @@ public interface ExecutedSetRepository extends JpaRepository<ExecutedSet, UUID> 
         }
         return findAllByExecutedExerciseIdsExact(executedExerciseIds, academyId);
     }
+
+    /**
+     * Consulta interna em lote apenas para séries concluídas; chamadores devem usar {@link
+     * #findAllCompletedByExecutedExerciseIdInAndAcademyId}.
+     */
+    @Query(
+            """
+            SELECT es
+            FROM ExecutedSet es
+            WHERE es.executedExerciseId IN :executedExerciseIds
+              AND es.academyId = :academyId
+              AND es.completed = true
+            ORDER BY es.executedExerciseId ASC, es.setNumber ASC, es.id ASC
+            """)
+    List<ExecutedSet> findAllCompletedByExecutedExerciseIdsExact(
+            @Param("executedExerciseIds") Collection<UUID> executedExerciseIds,
+            @Param("academyId") UUID academyId);
+
+    default List<ExecutedSet> findAllCompletedByExecutedExerciseIdInAndAcademyId(
+            Collection<UUID> executedExerciseIds, UUID academyId) {
+        if (academyId == null || executedExerciseIds == null || executedExerciseIds.isEmpty()) {
+            return List.of();
+        }
+        return findAllCompletedByExecutedExerciseIdsExact(executedExerciseIds, academyId);
+    }
 }

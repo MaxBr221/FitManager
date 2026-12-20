@@ -779,8 +779,33 @@ uma vez.
     resumos (`summary`) sem N+1, leitura histórica de alunos desativados
     pelo profissional e `404` anti-enumeração, sem nova migration.
     Validado com suíte completa: `337` testes passando, `0` falhas.)*
--   [ ] EVO-06 (P1) Exibir frequência e evolução de cargas.
--   [ ] EVO-07 (P1) Identificar alunos sem registros recentes.
+-   [x] EVO-06 (P1) Exibir frequência e evolução de cargas. *(Concluído em
+    2026-12-20 — indicadores determinísticos em Java (`BigDecimal` escala 2)
+    exclusivamente sobre sessões `COMPLETED` e séries `completed = true` via
+    `WorkoutProgressController`, `WorkoutProgressService`,
+    `WorkoutProgressQuery` e `WorkoutProgressCalculator`:
+    `GET /api/v1/workout-sessions/frequency` e
+    `GET /api/v1/workout-sessions/exercises/{exerciseId}/progression`
+    (aluno), além das rotas espelhadas em
+    `/api/v1/students/{studentId}/workout-sessions/...` (profissional,
+    inclusive alunos desativados), janela UTC padrão de 30 dias (máx. 366,
+    `422` fora das regras), breakdown semanal ISO contínuo, streak atual,
+    melhor série, delta de carga, consultas em lote sem N+1 e sem nova
+    migration. Validado com suíte completa: `349` testes passando,
+    `0` falhas.)*
+-   [x] EVO-07 (P1) Identificar alunos sem registros recentes. *(Concluído em
+    2026-12-20 — endpoint paginado exclusivo do profissional
+    `GET /api/v1/workout-sessions/inactive-students` via
+    `InactiveStudentsController`, `InactiveStudentsService`,
+    `InactiveStudentsQuery` e consulta JPQL agregada com contagem
+    `NOT EXISTS` em `WorkoutSessionRepositoryImpl` (`INACTIVE_ELIGIBILITY_FROM`
+    e enums vinculados como parâmetros), filtrando apenas alunos com vínculo
+    ativo e conta `ACTIVE` cadastrados até `cutoffAt = now - days` (padrão
+    `14`, faixa `1..365`) sem sessão `COMPLETED` após o corte, ordenando
+    `neverTrained` primeiro seguido por `lastSessionStartedAt ASC`,
+    `LOWER(name) ASC` e `studentId ASC`, com guarda `offset > Integer.MAX_VALUE`,
+    sem expor `academyId` e sem nova migration. Validado com suíte completa:
+    `356` testes passando, `0` falhas.)*
 -   [ ] EVO-08 (P1) Sinalizar fichas que podem precisar de revisão, sem
     alterar automaticamente.
 

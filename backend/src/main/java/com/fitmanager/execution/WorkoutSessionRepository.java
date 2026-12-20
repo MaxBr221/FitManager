@@ -1,6 +1,7 @@
 package com.fitmanager.execution;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -44,4 +45,21 @@ public interface WorkoutSessionRepository
             UUID academyId, UUID workoutPlanId);
 
     List<WorkoutSession> findAllByAcademyIdOrderByStartedAtDescIdDesc(UUID academyId);
+
+    @Query(
+            """
+            SELECT ws
+            FROM WorkoutSession ws
+            WHERE ws.academyId = :academyId
+              AND ws.studentId = :studentId
+              AND ws.status = com.fitmanager.execution.WorkoutSessionStatus.COMPLETED
+              AND ws.startedAt >= :from
+              AND ws.startedAt <= :to
+            ORDER BY ws.startedAt ASC, ws.id ASC
+            """)
+    List<WorkoutSession> findCompletedInRangeByStudentIdAndAcademyId(
+            @Param("academyId") UUID academyId,
+            @Param("studentId") UUID studentId,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
 }

@@ -1,5 +1,6 @@
 package com.fitmanager.execution;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -64,4 +65,28 @@ public interface ExecutedExerciseRepository extends JpaRepository<ExecutedExerci
         }
         return findAllByWorkoutSessionIdsExact(workoutSessionIds, academyId);
     }
+
+    @Query(
+            """
+            SELECT new com.fitmanager.execution.WorkoutSessionExerciseProjection(
+                ws.id, ws.startedAt, ee.id
+            )
+            FROM ExecutedExercise ee
+            JOIN WorkoutSession ws
+              ON ws.id = ee.workoutSessionId
+             AND ws.academyId = ee.academyId
+            WHERE ee.academyId = :academyId
+              AND ws.studentId = :studentId
+              AND ws.status = com.fitmanager.execution.WorkoutSessionStatus.COMPLETED
+              AND ee.exerciseId = :exerciseId
+              AND ws.startedAt >= :from
+              AND ws.startedAt <= :to
+            ORDER BY ws.startedAt ASC, ws.id ASC, ee.position ASC, ee.id ASC
+            """)
+    List<WorkoutSessionExerciseProjection> findCompletedSessionExercisesByExerciseInRange(
+            @Param("academyId") UUID academyId,
+            @Param("studentId") UUID studentId,
+            @Param("exerciseId") UUID exerciseId,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
 }
