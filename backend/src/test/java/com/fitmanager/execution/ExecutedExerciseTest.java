@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @Tag("unit")
 class ExecutedExerciseTest {
@@ -48,7 +49,12 @@ class ExecutedExerciseTest {
         assertThat(prescribed.getPrescribedLoadKg()).isEqualByComparingTo("60.50");
         assertThat(prescribed.getPrescribedLoadKg().scale()).isEqualTo(2);
         assertThat(prescribed.getPrescribedRestSeconds()).isEqualTo(90);
+        assertThat(prescribed.isFromPrescription()).isTrue();
         assertThat(prescribed.getStatus()).isEqualTo(ExecutedExerciseStatus.PENDING);
+
+        // Mesmo após ON DELETE SET NULL limpar prescribedExerciseId, o snapshot mantém origem prescrita
+        ReflectionTestUtils.setField(prescribed, "prescribedExerciseId", null);
+        assertThat(prescribed.isFromPrescription()).isTrue();
         assertThat(prescribed.getNotes()).isEqualTo("Aqueceu antes.\nBoa amplitude.");
         assertThat(prescribed.getCreatedAt()).isEqualTo(CREATED_AT);
         assertThat(prescribed.getUpdatedAt()).isEqualTo(CREATED_AT);
@@ -64,7 +70,12 @@ class ExecutedExerciseTest {
 
         Instant reopenedAt = skippedAt.plusSeconds(10);
         prescribed.markPending(reopenedAt);
+        assertThat(prescribed.isFromPrescription()).isTrue();
         assertThat(prescribed.getStatus()).isEqualTo(ExecutedExerciseStatus.PENDING);
+
+        // Mesmo após ON DELETE SET NULL limpar prescribedExerciseId, o snapshot mantém origem prescrita
+        ReflectionTestUtils.setField(prescribed, "prescribedExerciseId", null);
+        assertThat(prescribed.isFromPrescription()).isTrue();
         assertThat(prescribed.getUpdatedAt()).isEqualTo(reopenedAt);
 
         Instant movedAt = reopenedAt.plusSeconds(10);
@@ -97,6 +108,7 @@ class ExecutedExerciseTest {
         ExecutedExercise unprescribed =
                 ExecutedExercise.createUnprescribed(
                         ACADEMY_ID, SESSION_ID, EXERCISE_ID, 4, "  Exercício extra  ", CREATED_AT);
+        assertThat(unprescribed.isFromPrescription()).isFalse();
         assertThat(unprescribed.getPrescribedExerciseId()).isNull();
         assertThat(unprescribed.getPrescribedSets()).isNull();
         assertThat(unprescribed.getPrescribedReps()).isNull();
@@ -368,8 +380,9 @@ class ExecutedExerciseTest {
         assertThat(item.getNotes()).isEqualTo("Inicial");
         assertThat(item.getUpdatedAt()).isEqualTo(CREATED_AT);
 
-        // Transição para o mesmo estado é idempotente e não altera updatedAt
+        // Transição para o mesmo estado e nota idêntica não alteram updatedAt
         item.markPending(UPDATED_AT);
+        item.updateNotes("Inicial", UPDATED_AT);
         assertThat(item.getStatus()).isEqualTo(ExecutedExerciseStatus.PENDING);
         assertThat(item.getUpdatedAt()).isEqualTo(CREATED_AT);
     }

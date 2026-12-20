@@ -733,8 +733,28 @@ uma vez.
     (prescribed_exercise_id)`, ordenação `DEFERRABLE`, imutabilidade de
     sessões `COMPLETED`/`CANCELLED` (§6.8) e validações compartilhadas em
     `DomainValidation`, validado em `@Tag("unit")` e `@IntegrationTest`.)*
--   [ ] EVO-02 (P0) Registrar início e conclusão de sessão.
--   [ ] EVO-03 (P0) Registrar exercícios e séries realmente executados.
+-   [x] EVO-02 (P0) Registrar início e conclusão de sessão. *(Concluído em
+    2026-12-20 — `WorkoutSessionController`, `WorkoutSessionService`,
+    comandos/requests/responses e `UniqueConstraintSupport` compartilhado:
+    endpoints exclusivos de aluno em `/api/v1/workout-sessions` (`POST`
+    iniciando a partir de dia de ficha `RELEASED` vigente com snapshot dos
+    `ExecutedExercise` em `PENDING` ou avulso, `GET /active` `200`/`204`,
+    `GET /{sessionId}`, `PATCH /{sessionId}/complete` e `.../cancel` com
+    `notes` opcional/atômico e imutabilidade `422` pós-encerramento), lock
+    pessimista na ficha e na sessão, revalidação de elegibilidade ativa no
+    serviço, `409` na pré-checagem e em corrida concorrente `23505`,
+    validado em `@Tag("unit")` e `@IntegrationTest`.)*
+-   [x] EVO-03 (P0) Registrar exercícios e séries realmente executados.
+    *(Concluído em 2026-12-20 — `ExecutedExerciseController`,
+    `ExecutedSetController`, `ExecutedExerciseService`,
+    `ExecutedSetService`, `ExecutionAccessSupport` compartilhado e
+    carregamento em lote de `sets` nas respostas da sessão: endpoints
+    exclusivos do aluno para adicionar/atualizar/remover exercícios avulsos
+    (bloqueando remoção de exercícios prescritos via `isFromPrescription()`
+    mesmo após `ON DELETE SET NULL`) e CRUD de séries com consultas
+    `COALESCE(MAX(...), 0)` e recompactação `1..N` via `DEFERRABLE`, lock
+    pessimista na sessão raiz, elegibilidade ativa (`UserStatus.ACTIVE`),
+    validado em `@Tag("unit")` e `@IntegrationTest`.)*
 -   [ ] EVO-04 (P0) Diferenciar prescrição da execução real.
 -   [ ] EVO-05 (P0) Exibir histórico ao aluno e ao profissional
     autorizado.

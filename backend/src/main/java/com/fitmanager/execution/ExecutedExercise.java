@@ -173,6 +173,10 @@ public class ExecutedExercise {
                 now);
     }
 
+    public boolean isFromPrescription() {
+        return prescribedExerciseId != null || prescribedSets != null;
+    }
+
     public void moveToPosition(int position, Instant now) {
         Objects.requireNonNull(now, "now não pode ser nulo.");
         this.position = DomainValidation.requirePositivePosition(position);
@@ -181,8 +185,11 @@ public class ExecutedExercise {
 
     public void updateNotes(String notes, Instant now) {
         Objects.requireNonNull(now, "now não pode ser nulo.");
-        this.notes = normalizeNotes(notes);
-        this.updatedAt = now;
+        String normalized = normalizeNotes(notes);
+        if (!Objects.equals(this.notes, normalized)) {
+            this.notes = normalized;
+            this.updatedAt = now;
+        }
     }
 
     public void markCompleted(Instant now) {

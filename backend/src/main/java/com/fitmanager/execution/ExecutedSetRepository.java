@@ -45,6 +45,19 @@ public interface ExecutedSetRepository extends JpaRepository<ExecutedSet, UUID> 
             @Param("executedExerciseIds") Collection<UUID> executedExerciseIds,
             @Param("academyId") UUID academyId);
 
+    @Query(
+            """
+            SELECT COALESCE(MAX(es.setNumber), 0)
+            FROM ExecutedSet es
+            WHERE es.executedExerciseId = :executedExerciseId
+              AND es.academyId = :academyId
+            """)
+    int findMaxSetNumberByExecutedExerciseIdAndAcademyId(
+            @Param("executedExerciseId") UUID executedExerciseId,
+            @Param("academyId") UUID academyId);
+
+    void deleteAllByExecutedExerciseIdAndAcademyId(UUID executedExerciseId, UUID academyId);
+
     default List<ExecutedSet> findAllByExecutedExerciseIdInAndAcademyId(
             Collection<UUID> executedExerciseIds, UUID academyId) {
         if (academyId == null || executedExerciseIds == null || executedExerciseIds.isEmpty()) {

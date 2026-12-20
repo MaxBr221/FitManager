@@ -19,6 +19,17 @@ public interface ExecutedExerciseRepository extends JpaRepository<ExecutedExerci
 
     @Query(
             """
+            SELECT COALESCE(MAX(ee.position), 0)
+            FROM ExecutedExercise ee
+            WHERE ee.workoutSessionId = :workoutSessionId
+              AND ee.academyId = :academyId
+            """)
+    int findMaxPositionByWorkoutSessionIdAndAcademyId(
+            @Param("workoutSessionId") UUID workoutSessionId,
+            @Param("academyId") UUID academyId);
+
+    @Query(
+            """
             SELECT ee
             FROM ExecutedExercise ee
             WHERE ee.workoutSessionId = :workoutSessionId
