@@ -244,9 +244,10 @@ class WorkoutSessionHistoryIntegrationTest {
         String profAuth = "Bearer " + loginAndExtractToken("prof-alpha@history.com");
 
         // 1) Todos filtros nulos no PostgreSQL + ordenação determinística (startedAt DESC, id DESC)
+        // Compara pela representação hex canônica (ordem unsigned do PostgreSQL, evitando signed UUID.compareTo)
         List<UUID> expectedTieOrder =
                 List.of(s2TieA.getId(), s3TieB.getId()).stream()
-                        .sorted(Comparator.reverseOrder())
+                        .sorted(Comparator.comparing(UUID::toString).reversed())
                         .toList();
         MvcResult allResult =
                 mockMvc.perform(

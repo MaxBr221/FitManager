@@ -806,14 +806,59 @@ uma vez.
     `LOWER(name) ASC` e `studentId ASC`, com guarda `offset > Integer.MAX_VALUE`,
     sem expor `academyId` e sem nova migration. Validado com suíte completa:
     `356` testes passando, `0` falhas.)*
--   [ ] EVO-08 (P1) Sinalizar fichas que podem precisar de revisão, sem
-    alterar automaticamente.
+-   [x] EVO-08 (P1) Sinalizar fichas que podem precisar de revisão, sem
+    alterar automaticamente. *(Concluído em 2026-12-20 — endpoint paginado
+    somente leitura exclusivo do profissional
+    `GET /api/v1/workout-plans/review-alerts` via
+    `WorkoutPlanReviewController`, `WorkoutPlanReviewService`,
+    `WorkoutPlanReviewQuery`, `WorkoutPlanReviewEvaluator` e
+    `WorkoutPlanReviewQueryRepository` (consulta JPQL agregada única),
+    avaliando fichas `RELEASED` de alunos ativos segundo 5 motivos
+    informativos (`EXPIRED`, `EXPIRING_SOON`, `NO_RECENT_ACTIVITY`,
+    `STALE_AGE`, `HIGH_USAGE`), filtro opcional `reason`, ordenação por
+    urgência, paginação segura contra overflow, garantia explícita de zero
+    mutação automática (`§§7.3–7.4`), sem expor `academyId` e sem nova
+    migration. Validado com suíte completa: `365` testes passando,
+    `0` falhas.)*
 
 ## 10. Painel do profissional (DSH)
 
--   [ ] DSH-01 (P0) Exibir quantidade de alunos ativos.
--   [ ] DSH-02 (P0) Exibir alunos e fichas de forma organizada.
--   [ ] DSH-03 (P1) Exibir fichas pendentes de revisão.
+-   [x] DSH-01 (P0) Exibir quantidade de alunos ativos. *(Concluído em
+    2026-12-21 — módulo backend dedicado `com.fitmanager.dashboard`
+    expondo `GET /api/v1/dashboard/summary` (somente leitura, exclusivo
+    `@RequireAcademyProfessional`) via `DashboardController`,
+    `DashboardSummaryService` e `DashboardSummaryResponse`, reutilizando
+    `UserAcademyMembershipRepository.aggregateByAcademyId` em consulta única
+    para retornar `activeStudentsCount` (vínculo `STUDENT` ativo + conta
+    `ACTIVE`), `totalActiveMemberships`, `pendingActivationCount`,
+    `inactiveStudentsCount` e `generatedAt`, sem expor `academyId` e sem
+    nova migration. Validado com suíte completa: `371` testes passando,
+    `0` falhas.)*
+-   [x] DSH-02 (P0) Exibir alunos e fichas de forma organizada. *(Concluído
+    em 2026-12-21 — endpoint paginado somente leitura exclusivo do
+    profissional `GET /api/v1/dashboard/students-overview` via
+    `DashboardController`, `DashboardStudentsService`,
+    `DashboardStudentsQuery` e `DashboardStudentsQueryRepository` (JPQL
+    dinâmica + contagens `DRAFT`/`ARCHIVED` em lote sem N+1), combinando
+    aluno, ficha `RELEASED` atual (`inValidityWindow` UTC), busca `q`
+    com escape `LIKE` (nome/e-mail/título da ficha), filtros `active` e
+    `planState` (`WITH_RELEASED`/`WITHOUT_RELEASED`/`WITH_DRAFT`),
+    ordenação `LOWER(name) ASC, studentId ASC`, guarda contra overflow de
+    offset, sem expor `academyId` e sem nova migration. Validado com suíte
+    completa: `376` testes passando, `0` falhas.)*
+-   [x] DSH-03 (P1) Exibir fichas pendentes de revisão. *(Concluído em
+    2026-12-21 — reutilização direta de `WorkoutPlanReviewService`
+    (`EVO-08`) via `WorkoutPlanReviewQuery.defaultPreview(reason, size)`,
+    sem duplicar regras nem criar nova migration: adicionado
+    `plansNeedingReviewCount` em `GET /api/v1/dashboard/summary` e novo
+    endpoint `GET /api/v1/dashboard/pending-reviews`
+    (`@RequireAcademyProfessional`, somente leitura, `reason` opcional e
+    `limit` padrão `5` faixa `1..50`, sem expor `academyId`). Também
+    corrigido comparator de desempate `UUID` em
+    `WorkoutSessionHistoryIntegrationTest` para ordem unsigned
+    (`UUID::toString`). Validado: `375/376` na suíte completa + `7/7`
+    no reteste de `AdminExerciseIntegrationTest` após queda transitória
+    do Testcontainers.)*
 -   [ ] DSH-04 (P1) Exibir atividade recente dos alunos.
 -   [ ] DSH-05 (P1) Criar atalhos para tarefas frequentes.
 
