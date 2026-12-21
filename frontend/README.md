@@ -48,9 +48,9 @@ Dentro de `frontend/`:
 
 ## Estado atual
 
-Projeto base inicializado (`INF-03`, `INF-05`, `INF-09`, `INF-10`, `INF-12`, `INF-13`) com núcleo mínimo compilável, Tailwind CSS v4 aprovado, leitura tipada de `VITE_API_BASE_URL`, `Dockerfile` + `nginx.conf` para perfil `fullstack` no Docker Compose, instruções de execução local, validação no CI (`.github/workflows/ci.yml`) e infraestrutura completa de testes com Vitest, `user-event` e cobertura V8.
+Projeto base inicializado (`INF-03`, `INF-05`, `INF-09`, `INF-10`, `INF-12`, `INF-13`) com Tailwind CSS v4, leitura tipada de `VITE_API_BASE_URL`, `Dockerfile` + `nginx.conf` para perfil `fullstack` no Docker Compose, instruções de execução local, validação no CI (`.github/workflows/ci.yml`), infraestrutura de testes com Vitest, `user-event` e cobertura V8, e autenticação/proteção de rotas no cliente (`AUT-06` com `react-router-dom`, `src/auth/*`, `ProtectedRoute`, `SessionLoadingScreen`, `LoginPage`, `AccessDeniedPage` e `RoleWorkspacePage` para `/login`, `/admin`, `/profissional`, `/aluno` e `/acesso-negado`, sessão em `sessionStorage` revalidada *fail-closed* em `GET /api/v1/auth/me`, anti-open-redirect e suporte a `X-Academy-Id` multi-academia).
 
-Testes funcionais (`QUA-08`), roteamento protegido (`AUT-06`), cliente HTTP, formulários (React Hook Form + Zod) e identidade visual (`UX-01`) entrarão nos próximos tickets.
+Testes funcionais (`QUA-08`), CORS no backend (`SEG-05`), telas de negócio (`ALP-*`, `UX-*`) e formulários avançados (React Hook Form + Zod) entrarão nos próximos tickets.
 
 ## Referências
 

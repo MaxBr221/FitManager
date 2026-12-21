@@ -18,3 +18,5 @@ logging:
 fitmanager:
   auth:
     jwt-secret: ${JWT_SECRET:fitmanager-dev-local-jwt-secret-key-at-least-32-bytes}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}

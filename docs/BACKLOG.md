@@ -169,9 +169,41 @@ uma vez.
     `@RequireAcademyMember`, `AcademyScopeArgumentResolver` em
     `SecurityWebConfig` e suíte completa unitária, `@WebMvcTest` e
     Testcontainers PostgreSQL validada.)*
--   [ ] AUT-06 (P0) Proteger rotas do frontend.
--   [ ] AUT-07 (P0) Garantir que aluno acesse somente seus próprios
-    dados.
+-   [x] AUT-06 (P0) Proteger rotas do frontend. *(Concluído em
+    2026-12-21 — instalado `react-router-dom` no frontend e
+    implementada proteção declarativa de rotas (`/login`, `/admin`,
+    `/profissional`, `/aluno`, `/acesso-negado`, `/` e fallback `*`)
+    consumindo `POST /api/v1/auth/login` e `GET /api/v1/auth/me` via
+    `VITE_API_BASE_URL` (sem alterar o backend; `CORS` fica em
+    `SEG-05`). Persistência de token e `selectedAcademyId` em
+    `sessionStorage` com revalidação obrigatória *fail-closed* em
+    `/auth/me` (proteção contra race condition via `AbortController` +
+    `sessionVersionRef`), validação em runtime de `ProblemDetail` e
+    `AuthenticatedUser`, preservação da rota de origem com bloqueio
+    anti-open-redirect, seleção de academia compatível com o papel
+    (`X-Academy-Id` via `getActiveAcademyHeader` / `buildAuthHeaders`),
+    isolamento do `Administrador da Plataforma` (`ADR-0001`),
+    `LoginPage` acessível (`aria-required`/`aria-invalid`/`aria-describedby`),
+    `AccessDeniedPage` e `RoleWorkspacePage` com exibição de perfil e
+    logout. Validado: `typecheck` OK, `6` arquivos / `30/30` testes
+    Vitest (`--pool=threads --maxWorkers=2`) e `npm run build` OK.)*
+-   [x] AUT-07 (P0) Garantir que aluno acesse somente seus próprios
+    dados. *(Concluído em 2026-12-21 — auditados os 20 controllers do
+    backend sem brechas encontradas; criada a suíte transversal
+    `StudentDataIsolationIntegrationTest` (`@IntegrationTest` com JWT
+    real e PostgreSQL 16 Testcontainers, sem alterar produção nem
+    migrations) cobrindo matriz aluno A × aluno B na mesma academia
+    (e personalizado de academia Beta) com dados reais de A e B:
+    `/auth/me`, `/students/me` (sem `observations`, ignorando
+    `?studentId`), spoofing `X-Academy-Id` (`403`),
+    `/students/me/workout-plan` (sem `academyId`), catálogo de
+    exercícios (`404` para personalizado estrangeiro), sessões
+    ativa/concluída/exercícios/séries (`404` e integridade de linhas e
+    valores no banco), mistura de IDs (`sessionA + exB/setB` `404`),
+    histórico/frequência/evolução (inclusão positiva de A + exclusão
+    de B) e `403` em todas as rotas profissionais e administrativas
+    (incl. `prescribed-exercises`). Validado:
+    `StudentDataIsolationIntegrationTest` `1/1` (`BUILD SUCCESS`).)*
 -   [ ] AUT-08 (P0) Garantir que profissional acesse somente dados das
     academias às quais está vinculado.
 -   [ ] AUT-09 (P0) Implementar ativação/desativação de contas.
@@ -941,7 +973,22 @@ uma vez.
 -   [ ] SEG-02 (P0) Validar propriedade de cada recurso acessado.
 -   [ ] SEG-03 (P0) Validar entradas e limitar dados recebidos.
 -   [ ] SEG-04 (P0) Não expor segredos no repositório.
--   [ ] SEG-05 (P0) Configurar CORS para origens necessárias.
+-   [x] SEG-05 (P0) Configurar CORS para origens necessárias. *(Concluído em
+    2026-12-21 — adicionada configuração *fail-closed* de CORS em
+    `CorsProperties` (`fitmanager.cors.allowed-origins` /
+    `CORS_ALLOWED_ORIGINS`, vazio na base `application.yml` e default
+    `http://localhost:5173` em `application-dev.yml`) e
+    `SecurityConfig` (`CorsConfigurationSource` restrita a `/api/v1/**`,
+    métodos `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`OPTIONS`, headers
+    `Authorization`/`Content-Type`/`Accept`/`X-Academy-Id`/`X-Request-Id`
+    reutilizando `RequestLoggingFilter.REQUEST_ID_HEADER`, headers
+    expostos `Location`/`X-Request-Id`, `allowCredentials = false` e
+    `maxAge = 3600s`). Rejeita wildcard `*`, esquemas fora de
+    `http`/`https`, `userinfo`, path, query, fragment, portas inválidas
+    e normaliza portas padrão (`:80`/`:443`) sem ecoar `rawOrigin` em
+    mensagens de erro. Validado: `7/7` (`CorsPropertiesTest`,
+    `CorsIntegrationTest`, `CorsFailClosedIntegrationTest` e
+    `AuthorizationIntegrationTest`, `BUILD SUCCESS`).)*
 -   [ ] SEG-06 (P0) Evitar dados pessoais/sensíveis em logs.
 -   [ ] SEG-07 (P1) Definir política de privacidade e tratamento de
     dados.
