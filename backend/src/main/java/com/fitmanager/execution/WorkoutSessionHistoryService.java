@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -95,48 +94,20 @@ public class WorkoutSessionHistoryService {
         }
 
         List<UUID> sessionIds = sessions.stream().map(WorkoutSession::getId).toList();
-        List<ExecutedExercise> exercises =
-                executedExerciseRepository.findAllByWorkoutSessionIdInAndAcademyId(
-                        sessionIds, academyId);
-        Map<UUID, List<ExecutedExercise>> exercisesBySessionId =
-                exercises.stream()
-                        .collect(Collectors.groupingBy(ExecutedExercise::getWorkoutSessionId));
-
-        Map<UUID, List<ExecutedSet>> setsByExerciseId;
-        if (exercises.isEmpty()) {
-            setsByExerciseId = Map.of();
-        } else {
-            List<UUID> exerciseIds = exercises.stream().map(ExecutedExercise::getId).toList();
-            setsByExerciseId =
-                    executedSetRepository
-                            .findAllByExecutedExerciseIdInAndAcademyId(exerciseIds, academyId)
-                            .stream()
-                            .collect(Collectors.groupingBy(ExecutedSet::getExecutedExerciseId));
-        }
+        Map<UUID, WorkoutSessionSummaryResponse> summariesBySessionId =
+                WorkoutSessionSummaryBatchLoader.loadBySessionIds(
+                        sessionIds,
+                        academyId,
+                        executedExerciseRepository,
+                        executedSetRepository);
 
         List<WorkoutSessionHistoryItemResponse> items =
                 sessions.stream()
                         .map(
-                                session -> {
-                                    List<ExecutedExerciseResponse> exerciseResponses =
-                                            exercisesBySessionId
-                                                    .getOrDefault(session.getId(), List.of())
-                                                    .stream()
-                                                    .map(
-                                                            ex ->
-                                                                    ExecutedExerciseResponse.from(
-                                                                            ex,
-                                                                            setsByExerciseId
-                                                                                    .getOrDefault(
-                                                                                            ex
-                                                                                                    .getId(),
-                                                                                            List
-                                                                                                    .of())))
-                                                    .toList();
-                                    return WorkoutSessionHistoryItemResponse.from(
-                                            session,
-                                            WorkoutSessionSummaryResponse.from(exerciseResponses));
-                                })
+                                session ->
+                                        WorkoutSessionHistoryItemResponse.from(
+                                                session,
+                                                summariesBySessionId.get(session.getId())))
                         .toList();
         return WorkoutSessionHistoryPageResponse.from(pageResult, items);
     }

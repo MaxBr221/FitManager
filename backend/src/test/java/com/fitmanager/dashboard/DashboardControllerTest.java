@@ -19,6 +19,8 @@ import com.fitmanager.execution.WorkoutPlanReviewPageResponse;
 import com.fitmanager.execution.WorkoutPlanReviewQuery;
 import com.fitmanager.execution.WorkoutPlanReviewReason;
 import com.fitmanager.execution.WorkoutPlanReviewService;
+import com.fitmanager.execution.WorkoutSessionStatus;
+import com.fitmanager.execution.WorkoutSessionSummaryResponse;
 import com.fitmanager.identity.User;
 import com.fitmanager.identity.UserAcademyMembership;
 import com.fitmanager.identity.UserStatus;
@@ -33,6 +35,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -72,6 +75,10 @@ class DashboardControllerTest {
 
     @MockitoBean private WorkoutPlanReviewService workoutPlanReviewService;
 
+    @MockitoBean private DashboardRecentActivityService dashboardRecentActivityService;
+
+    @MockitoBean private DashboardQuickActionsService dashboardQuickActionsService;
+
     @MockitoBean private JwtDecoder jwtDecoder;
 
     @MockitoBean private JwtToAuthenticatedUserConverter jwtToAuthenticatedUserConverter;
@@ -83,6 +90,10 @@ class DashboardControllerTest {
         mockMvc.perform(get("/api/v1/dashboard/students-overview"))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/dashboard/pending-reviews"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/dashboard/recent-activity"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/dashboard/quick-actions"))
                 .andExpect(status().isUnauthorized());
 
         Authentication adminAuth = platformAdminAuth();
@@ -98,9 +109,20 @@ class DashboardControllerTest {
                             get("/api/v1/dashboard/pending-reviews")
                                     .with(authentication(disallowed)))
                     .andExpect(status().isForbidden());
+            mockMvc.perform(
+                            get("/api/v1/dashboard/recent-activity")
+                                    .with(authentication(disallowed)))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(
+                            get("/api/v1/dashboard/quick-actions").with(authentication(disallowed)))
+                    .andExpect(status().isForbidden());
         }
         verifyNoInteractions(
-                dashboardSummaryService, dashboardStudentsService, workoutPlanReviewService);
+                dashboardSummaryService,
+                dashboardStudentsService,
+                workoutPlanReviewService,
+                dashboardRecentActivityService,
+                dashboardQuickActionsService);
     }
 
     @Test
@@ -346,6 +368,214 @@ class DashboardControllerTest {
         }
         verify(workoutPlanReviewService).listAlerts(alphaProScope, defaultReviewsQuery);
         verify(workoutPlanReviewService).listAlerts(alphaProScope, filteredReviewsQuery);
+    }
+
+    @Test
+    void handlesRecentActivityDefaultsFiltersHeadersAndValidation() throws Exception {
+        Academy alpha = Academy.create("Academia Alpha");
+        Academy beta = Academy.create("Academia Beta");
+        Authentication multi = multiAcademyAuth(alpha, beta);
+        AcademyScope alphaProScope =
+                new AcademyScope(alpha.getId(), Set.of(MembershipRole.PROFESSIONAL));
+
+        mockMvc.perform(get("/api/v1/dashboard/recent-activity").with(authentication(multi)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        mockMvc.perform(
+                        get("/api/v1/dashboard/recent-activity")
+                                .with(authentication(multi))
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        "invalid-uuid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        mockMvc.perform(
+                        get("/api/v1/dashboard/recent-activity")
+                                .with(authentication(multi))
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        beta.getId().toString()))
+                .andExpect(status().isForbidden());
+
+        UUID sessionId = UUID.fromString("10000000-0000-4000-8000-000000000010");
+        UUID studentId = UUID.fromString("20000000-0000-4000-8000-000000000020");
+        DashboardRecentActivityItemResponse item =
+                new DashboardRecentActivityItemResponse(
+                        sessionId,
+                        studentId,
+                        "Ana",
+                        null,
+                        null,
+                        WorkoutSessionStatus.COMPLETED,
+                        FIXED_NOW.minusSeconds(3600),
+                        FIXED_NOW.minusSeconds(1800),
+                        null,
+                        new WorkoutSessionSummaryResponse(0, 0, 0, 1, 2, null));
+        DashboardRecentActivityQuery defaults = DashboardRecentActivityQuery.defaults();
+        when(dashboardRecentActivityService.list(alphaProScope, defaults))
+                .thenReturn(
+                        new DashboardRecentActivityResponse(
+                                7, FIXED_NOW.minusSeconds(604800), 10, List.of(item)));
+
+        MvcResult result =
+                mockMvc.perform(
+                                get("/api/v1/dashboard/recent-activity")
+                                        .with(authentication(multi))
+                                        .header(
+                                                SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                                alpha.getId().toString()))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.daysWindow").value(7))
+                        .andExpect(
+                                jsonPath("$.cutoffAt")
+                                        .value(FIXED_NOW.minusSeconds(604800).toString()))
+                        .andExpect(jsonPath("$.limit").value(10))
+                        .andExpect(jsonPath("$.items[0].sessionId").value(sessionId.toString()))
+                        .andExpect(jsonPath("$.items[0].studentName").value("Ana"))
+                        .andExpect(jsonPath("$.items[0].workoutPlanId").value(Matchers.nullValue()))
+                        .andExpect(
+                                jsonPath("$.items[0].workoutPlanTitle").value(Matchers.nullValue()))
+                        .andExpect(jsonPath("$.items[0].status").value("COMPLETED"))
+                        .andExpect(
+                                jsonPath("$.items[0].startedAt")
+                                        .value(FIXED_NOW.minusSeconds(3600).toString()))
+                        .andExpect(
+                                jsonPath("$.items[0].completedAt")
+                                        .value(FIXED_NOW.minusSeconds(1800).toString()))
+                        .andExpect(jsonPath("$.items[0].cancelledAt").value(Matchers.nullValue()))
+                        .andExpect(jsonPath("$.items[0].summary.completedSetsCount").value(2))
+                        .andExpect(
+                                jsonPath("$.items[0].summary.totalVolumeKg")
+                                        .value(Matchers.nullValue()))
+                        .andReturn();
+        assertThat(result.getResponse().getContentAsString()).doesNotContain("academyId");
+
+        DashboardRecentActivityQuery filtered =
+                new DashboardRecentActivityQuery(WorkoutSessionStatus.IN_PROGRESS, 30, 5);
+        when(dashboardRecentActivityService.list(alphaProScope, filtered))
+                .thenReturn(
+                        new DashboardRecentActivityResponse(
+                                30, FIXED_NOW.minusSeconds(2592000), 5, List.of()));
+        mockMvc.perform(
+                        get("/api/v1/dashboard/recent-activity")
+                                .with(authentication(multi))
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        alpha.getId().toString())
+                                .param("status", "IN_PROGRESS")
+                                .param("days", "30")
+                                .param("limit", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.daysWindow").value(30))
+                .andExpect(jsonPath("$.limit").value(5));
+
+        for (String[] params :
+                List.of(
+                        new String[] {"status", "UNKNOWN"},
+                        new String[] {"days", "0"},
+                        new String[] {"days", "91"},
+                        new String[] {"days", "abc"},
+                        new String[] {"limit", "0"},
+                        new String[] {"limit", "51"},
+                        new String[] {"limit", "abc"})) {
+            mockMvc.perform(
+                            get("/api/v1/dashboard/recent-activity")
+                                    .with(authentication(multi))
+                                    .header(
+                                            SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                            alpha.getId().toString())
+                                    .param(params[0], params[1]))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(
+                            content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        }
+
+        verify(dashboardRecentActivityService).list(alphaProScope, defaults);
+        verify(dashboardRecentActivityService).list(alphaProScope, filtered);
+    }
+
+    @Test
+    void handlesQuickActionsHeadersAndContract() throws Exception {
+        Academy alpha = Academy.create("Academia Alpha");
+        Academy beta = Academy.create("Academia Beta");
+        Authentication multi = multiAcademyAuth(alpha, beta);
+        AcademyScope alphaProScope =
+                new AcademyScope(alpha.getId(), Set.of(MembershipRole.PROFESSIONAL));
+
+        mockMvc.perform(get("/api/v1/dashboard/quick-actions").with(authentication(multi)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        mockMvc.perform(
+                        get("/api/v1/dashboard/quick-actions")
+                                .with(authentication(multi))
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        "invalid-uuid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        mockMvc.perform(
+                        get("/api/v1/dashboard/quick-actions")
+                                .with(authentication(multi))
+                                .header(
+                                        SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                        beta.getId().toString()))
+                .andExpect(status().isForbidden());
+
+        when(dashboardQuickActionsService.list(alphaProScope))
+                .thenReturn(
+                        new DashboardQuickActionsResponse(
+                                FIXED_NOW,
+                                List.of(
+                                        new DashboardQuickActionItemResponse(
+                                                DashboardQuickActionId.CREATE_STUDENT,
+                                                "Cadastrar aluno",
+                                                "Pré-cadastra um novo aluno na academia.",
+                                                "POST",
+                                                "/api/v1/students",
+                                                true,
+                                                null),
+                                        new DashboardQuickActionItemResponse(
+                                                DashboardQuickActionId.REVIEW_PENDING_PLANS,
+                                                "Revisar fichas pendentes",
+                                                "Exibe fichas com alerta de revisão.",
+                                                "GET",
+                                                "/api/v1/dashboard/pending-reviews",
+                                                true,
+                                                3L))));
+
+        MvcResult result =
+                mockMvc.perform(
+                                get("/api/v1/dashboard/quick-actions")
+                                        .with(authentication(multi))
+                                        .header(
+                                                SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                                                alpha.getId().toString()))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.generatedAt").value(FIXED_NOW.toString()))
+                        .andExpect(jsonPath("$.items.length()").value(2))
+                        .andExpect(jsonPath("$.items[0].id").value("CREATE_STUDENT"))
+                        .andExpect(jsonPath("$.items[0].label").value("Cadastrar aluno"))
+                        .andExpect(
+                                jsonPath("$.items[0].description")
+                                        .value("Pré-cadastra um novo aluno na academia."))
+                        .andExpect(jsonPath("$.items[0].apiMethod").value("POST"))
+                        .andExpect(jsonPath("$.items[0].apiPath").value("/api/v1/students"))
+                        .andExpect(jsonPath("$.items[0].enabled").value(true))
+                        .andExpect(jsonPath("$.items[0].badgeCount").value(Matchers.nullValue()))
+                        .andExpect(jsonPath("$.items[1].id").value("REVIEW_PENDING_PLANS"))
+                        .andExpect(jsonPath("$.items[1].label").value("Revisar fichas pendentes"))
+                        .andExpect(
+                                jsonPath("$.items[1].description")
+                                        .value("Exibe fichas com alerta de revisão."))
+                        .andExpect(jsonPath("$.items[1].apiMethod").value("GET"))
+                        .andExpect(
+                                jsonPath("$.items[1].apiPath")
+                                        .value("/api/v1/dashboard/pending-reviews"))
+                        .andExpect(jsonPath("$.items[1].enabled").value(true))
+                        .andExpect(jsonPath("$.items[1].badgeCount").value(3))
+                        .andReturn();
+        assertThat(result.getResponse().getContentAsString()).doesNotContain("academyId");
+        verify(dashboardQuickActionsService).list(alphaProScope);
     }
 
     private static Authentication platformAdminAuth() {

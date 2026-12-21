@@ -5,6 +5,7 @@ import com.fitmanager.execution.WorkoutPlanReviewPageResponse;
 import com.fitmanager.execution.WorkoutPlanReviewQuery;
 import com.fitmanager.execution.WorkoutPlanReviewReason;
 import com.fitmanager.execution.WorkoutPlanReviewService;
+import com.fitmanager.execution.WorkoutSessionStatus;
 import com.fitmanager.security.RequireAcademyProfessional;
 import com.fitmanager.security.SecurityAuthorizationService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,7 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Endpoints do painel operacional do profissional no escopo autenticado da academia (DSH-01,
- * DSH-02, DSH-03).
+ * DSH-02, DSH-03, DSH-04, DSH-05).
  */
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -46,11 +47,15 @@ public class DashboardController {
     private final DashboardSummaryService dashboardSummaryService;
     private final DashboardStudentsService dashboardStudentsService;
     private final WorkoutPlanReviewService workoutPlanReviewService;
+    private final DashboardRecentActivityService dashboardRecentActivityService;
+    private final DashboardQuickActionsService dashboardQuickActionsService;
 
     public DashboardController(
             DashboardSummaryService dashboardSummaryService,
             DashboardStudentsService dashboardStudentsService,
-            WorkoutPlanReviewService workoutPlanReviewService) {
+            WorkoutPlanReviewService workoutPlanReviewService,
+            DashboardRecentActivityService dashboardRecentActivityService,
+            DashboardQuickActionsService dashboardQuickActionsService) {
         this.dashboardSummaryService =
                 Objects.requireNonNull(
                         dashboardSummaryService, "dashboardSummaryService não pode ser nulo.");
@@ -60,6 +65,14 @@ public class DashboardController {
         this.workoutPlanReviewService =
                 Objects.requireNonNull(
                         workoutPlanReviewService, "workoutPlanReviewService não pode ser nulo.");
+        this.dashboardRecentActivityService =
+                Objects.requireNonNull(
+                        dashboardRecentActivityService,
+                        "dashboardRecentActivityService não pode ser nulo.");
+        this.dashboardQuickActionsService =
+                Objects.requireNonNull(
+                        dashboardQuickActionsService,
+                        "dashboardQuickActionsService não pode ser nulo.");
     }
 
     @GetMapping("/summary")
@@ -238,5 +251,134 @@ public class DashboardController {
                     int limit) {
         return workoutPlanReviewService.listAlerts(
                 academyScope, WorkoutPlanReviewQuery.defaultPreview(reason, limit));
+    }
+
+    @GetMapping("/recent-activity")
+    @RequireAcademyProfessional
+    @Operation(
+            summary = "Listar atividade recente de sessões de treino dos alunos da academia",
+            description =
+                    "Retorna as sessões mais recentes (startedAt DESC, id DESC) dentro da janela"
+                            + " em dias informada, com resumo planejado vs realizado de cada"
+                            + " sessão.",
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                            required = false,
+                            description =
+                                    "UUID da academia quando o profissional possui múltiplos"
+                                            + " vínculos ativos."))
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Feed de atividade recente retornado."),
+        @ApiResponse(
+                responseCode = "400",
+                description = "Parâmetros de filtro/janela/limite ou cabeçalho X-Academy-Id inválidos.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token Bearer ausente, inválido ou usuário inativo.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description =
+                        "Acesso restrito a profissional ativo na academia selecionada ou academia"
+                                + " desativada.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description = "Contexto multi-academia ambíguo sem X-Academy-Id.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public DashboardRecentActivityResponse listRecentActivity(
+            @Parameter(hidden = true) AcademyScope academyScope,
+            @Parameter(description = "Filtra pelo estado da sessão.")
+                    @RequestParam(required = false)
+                    WorkoutSessionStatus status,
+            @Parameter(
+                            description =
+                                    "Janela de dias para atividade recente ("
+                                            + DashboardRecentActivityQuery.MIN_DAYS
+                                            + " a "
+                                            + DashboardRecentActivityQuery.MAX_DAYS
+                                            + ").")
+                    @RequestParam(defaultValue = "" + DashboardRecentActivityQuery.DEFAULT_DAYS)
+                    @Min(
+                            value = DashboardRecentActivityQuery.MIN_DAYS,
+                            message =
+                                    "A janela de dias deve ser no mínimo "
+                                            + DashboardRecentActivityQuery.MIN_DAYS
+                                            + ".")
+                    @Max(
+                            value = DashboardRecentActivityQuery.MAX_DAYS,
+                            message =
+                                    "A janela de dias deve ser no máximo "
+                                            + DashboardRecentActivityQuery.MAX_DAYS
+                                            + ".")
+                    int days,
+            @Parameter(
+                            description =
+                                    "Quantidade máxima de sessões ("
+                                            + DashboardRecentActivityQuery.MIN_LIMIT
+                                            + " a "
+                                            + DashboardRecentActivityQuery.MAX_LIMIT
+                                            + ").")
+                    @RequestParam(defaultValue = "" + DashboardRecentActivityQuery.DEFAULT_LIMIT)
+                    @Min(
+                            value = DashboardRecentActivityQuery.MIN_LIMIT,
+                            message =
+                                    "O limite deve ser no mínimo "
+                                            + DashboardRecentActivityQuery.MIN_LIMIT
+                                            + ".")
+                    @Max(
+                            value = DashboardRecentActivityQuery.MAX_LIMIT,
+                            message =
+                                    "O limite deve ser no máximo "
+                                            + DashboardRecentActivityQuery.MAX_LIMIT
+                                            + ".")
+                    int limit) {
+        return dashboardRecentActivityService.list(
+                academyScope, new DashboardRecentActivityQuery(status, days, limit));
+    }
+
+    @GetMapping("/quick-actions")
+    @RequireAcademyProfessional
+    @Operation(
+            summary = "Listar atalhos para tarefas frequentes do profissional",
+            description =
+                    "Retorna catálogo determinístico de atalhos operacionais da academia com"
+                            + " contadores atualizados para acompanhamento e pendências.",
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                            required = false,
+                            description =
+                                    "UUID da academia quando o profissional possui múltiplos"
+                                            + " vínculos ativos."))
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Atalhos rápidos retornados."),
+        @ApiResponse(
+                responseCode = "400",
+                description = "Cabeçalho X-Academy-Id inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token Bearer ausente, inválido ou usuário inativo.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description =
+                        "Acesso restrito a profissional ativo na academia selecionada ou academia"
+                                + " desativada.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description = "Contexto multi-academia ambíguo sem X-Academy-Id.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public DashboardQuickActionsResponse listQuickActions(
+            @Parameter(hidden = true) AcademyScope academyScope) {
+        return dashboardQuickActionsService.list(academyScope);
     }
 }

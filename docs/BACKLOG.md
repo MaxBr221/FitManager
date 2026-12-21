@@ -859,8 +859,39 @@ uma vez.
     (`UUID::toString`). Validado: `375/376` na suíte completa + `7/7`
     no reteste de `AdminExerciseIntegrationTest` após queda transitória
     do Testcontainers.)*
--   [ ] DSH-04 (P1) Exibir atividade recente dos alunos.
--   [ ] DSH-05 (P1) Criar atalhos para tarefas frequentes.
+-   [x] DSH-04 (P1) Exibir atividade recente dos alunos. *(Concluído em
+    2026-12-21 — novo endpoint somente leitura
+    `GET /api/v1/dashboard/recent-activity`
+    (`@RequireAcademyProfessional`), listando sessões recentes
+    (`COMPLETED`, `IN_PROGRESS` e `CANCELLED`, filtro opcional
+    `status`, janela `days` padrão `7` faixa `1..90`, `limit` padrão
+    `10` faixa `1..50`) ordenadas por `startedAt DESC, id DESC`,
+    preservando sessões históricas de alunos desativados e fichas
+    avulsas (`null`), aproveitando `idx_workout_sessions_academy_started`
+    (`V13`, sem nova migration) e sem expor `academyId`. Extraído
+    `WorkoutSessionSummaryBatchLoader` em `com.fitmanager.execution`
+    para carregamento em lote de resumos planejado vs realizado sem
+    N+1, compartilhado com `WorkoutSessionHistoryService`. Sem alterar
+    `GET /api/v1/dashboard/summary`. Validado: `380/381` na suíte
+    completa (`0` falhas, `1` erro no fixture `IN_PROGRESS` duplicado
+    recém-adicionado em `DashboardRecentActivityIntegrationTest`) +
+    `1/1` no reteste de `DashboardRecentActivityIntegrationTest` após
+    ajustar o par de desempate para `CANCELLED`.)*
+-   [x] DSH-05 (P1) Criar atalhos para tarefas frequentes. *(Concluído em
+    2026-12-21 — novo endpoint somente leitura
+    `GET /api/v1/dashboard/quick-actions`
+    (`@RequireAcademyProfessional`), retornando `generatedAt` (UTC) e
+    catálogo determinístico de 6 atalhos operacionais
+    (`CREATE_STUDENT`, `CREATE_CUSTOM_EXERCISE`,
+    `VIEW_PENDING_ACTIVATIONS`, `VIEW_STUDENTS_WITHOUT_PLAN`,
+    `REVIEW_PENDING_PLANS`, `VIEW_RECENT_ACTIVITY`) com `id`, `label`,
+    `description`, `apiMethod`, `apiPath`, `enabled` e `badgeCount`
+    (`null` para criações, contadores reais para acompanhamento/pendências)
+    sem expor `academyId`, sem alterar `/summary` nem o frontend e sem
+    nova migration. Reutiliza `DashboardSummaryService`,
+    `DashboardStudentsService` e `countRecentSessions` em
+    `DashboardRecentActivityQueryRepository` (`V13`). Validado com suíte
+    completa: `386` testes passando, `0` falhas, `0` erros.)*
 
 ## 11. Notificações (NOT)
 
