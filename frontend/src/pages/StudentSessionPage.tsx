@@ -1,12 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, isAbortError } from '../auth/api.ts';
 import { useAuth } from '../auth/AuthContext.tsx';
 import { getMembershipsForRole, ROUTES } from '../auth/authorization.ts';
+import { ExerciseSetsEditor } from '../components/ExerciseSetsEditor.tsx';
 import { ExerciseVideoEmbed } from '../components/ExerciseVideoEmbed.tsx';
 import {
+  addExecutedSet,
+  cancelWorkoutSession,
+  completeWorkoutSession,
+  deleteExecutedSet,
   fetchCurrentWorkoutPlanDayExercises,
   fetchWorkoutSessionById,
+  updateExecutedExercise,
+  updateExecutedSet,
 } from '../student/api.ts';
 import {
   formatDateTime,
@@ -17,9 +24,13 @@ import {
   getSessionStatusMeta,
 } from '../student/format.ts';
 import type {
+  ExecutedExerciseStatus,
   ExerciseSummary,
+  SaveExecutedSetPayload,
   WorkoutSessionDetailResponse,
 } from '../student/types.ts';
+
+const MAX_SESSION_NOTES_LENGTH = 500;
 
 interface SessionViewState {
   academyId: string;
@@ -54,7 +65,34 @@ export function StudentSessionPage() {
 
   const [viewState, setViewState] = useState<SessionViewState | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [busyExerciseId, setBusyExerciseId] = useState<string | null>(null);
+  const [isClosingSession, setIsClosingSession] = useState(false);
+  const [confirmCloseAction, setConfirmCloseAction] = useState<
+    'complete' | 'cancel' | null
+  >(null);
+  const [closingNotes, setClosingNotes] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const mutationControllerRef = useRef<AbortController | null>(null);
+  const contextVersionRef = useRef(0);
+
+  useEffect(() => {
+    contextVersionRef.current += 1;
+    mutationControllerRef.current?.abort();
+    mutationControllerRef.current = null;
+    setBusyExerciseId(null);
+    setIsClosingSession(false);
+    setConfirmCloseAction(null);
+    setClosingNotes('');
+    setActionError(null);
+    setRefreshError(null);
+    return () => {
+      contextVersionRef.current += 1;
+      mutationControllerRef.current?.abort();
+      mutationControllerRef.current = null;
+    };
+  }, [activeAcademyId, sessionId]);
 
   useEffect(() => {
     if (activeAcademyId && activeAcademyId !== selectedAcademyId) {
@@ -162,8 +200,196 @@ export function StudentSessionPage() {
   }
 
   function handleRetry() {
+    setActionError(null);
+    setRefreshError(null);
     setViewState(null);
     setReloadKey((current) => current + 1);
+  }
+
+  async function handleUpdateExerciseStatus(
+    executedExerciseId: string,
+    nextStatus: ExecutedExerciseStatus,
+  ) {
+    if (!accessToken || !activeAcademyId || !sessionId || isClosingSession) {
+      return;
+    }
+    setActionError(null);
+    try {
+      await runSetMutation(executedExerciseId, (signal) =>
+        updateExecutedExercise(
+          { accessToken, academyId: activeAcademyId, signal },
+          sessionId,
+          executedExerciseId,
+          { status: nextStatus },
+        ),
+      );
+    } catch (error: unknown) {
+      setActionError(
+        error instanceof ApiError
+          ? error.message
+          : 'Não foi possível atualizar o status do exercício.',
+      );
+    }
+  }
+
+  async function handleCloseSession(action: 'complete' | 'cancel') {
+    if (
+      !accessToken ||
+      !activeAcademyId ||
+      !sessionId ||
+      isClosingSession ||
+      busyExerciseId !== null
+    ) {
+      return;
+    }
+    const trimmedNotes = closingNotes.trim();
+    if (trimmedNotes.length > MAX_SESSION_NOTES_LENGTH) {
+      setActionError(
+        `Observações da sessão devem ter no máximo ${MAX_SESSION_NOTES_LENGTH} caracteres.`,
+      );
+      return;
+    }
+
+    mutationControllerRef.current?.abort();
+    const controller = new AbortController();
+    mutationControllerRef.current = controller;
+    const version = contextVersionRef.current;
+
+    setIsClosingSession(true);
+    setActionError(null);
+    setRefreshError(null);
+    try {
+      const payload = trimmedNotes ? { notes: trimmedNotes } : {};
+      const updated =
+        action === 'complete'
+          ? await completeWorkoutSession(
+              { accessToken, academyId: activeAcademyId, signal: controller.signal },
+              sessionId,
+              payload,
+            )
+          : await cancelWorkoutSession(
+              { accessToken, academyId: activeAcademyId, signal: controller.signal },
+              sessionId,
+              payload,
+            );
+      if (controller.signal.aborted || contextVersionRef.current !== version) {
+        return;
+      }
+      setConfirmCloseAction(null);
+      setClosingNotes('');
+      setViewState((prev) =>
+        prev &&
+        prev.academyId === activeAcademyId &&
+        prev.sessionId === sessionId
+          ? { ...prev, session: updated }
+          : prev,
+      );
+    } catch (error: unknown) {
+      if (
+        controller.signal.aborted ||
+        contextVersionRef.current !== version ||
+        isAbortError(error)
+      ) {
+        return;
+      }
+      if (error instanceof ApiError && error.status === 401) {
+        clearSession();
+        navigate(ROUTES.login, { replace: true });
+        return;
+      }
+      setActionError(
+        error instanceof ApiError
+          ? error.message
+          : 'Não foi possível encerrar a sessão.',
+      );
+    } finally {
+      if (
+        contextVersionRef.current === version &&
+        mutationControllerRef.current === controller
+      ) {
+        mutationControllerRef.current = null;
+        setIsClosingSession(false);
+      }
+    }
+  }
+
+  async function runSetMutation(
+    executedExerciseId: string,
+    operation: (signal: AbortSignal) => Promise<unknown>,
+  ) {
+    if (!accessToken || !activeAcademyId || !sessionId) {
+      return;
+    }
+    mutationControllerRef.current?.abort();
+    const controller = new AbortController();
+    mutationControllerRef.current = controller;
+    const version = contextVersionRef.current;
+
+    setBusyExerciseId(executedExerciseId);
+    setRefreshError(null);
+    try {
+      await operation(controller.signal);
+    } catch (error: unknown) {
+      if (
+        controller.signal.aborted ||
+        contextVersionRef.current !== version ||
+        isAbortError(error)
+      ) {
+        return;
+      }
+      if (error instanceof ApiError && error.status === 401) {
+        clearSession();
+        navigate(ROUTES.login, { replace: true });
+        return;
+      }
+      throw error;
+    }
+
+    if (controller.signal.aborted || contextVersionRef.current !== version) {
+      return;
+    }
+
+    try {
+      const updated = await fetchWorkoutSessionById(
+        { accessToken, academyId: activeAcademyId, signal: controller.signal },
+        sessionId,
+      );
+      if (controller.signal.aborted || contextVersionRef.current !== version) {
+        return;
+      }
+      setViewState((prev) =>
+        prev &&
+        prev.academyId === activeAcademyId &&
+        prev.sessionId === sessionId
+          ? { ...prev, session: updated }
+          : prev,
+      );
+    } catch (error: unknown) {
+      if (
+        controller.signal.aborted ||
+        contextVersionRef.current !== version ||
+        isAbortError(error)
+      ) {
+        return;
+      }
+      if (error instanceof ApiError && error.status === 401) {
+        clearSession();
+        navigate(ROUTES.login, { replace: true });
+        return;
+      }
+      // A mutação já foi persistida; alerta separado evita novo POST duplicado no formulário.
+      setRefreshError(
+        'Alteração salva, mas não foi possível atualizar os totais agora.',
+      );
+    } finally {
+      if (
+        contextVersionRef.current === version &&
+        mutationControllerRef.current === controller
+      ) {
+        mutationControllerRef.current = null;
+        setBusyExerciseId(null);
+      }
+    }
   }
 
   const currentView =
@@ -244,6 +470,38 @@ export function StudentSessionPage() {
       </header>
 
       <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+        {refreshError && (
+          <div
+            role="alert"
+            className="flex flex-col items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <span>{refreshError}</span>
+            <button
+              type="button"
+              onClick={handleRetry}
+              className="shrink-0 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+            >
+              Atualizar sessão
+            </button>
+          </div>
+        )}
+
+        {actionError && (
+          <div
+            role="alert"
+            className="flex flex-col items-start gap-2 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <span>{actionError}</span>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              className="shrink-0 rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+            >
+              Fechar
+            </button>
+          </div>
+        )}
+
         {isLoading && !currentView && (
           <div
             role="status"
@@ -291,12 +549,30 @@ export function StudentSessionPage() {
           <>
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-medium text-slate-600">
-                  Iniciada em{' '}
-                  <span className="font-semibold text-slate-900">
-                    {formatDateTime(session.startedAt)}
-                  </span>
-                </p>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium text-slate-600">
+                  <p>
+                    Iniciada em{' '}
+                    <span className="font-semibold text-slate-900">
+                      {formatDateTime(session.startedAt)}
+                    </span>
+                  </p>
+                  {session.completedAt && (
+                    <p>
+                      Concluída em{' '}
+                      <span className="font-semibold text-emerald-700">
+                        {formatDateTime(session.completedAt)}
+                      </span>
+                    </p>
+                  )}
+                  {session.cancelledAt && (
+                    <p>
+                      Cancelada em{' '}
+                      <span className="font-semibold text-slate-700">
+                        {formatDateTime(session.cancelledAt)}
+                      </span>
+                    </p>
+                  )}
+                </div>
                 {session.workoutDayId === null && (
                   <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200">
                     Sessão avulsa
@@ -345,13 +621,6 @@ export function StudentSessionPage() {
                   </dd>
                 </div>
               </dl>
-
-              {session.status === 'IN_PROGRESS' && (
-                <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
-                  O registro de séries executadas e a finalização da sessão
-                  entram nas próximas etapas (ALP-06 e ALP-07).
-                </p>
-              )}
             </section>
 
             <section aria-labelledby="session-exercises-heading" className="space-y-3">
@@ -398,11 +667,71 @@ export function StudentSessionPage() {
                               </p>
                             </div>
                           </div>
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ${itemStatus.badgeClassName}`}
-                          >
-                            {itemStatus.label}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ${itemStatus.badgeClassName}`}
+                            >
+                              {itemStatus.label}
+                            </span>
+                            {session.status === 'IN_PROGRESS' && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {item.performed.status !== 'COMPLETED' && (
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      busyExerciseId !== null ||
+                                      isClosingSession
+                                    }
+                                    onClick={() =>
+                                      void handleUpdateExerciseStatus(
+                                        item.id,
+                                        'COMPLETED',
+                                      )
+                                    }
+                                    className="rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-60"
+                                  >
+                                    Concluir exercício
+                                  </button>
+                                )}
+                                {item.performed.status !== 'SKIPPED' && (
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      busyExerciseId !== null ||
+                                      isClosingSession
+                                    }
+                                    onClick={() =>
+                                      void handleUpdateExerciseStatus(
+                                        item.id,
+                                        'SKIPPED',
+                                      )
+                                    }
+                                    className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
+                                  >
+                                    Pular
+                                  </button>
+                                )}
+                                {item.performed.status !== 'PENDING' && (
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      busyExerciseId !== null ||
+                                      isClosingSession
+                                    }
+                                    onClick={() =>
+                                      void handleUpdateExerciseStatus(
+                                        item.id,
+                                        'PENDING',
+                                      )
+                                    }
+                                    className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 transition hover:bg-amber-100 disabled:opacity-60"
+                                  >
+                                    Reabrir
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </div>
 
                         {item.prescribed && (
@@ -447,12 +776,163 @@ export function StudentSessionPage() {
                           videoUrl={catalogExercise?.videoUrl}
                           elementId={`session-video-${item.id}`}
                         />
+
+                        <ExerciseSetsEditor
+                          exerciseId={item.id}
+                          sets={item.sets}
+                          editable={session.status === 'IN_PROGRESS'}
+                          isBusy={busyExerciseId !== null || isClosingSession}
+                          onAddSet={(payload: SaveExecutedSetPayload) =>
+                            runSetMutation(item.id, (signal) =>
+                              addExecutedSet(
+                                {
+                                  accessToken: accessToken!,
+                                  academyId: activeAcademyId,
+                                  signal,
+                                },
+                                session.id,
+                                item.id,
+                                payload,
+                              ),
+                            )
+                          }
+                          onUpdateSet={(
+                            setId: string,
+                            payload: SaveExecutedSetPayload,
+                          ) =>
+                            runSetMutation(item.id, (signal) =>
+                              updateExecutedSet(
+                                {
+                                  accessToken: accessToken!,
+                                  academyId: activeAcademyId,
+                                  signal,
+                                },
+                                session.id,
+                                item.id,
+                                setId,
+                                payload,
+                              ),
+                            )
+                          }
+                          onDeleteSet={(setId: string) =>
+                            runSetMutation(item.id, (signal) =>
+                              deleteExecutedSet(
+                                {
+                                  accessToken: accessToken!,
+                                  academyId: activeAcademyId,
+                                  signal,
+                                },
+                                session.id,
+                                item.id,
+                                setId,
+                              ),
+                            )
+                          }
+                        />
                       </li>
                     );
                   })}
                 </ol>
               )}
             </section>
+
+            {session.status === 'IN_PROGRESS' && (
+              <section
+                aria-labelledby="close-session-heading"
+                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+              >
+                <h2
+                  id="close-session-heading"
+                  className="text-lg font-semibold text-slate-900"
+                >
+                  Encerrar sessão
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  Após finalizar ou cancelar, a sessão fica salva no seu
+                  histórico e não poderá mais ser editada.
+                </p>
+
+                <label
+                  htmlFor="closing-session-notes"
+                  className="mt-4 block text-xs font-medium text-slate-600"
+                >
+                  Observações finais (opcional)
+                  <textarea
+                    id="closing-session-notes"
+                    rows={2}
+                    maxLength={MAX_SESSION_NOTES_LENGTH}
+                    value={closingNotes}
+                    onChange={(event) => setClosingNotes(event.target.value)}
+                    disabled={isClosingSession}
+                    placeholder="Como foi o treino hoje? (deixe em branco para manter as observações atuais)"
+                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none disabled:bg-slate-100"
+                  />
+                </label>
+
+                {confirmCloseAction ? (
+                  <div className="mt-4 flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-sm text-amber-950">
+                      {confirmCloseAction === 'complete'
+                        ? 'Sessões finalizadas não podem mais ser editadas. Deseja finalizar agora?'
+                        : 'Deseja cancelar esta sessão? O registro ficará salvo como cancelado.'}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isClosingSession || busyExerciseId !== null}
+                        onClick={() => setConfirmCloseAction(null)}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+                      >
+                        Voltar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isClosingSession || busyExerciseId !== null}
+                        onClick={() =>
+                          void handleCloseSession(confirmCloseAction)
+                        }
+                        className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white transition disabled:opacity-60 ${
+                          confirmCloseAction === 'complete'
+                            ? 'bg-emerald-700 hover:bg-emerald-800'
+                            : 'bg-red-700 hover:bg-red-800'
+                        }`}
+                      >
+                        {isClosingSession
+                          ? 'Salvando...'
+                          : confirmCloseAction === 'complete'
+                            ? 'Confirmar finalização'
+                            : 'Confirmar cancelamento'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-4 flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      disabled={busyExerciseId !== null || isClosingSession}
+                      onClick={() => {
+                        setActionError(null);
+                        setConfirmCloseAction('complete');
+                      }}
+                      className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 focus:ring-2 focus:ring-slate-900/30 focus:outline-none disabled:opacity-60"
+                    >
+                      Finalizar sessão
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyExerciseId !== null || isClosingSession}
+                      onClick={() => {
+                        setActionError(null);
+                        setConfirmCloseAction('cancel');
+                      }}
+                      className="rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50 focus:ring-2 focus:ring-red-400/30 focus:outline-none disabled:opacity-60"
+                    >
+                      Cancelar sessão
+                    </button>
+                  </div>
+                )}
+              </section>
+            )}
           </>
         )}
       </main>

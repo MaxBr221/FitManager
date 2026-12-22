@@ -557,4 +557,41 @@ describe('App protected routing and authentication', () => {
       await screen.findByRole('heading', { name: /acesso negado/i }),
     ).toBeInTheDocument();
   });
+
+  it('navigates from /aluno to /aluno/historico and blocks professional role', async () => {
+    setAccessToken('student-jwt');
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(studentUser), { status: 200 }),
+        );
+      }
+      return Promise.resolve(
+        mockStudentDashboardResponse(input, 'Ana Aluna') ??
+          new Response(null, { status: 404 }),
+      );
+    });
+
+    const { user } = renderAt(['/aluno']);
+    await user.click(
+      await screen.findByRole('link', { name: /ver histórico completo/i }),
+    );
+    expect(
+      await screen.findByRole('heading', { name: /histórico de treinos/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('redirects professional to /acesso-negado when accessing /aluno/historico', async () => {
+    setAccessToken('pro-jwt');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(proMultiUser), { status: 200 }),
+    );
+
+    renderAt(['/aluno/historico']);
+
+    expect(
+      await screen.findByRole('heading', { name: /acesso negado/i }),
+    ).toBeInTheDocument();
+  });
 });

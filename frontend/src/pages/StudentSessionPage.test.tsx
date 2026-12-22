@@ -281,4 +281,331 @@ describe('StudentSessionPage', () => {
       fetchSpy.mock.calls.some(([url]) => String(url).endsWith('/auth/logout')),
     ).toBe(false);
   });
+
+  it('registers a set and reloads server-calculated session summary totals', async () => {
+    setAccessToken('stu-jwt');
+    let added = false;
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation((input, init) => {
+        const url = String(input);
+        if (url.endsWith('/auth/me')) return Promise.resolve(jsonResponse(singleStudent));
+        if (url.endsWith('/sets') && init?.method === 'POST') {
+          added = true;
+          return Promise.resolve(
+            jsonResponse(
+              {
+                id: 'set-1',
+                setNumber: 1,
+                performedReps: 10,
+                performedLoadKg: 60,
+                completed: true,
+                notes: null,
+                createdAt: '2026-12-22T12:05:00Z',
+                updatedAt: '2026-12-22T12:05:00Z',
+              },
+              201,
+            ),
+          );
+        }
+        if (url.endsWith('/workout-sessions/ses-1')) {
+          if (!added) {
+            return Promise.resolve(jsonResponse(sampleSession));
+          }
+          return Promise.resolve(
+            jsonResponse({
+              ...sampleSession,
+              summary: {
+                ...sampleSession.summary,
+                completedSetsCount: 1,
+                totalVolumeKg: 600,
+              },
+              exercises: [
+                {
+                  ...sampleSession.exercises[0],
+                  sets: [
+                    {
+                      id: 'set-1',
+                      setNumber: 1,
+                      performedReps: 10,
+                      performedLoadKg: 60,
+                      completed: true,
+                      notes: null,
+                      createdAt: '2026-12-22T12:05:00Z',
+                      updatedAt: '2026-12-22T12:05:00Z',
+                    },
+                  ],
+                },
+              ],
+            }),
+          );
+        }
+        return Promise.resolve(jsonResponse(samplePrescribed));
+      });
+
+    const { user } = renderSessionPage();
+    expect(await screen.findByText('Supino Reto')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/repetições/i), '10');
+    await user.type(screen.getByLabelText(/carga \(kg\)/i), '60');
+    await user.click(screen.getByRole('button', { name: /adicionar série/i }));
+
+    expect(await screen.findByText('600 kg')).toBeInTheDocument();
+    expect(screen.getByText('Série 1')).toBeInTheDocument();
+    expect(
+      fetchSpy.mock.calls.some(
+        ([url, init]) =>
+          String(url).endsWith('/workout-sessions/ses-1/exercises/ee-1/sets') &&
+          init?.method === 'POST',
+      ),
+    ).toBe(true);
+  });
+
+  it('keeps sets strictly read-only when session is COMPLETED', async () => {
+    setAccessToken('stu-jwt');
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) return Promise.resolve(jsonResponse(singleStudent));
+      if (url.endsWith('/workout-sessions/ses-1')) {
+        return Promise.resolve(
+          jsonResponse({
+            ...sampleSession,
+            status: 'COMPLETED',
+            completedAt: '2026-12-22T13:00:00Z',
+            exercises: [
+              {
+                ...sampleSession.exercises[0],
+                sets: [
+                  {
+                    id: 'set-1',
+                    setNumber: 1,
+                    performedReps: 10,
+                    performedLoadKg: 60,
+                    completed: true,
+                    notes: null,
+                    createdAt: '2026-12-22T12:05:00Z',
+                    updatedAt: '2026-12-22T12:05:00Z',
+                  },
+                ],
+              },
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse(samplePrescribed));
+    });
+
+    renderSessionPage();
+    expect(await screen.findByText('Série 1')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /adicionar série/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /editar/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('completes, skips and reopens an exercise updating status from server', async () => {
+    setAccessToken('stu-jwt');
+    let currentStatus: 'PENDING' | 'COMPLETED' | 'SKIPPED' = 'PENDING';
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) return Promise.resolve(jsonResponse(singleStudent));
+      if (url.endsWith('/exercises/ee-1') && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body)) as { status: 'PENDING' | 'COMPLETED' | 'SKIPPED' };
+        currentStatus = body.status;
+        return Promise.resolve(
+          jsonResponse({
+            ...sampleSession.exercises[0],
+            performed: {
+              ...sampleSession.exercises[0].performed,
+              status: currentStatus,
+            },
+          }),
+        );
+      }
+      if (url.endsWith('/workout-sessions/ses-1')) {
+        return Promise.resolve(
+          jsonResponse({
+            ...sampleSession,
+            exercises: [
+              {
+                ...sampleSession.exercises[0],
+                performed: {
+                  ...sampleSession.exercises[0].performed,
+                  status: currentStatus,
+                },
+              },
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse(samplePrescribed));
+    });
+
+    const { user } = renderSessionPage();
+    await user.click(
+      await screen.findByRole('button', { name: /concluir exercício/i }),
+    );
+    expect(await screen.findByText('Concluído')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /pular/i }));
+    expect(await screen.findByText('Pulado')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /reabrir/i }));
+    expect(await screen.findByText('Pendente')).toBeInTheDocument();
+  });
+
+  it('finalizes session with inline confirmation and switches immediately to read-only COMPLETED', async () => {
+    setAccessToken('stu-jwt');
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation((input, init) => {
+        const url = String(input);
+        if (url.endsWith('/auth/me')) return Promise.resolve(jsonResponse(singleStudent));
+        if (url.endsWith('/workout-sessions/ses-1/complete') && init?.method === 'PATCH') {
+          return Promise.resolve(
+            jsonResponse({
+              ...sampleSession,
+              status: 'COMPLETED',
+              completedAt: '2026-12-22T13:00:00Z',
+              notes: 'Treino excelente',
+            }),
+          );
+        }
+        if (url.endsWith('/workout-sessions/ses-1')) {
+          return Promise.resolve(jsonResponse(sampleSession));
+        }
+        return Promise.resolve(jsonResponse(samplePrescribed));
+      });
+
+    const { user } = renderSessionPage();
+    await user.type(
+      await screen.findByLabelText(/observações finais/i),
+      'Treino excelente',
+    );
+    await user.click(
+      screen.getByRole('button', { name: /finalizar sessão/i }),
+    );
+    expect(
+      screen.getByText(/sessões finalizadas não podem mais ser editadas/i),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: /confirmar finalização/i }),
+    );
+
+    expect(await screen.findByText('Concluída')).toBeInTheDocument();
+    expect(screen.getByText(/concluída em/i)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /finalizar sessão/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /concluir exercício/i }),
+    ).not.toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'http://localhost:8080/api/v1/workout-sessions/ses-1/complete',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ notes: 'Treino excelente' }),
+      }),
+    );
+  });
+
+  it('cancels session with inline confirmation and handles 422 without closing', async () => {
+    setAccessToken('stu-jwt');
+    let failOnce = true;
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) return Promise.resolve(jsonResponse(singleStudent));
+      if (url.endsWith('/workout-sessions/ses-1/cancel') && init?.method === 'PATCH') {
+        if (failOnce) {
+          failOnce = false;
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ status: 422, detail: 'Não foi possível cancelar.' }),
+              { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+            ),
+          );
+        }
+        return Promise.resolve(
+          jsonResponse({
+            ...sampleSession,
+            status: 'CANCELLED',
+            cancelledAt: '2026-12-22T13:05:00Z',
+          }),
+        );
+      }
+      if (url.endsWith('/workout-sessions/ses-1')) {
+        return Promise.resolve(jsonResponse(sampleSession));
+      }
+      return Promise.resolve(jsonResponse(samplePrescribed));
+    });
+
+    const { user } = renderSessionPage();
+    await user.type(
+      await screen.findByLabelText(/observações finais/i),
+      '   ',
+    );
+    await user.click(
+      screen.getByRole('button', { name: /cancelar sessão/i }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: /confirmar cancelamento/i }),
+    );
+
+    expect(
+      await screen.findByText('Não foi possível cancelar.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Em andamento')).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: /confirmar cancelamento/i }),
+    );
+    expect(await screen.findByText('Cancelada')).toBeInTheDocument();
+    expect(screen.getByText(/cancelada em/i)).toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'http://localhost:8080/api/v1/workout-sessions/ses-1/cancel',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({}),
+      }),
+    );
+  });
+
+  it('clears session without /logout when completing session returns 401', async () => {
+    setAccessToken('expired-jwt');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) return Promise.resolve(jsonResponse(singleStudent));
+      if (url.endsWith('/workout-sessions/ses-1/complete') && init?.method === 'PATCH') {
+        return Promise.resolve(
+          new Response(JSON.stringify({ status: 401 }), { status: 401 }),
+        );
+      }
+      if (url.endsWith('/workout-sessions/ses-1')) {
+        return Promise.resolve(jsonResponse(sampleSession));
+      }
+      return Promise.resolve(jsonResponse(samplePrescribed));
+    });
+
+    const { user } = renderSessionPage();
+    await user.click(
+      await screen.findByRole('button', { name: /finalizar sessão/i }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: /confirmar finalização/i }),
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: /tela de login/i }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(getAccessToken()).toBeNull());
+    expect(
+      fetchSpy.mock.calls.some(([url]) => String(url).endsWith('/auth/logout')),
+    ).toBe(false);
+  });
 });

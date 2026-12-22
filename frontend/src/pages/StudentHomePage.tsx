@@ -22,7 +22,6 @@ import type { StudentDashboardData } from '../student/types.ts';
 import { useStartWorkoutSession } from '../student/useStartWorkoutSession.ts';
 
 const UPCOMING_SHORTCUTS = [
-  { title: 'Histórico completo', description: 'Filtre e consulte todas as sessões.' },
   { title: 'Calendário e frequência', description: 'Acompanhe evolução e constância.' },
 ] as const;
 
@@ -442,12 +441,20 @@ export function StudentHomePage() {
               aria-labelledby="recent-heading"
               className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
             >
-              <h2
-                id="recent-heading"
-                className="text-lg font-semibold text-slate-900"
-              >
-                Atividade recente
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2
+                  id="recent-heading"
+                  className="text-lg font-semibold text-slate-900"
+                >
+                  Atividade recente
+                </h2>
+                <Link
+                  to={ROUTES.studentHistory}
+                  className="text-xs font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 transition hover:decoration-slate-900"
+                >
+                  Ver histórico completo →
+                </Link>
+              </div>
 
               <div className="mt-4">
                 {dashboard.recentSessions.error ? (
@@ -489,11 +496,19 @@ export function StudentHomePage() {
                               {formatVolumeKg(session.summary.totalVolumeKg)}
                             </p>
                           </div>
-                          <p className="text-xs font-medium text-slate-600">
-                            {session.summary.completedPrescribedExercisesCount}/
-                            {session.summary.prescribedExercisesCount}{' '}
-                            prescritos
-                          </p>
+                          <div className="flex items-center gap-3">
+                            <p className="text-xs font-medium text-slate-600">
+                              {session.summary.completedPrescribedExercisesCount}/
+                              {session.summary.prescribedExercisesCount}{' '}
+                              prescritos
+                            </p>
+                            <Link
+                              to={buildStudentSessionRoute(session.id)}
+                              className="text-xs font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900"
+                            >
+                              Detalhes →
+                            </Link>
+                          </div>
                         </li>
                       );
                     })}
@@ -550,6 +565,17 @@ export function StudentHomePage() {
                     </p>
                   </button>
                 )}
+                <Link
+                  to={ROUTES.studentHistory}
+                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+                >
+                  <p className="text-sm font-semibold text-slate-900">
+                    Histórico completo
+                  </p>
+                  <p className="mt-1.5 text-xs text-slate-600">
+                    Filtre e consulte todas as sessões.
+                  </p>
+                </Link>
                 {UPCOMING_SHORTCUTS.map((shortcut) => (
                   <div
                     key={shortcut.title}

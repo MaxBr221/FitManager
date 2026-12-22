@@ -924,10 +924,65 @@ uma vez.
     `StudentWorkoutDayPage.test.tsx` `8/8`, `StudentHomePage.test.tsx`
     `6/6`, `student/api.test.ts` `10/10`, `App.test.tsx` `17/17`) e
     `npm run build` OK (`404ms`).)*
--   [ ] ALP-06 (P0) Permitir registrar séries, repetições e carga
-    executadas.
--   [ ] ALP-07 (P0) Permitir concluir exercício e finalizar sessão.
--   [ ] ALP-08 (P0) Consultar histórico próprio de treinos.
+-   [x] ALP-06 (P0) Permitir registrar séries, repetições e carga
+    executadas. *(Concluído em 2026-12-22 — sem alterações no backend,
+    reutilizando os endpoints de `EVO-03` em `ExecutedSetController`
+    (`POST`/`PUT`/`DELETE /api/v1/workout-sessions/{sessionId}/exercises/{executedExerciseId}/sets`).
+    Adicionados `SaveExecutedSetPayload`, `addExecutedSet`,
+    `updateExecutedSet` e `deleteExecutedSet` em
+    `frontend/src/student/{types,api}.ts`, além do componente inline
+    `ExerciseSetsEditor` em `StudentSessionPage` (vírgula decimal
+    `pt-BR`, validação espelhada em `SaveExecutedSetRequest` com limite
+    `Integer.MAX_VALUE` e `0..9999,99`, ordenação defensiva por
+    `setNumber`, checkbox **Concluída**, edição inline, remoção e modo
+    somente-leitura para sessões `COMPLETED`/`CANCELLED`). Pós-mutação
+    recarrega `GET /api/v1/workout-sessions/{sessionId}` mantendo
+    `summary`/`setNumber` do backend; erro de refresh é isolado em
+    banner **Atualizar sessão** evitando `POST` duplicado; `finally`
+    protegido por `mutationControllerRef === controller` e `401` aciona
+    `clearSession()` sem `/logout`. Validado: suíte completa `13`
+    arquivos / `79/79` + reteste pós-revisão
+    `ExerciseSetsEditor.test.tsx` `3/3` e
+    `StudentSessionPage.test.tsx` `8/8` (`11/11`), `typecheck` OK e
+    `npm run build` OK (`565ms`).)*
+-   [x] ALP-07 (P0) Permitir concluir exercício e finalizar sessão.
+    *(Concluído em 2026-12-22 — sem alterações no backend, reutilizando
+    `EVO-02` e `EVO-03` (`PATCH .../exercises/{id}` e
+    `PATCH /api/v1/workout-sessions/{id}/{complete|cancel}`). Adicionados
+    `UpdateExecutedExercisePayload`, `CloseWorkoutSessionPayload`,
+    `updateExecutedExercise`, `completeWorkoutSession` e
+    `cancelWorkoutSession` em `frontend/src/student/{types,api}.ts`.
+    Em `StudentSessionPage`, adicionados botões **Concluir exercício** /
+    **Pular** / **Reabrir** por exercício (recarregando `summary` do
+    servidor) e seção **Encerrar sessão** com observações finais
+    opcionais (`MAX_SESSION_NOTES_LENGTH = 500`, omitindo `notes` quando
+    em branco para preservar o texto existente), confirmação inline para
+    **Finalizar sessão** / **Cancelar sessão** (sessões encerradas são
+    imutáveis no MVP), transição imediata para modo somente-leitura com
+    `completedAt`/`cancelledAt`, trava `busyExerciseId !== null` em
+    `handleCloseSession` e nos botões de confirmação e `401` →
+    `clearSession()` sem `/logout`. Validado: suíte completa `13`
+    arquivos / `84/84` + reteste pós-revisão `student/api.test.ts`
+    `12/12` e `StudentSessionPage.test.tsx` `12/12` (`24/24`),
+    `typecheck` OK e `npm run build` OK (`1.39s`).)*
+-   [x] ALP-08 (P0) Consultar histórico próprio de treinos. *(Concluído
+    em 2026-12-22 — sem alterações no backend, reutilizando
+    `GET /api/v1/workout-sessions` de `EVO-05`. Adicionada rota
+    protegida `ROUTES.studentHistory = '/aluno/historico'`
+    (`StudentHistoryPage`), `WorkoutSessionHistoryParams` e
+    `fetchWorkoutSessionHistory` em `frontend/src/student/api.ts`
+    (reaproveitado por `fetchRecentWorkoutSessions`), filtros de estado e
+    período UTC (`from <= to` com `aria-invalid`/`aria-describedby`),
+    botões **Aplicar filtros** / **Limpar**, paginação
+    **Anterior**/**Próxima**, links **Ver detalhes →** para
+    `/aluno/sessoes/:sessionId`, reset limpo de página/filtros via
+    `handleAcademyChange` na troca multi-academia, `AbortController` e
+    `401` → `clearSession()` sem `/logout`. Ativados os links **Histórico
+    completo**, **Ver histórico completo →** e **Detalhes →** em
+    `StudentHomePage`. Validado: `13/13` outras suítes (`87/87`) em
+    `task-5460` + `StudentHistoryPage.test.tsx` `5/5` pós-ajuste
+    (`14/14` arquivos, `92/92` testes), `typecheck` OK e
+    `npm run build` OK (`813ms`).)*
 -   [ ] ALP-09 (P1) Exibir calendário/frequência.
 -   [ ] ALP-10 (P0) Garantir experiência responsiva em celular.
 

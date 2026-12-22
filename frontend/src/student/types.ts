@@ -154,6 +154,13 @@ export interface ExecutedSetResponse {
   updatedAt: string;
 }
 
+export interface SaveExecutedSetPayload {
+  performedReps: number | null;
+  performedLoadKg: number | null;
+  completed: boolean;
+  notes: string | null;
+}
+
 export interface PrescribedSnapshotResponse {
   prescribedExerciseId: string | null;
   sets: number;
@@ -182,6 +189,15 @@ export interface ExecutedExerciseResponse {
   createdAt: string;
   updatedAt: string;
   sets: ExecutedSetResponse[];
+}
+
+export interface UpdateExecutedExercisePayload {
+  status?: ExecutedExerciseStatus;
+  notes?: string | null;
+}
+
+export interface CloseWorkoutSessionPayload {
+  notes?: string | null;
 }
 
 export interface WorkoutSessionDetailResponse extends WorkoutSessionResponse {

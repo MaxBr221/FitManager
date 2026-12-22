@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../auth/api.ts';
 import {
+  addExecutedSet,
+  cancelWorkoutSession,
+  completeWorkoutSession,
+  deleteExecutedSet,
   fetchActiveWorkoutSession,
   fetchCurrentWorkoutPlan,
   fetchCurrentWorkoutPlanDayExercises,
@@ -10,7 +14,10 @@ import {
   fetchStudentProfile,
   fetchWorkoutFrequency,
   fetchWorkoutSessionById,
+  fetchWorkoutSessionHistory,
   startWorkoutSession,
+  updateExecutedExercise,
+  updateExecutedSet,
 } from './api.ts';
 import type {
   StudentSelfResponse,
@@ -347,6 +354,217 @@ describe('student API client', () => {
     await expect(fetchWorkoutSessionById(ctx, 'missing')).rejects.toMatchObject(
       { name: 'ApiError', status: 404 },
     );
+  });
+
+  it('adds, updates and deletes executed sets and propagates 422 errors', async () => {
+    const sampleSet = {
+      id: 'set-1',
+      setNumber: 1,
+      performedReps: 10,
+      performedLoadKg: 62.5,
+      completed: true,
+      notes: 'Boa série',
+      createdAt: '2026-12-22T12:00:00Z',
+      updatedAt: '2026-12-22T12:00:00Z',
+    };
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse(sampleSet, 201))
+      .mockResolvedValueOnce(
+        jsonResponse({ ...sampleSet, performedReps: 12 }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ status: 422, detail: 'Sessão já encerrada.' }),
+          { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      );
+
+    const ctx = { accessToken: 'jwt-1', academyId: 'acad-1' };
+    const payload = {
+      performedReps: 10,
+      performedLoadKg: 62.5,
+      completed: true,
+      notes: 'Boa série',
+    };
+    expect(await addExecutedSet(ctx, 'ses-1', 'ee-1', payload)).toEqual(
+      sampleSet,
+    );
+    expect(
+      await updateExecutedSet(ctx, 'ses-1', 'ee-1', 'set-1', {
+        ...payload,
+        performedReps: 12,
+      }),
+    ).toEqual({ ...sampleSet, performedReps: 12 });
+    await deleteExecutedSet(ctx, 'ses-1', 'ee-1', 'set-1');
+    await expect(
+      addExecutedSet(ctx, 'ses-1', 'ee-1', payload),
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 422,
+      message: 'Sessão já encerrada.',
+    });
+
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      1,
+      'http://localhost:8080/api/v1/workout-sessions/ses-1/exercises/ee-1/sets',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify(payload),
+        headers: expect.objectContaining({
+          Authorization: 'Bearer jwt-1',
+          'X-Academy-Id': 'acad-1',
+        }),
+      }),
+    );
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      2,
+      'http://localhost:8080/api/v1/workout-sessions/ses-1/exercises/ee-1/sets/set-1',
+      expect.objectContaining({ method: 'PUT' }),
+    );
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      3,
+      'http://localhost:8080/api/v1/workout-sessions/ses-1/exercises/ee-1/sets/set-1',
+      expect.objectContaining({ method: 'DELETE' }),
+    );
+  });
+
+  it('updates executed exercise status and completes/cancels session with PATCH', async () => {
+    const completedExercise = {
+      id: 'ee-1',
+      exerciseId: 'ex-1',
+      position: 1,
+      origin: 'PRESCRIBED',
+      prescribed: null,
+      performed: {
+        status: 'COMPLETED',
+        notes: null,
+        totalSets: 0,
+        completedSets: 0,
+        totalCompletedReps: 0,
+        maxCompletedLoadKg: null,
+        totalVolumeKg: null,
+      },
+      createdAt: '2026-12-22T12:00:00Z',
+      updatedAt: '2026-12-22T12:10:00Z',
+      sets: [],
+    };
+    const completedSession = {
+      ...sampleActiveSession,
+      status: 'COMPLETED',
+      completedAt: '2026-12-22T13:00:00Z',
+      exercises: [],
+    };
+    const cancelledSession = {
+      ...sampleActiveSession,
+      status: 'CANCELLED',
+      cancelledAt: '2026-12-22T13:00:00Z',
+      exercises: [],
+    };
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse(completedExercise))
+      .mockResolvedValueOnce(jsonResponse(completedSession))
+      .mockResolvedValueOnce(jsonResponse(cancelledSession))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ status: 422, detail: 'Sessão imutável.' }),
+          { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      );
+
+    const ctx = { accessToken: 'jwt-1', academyId: 'acad-1' };
+    expect(
+      await updateExecutedExercise(ctx, 'ses-1', 'ee-1', {
+        status: 'COMPLETED',
+      }),
+    ).toEqual(completedExercise);
+    expect(
+      await completeWorkoutSession(ctx, 'ses-1', { notes: 'Ótimo treino' }),
+    ).toEqual(completedSession);
+    expect(await cancelWorkoutSession(ctx, 'ses-1')).toEqual(cancelledSession);
+    await expect(completeWorkoutSession(ctx, 'ses-1')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 422,
+      message: 'Sessão imutável.',
+    });
+
+    const expectedHeaders = expect.objectContaining({
+      Authorization: 'Bearer jwt-1',
+      'X-Academy-Id': 'acad-1',
+    });
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      1,
+      'http://localhost:8080/api/v1/workout-sessions/ses-1/exercises/ee-1',
+      expect.objectContaining({
+        method: 'PATCH',
+        headers: expectedHeaders,
+        body: JSON.stringify({ status: 'COMPLETED' }),
+      }),
+    );
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      2,
+      'http://localhost:8080/api/v1/workout-sessions/ses-1/complete',
+      expect.objectContaining({
+        method: 'PATCH',
+        headers: expectedHeaders,
+        body: JSON.stringify({ notes: 'Ótimo treino' }),
+      }),
+    );
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      3,
+      'http://localhost:8080/api/v1/workout-sessions/ses-1/cancel',
+      expect.objectContaining({
+        method: 'PATCH',
+        headers: expectedHeaders,
+        body: JSON.stringify({}),
+      }),
+    );
+  });
+
+  it('fetches paginated and filtered workout session history and propagates 422', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse(sampleHistory))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ status: 422, detail: 'Intervalo inválido.' }),
+          { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      );
+
+    const ctx = { accessToken: 'jwt-1', academyId: 'acad-1' };
+    const result = await fetchWorkoutSessionHistory(ctx, {
+      status: 'COMPLETED',
+      from: '2026-12-01T00:00:00Z',
+      to: '2026-12-22T23:59:59.999Z',
+      page: 1,
+      size: 10,
+    });
+    expect(result).toEqual(sampleHistory);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'http://localhost:8080/api/v1/workout-sessions?status=COMPLETED&from=2026-12-01T00%3A00%3A00Z&to=2026-12-22T23%3A59%3A59.999Z&page=1&size=10',
+      expect.objectContaining({
+        method: 'GET',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer jwt-1',
+          'X-Academy-Id': 'acad-1',
+        }),
+      }),
+    );
+
+    await expect(
+      fetchWorkoutSessionHistory(ctx, {
+        from: '2026-12-22T00:00:00Z',
+        to: '2026-12-01T00:00:00Z',
+      }),
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 422,
+      message: 'Intervalo inválido.',
+    });
   });
 
   it('normalizes ProblemDetail errors into ApiError', async () => {

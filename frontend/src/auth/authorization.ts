@@ -14,6 +14,7 @@ export const ROUTES = {
   studentWorkoutPlan: '/aluno/ficha',
   studentWorkoutDay: '/aluno/ficha/treinos/:workoutDayId',
   studentSession: '/aluno/sessoes/:sessionId',
+  studentHistory: '/aluno/historico',
   accessDenied: '/acesso-negado',
 } as const;
 
