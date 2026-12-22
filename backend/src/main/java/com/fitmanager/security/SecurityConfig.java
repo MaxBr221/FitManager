@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fitmanager.common.exception.ProblemDetailSupport;
 import com.fitmanager.common.logging.RequestLoggingFilter;
 import com.fitmanager.identity.PasswordProperties;
+import com.fitmanager.identity.PasswordResetProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -50,7 +51,11 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  */
 @Configuration
 @EnableMethodSecurity
-@EnableConfigurationProperties({PasswordProperties.class, CorsProperties.class})
+@EnableConfigurationProperties({
+    PasswordProperties.class,
+    PasswordResetProperties.class,
+    CorsProperties.class
+})
 public class SecurityConfig {
 
     @Bean
@@ -107,6 +112,10 @@ public class SecurityConfig {
                 new OrRequestMatcher(
                         matcherBuilder.matcher(HttpMethod.POST, "/api/v1/auth/activate"),
                         matcherBuilder.matcher(HttpMethod.POST, "/api/v1/auth/login"),
+                        matcherBuilder.matcher(
+                                HttpMethod.POST, "/api/v1/auth/password-reset/request"),
+                        matcherBuilder.matcher(
+                                HttpMethod.POST, "/api/v1/auth/password-reset/confirm"),
                         matcherBuilder.matcher(HttpMethod.GET, "/actuator/health"),
                         matcherBuilder.matcher(HttpMethod.GET, "/actuator/health/**"),
                         matcherBuilder.matcher(HttpMethod.GET, "/v3/api-docs/**"),

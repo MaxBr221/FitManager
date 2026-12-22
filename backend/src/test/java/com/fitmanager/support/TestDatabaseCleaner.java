@@ -24,6 +24,8 @@ public final class TestDatabaseCleaner {
                 V11_SEED_UUID_PREFIX);
         jdbcTemplate.update("DELETE FROM students");
         jdbcTemplate.update("DELETE FROM administrative_audit_events");
+        jdbcTemplate.update("DELETE FROM revoked_access_tokens");
+        jdbcTemplate.update("DELETE FROM password_reset_tokens");
         jdbcTemplate.update("DELETE FROM activation_tokens");
         jdbcTemplate.update("DELETE FROM academy_memberships");
         jdbcTemplate.update("DELETE FROM users");

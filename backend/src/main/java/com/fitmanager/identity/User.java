@@ -37,6 +37,9 @@ public class User {
     @Column(name = "platform_admin", nullable = false)
     private boolean platformAdmin;
 
+    @Column(name = "token_version", nullable = false)
+    private long tokenVersion;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -111,6 +114,24 @@ public class User {
         this.updatedAt = Instant.now();
     }
 
+    public void changePasswordHash(String newPasswordHash, Instant now) {
+        Objects.requireNonNull(now, "now não pode ser nulo.");
+        if (this.status != UserStatus.ACTIVE) {
+            throw new BusinessRuleException("Apenas contas ativas podem alterar a senha.");
+        }
+        this.passwordHash =
+                PasswordPolicy.requireBcryptHash(
+                        newPasswordHash, "Hash de senha é obrigatório para alterar a senha.");
+        this.tokenVersion = Math.incrementExact(this.tokenVersion);
+        this.updatedAt = now;
+    }
+
+    public void revokeAllTokens(Instant now) {
+        Objects.requireNonNull(now, "now não pode ser nulo.");
+        this.tokenVersion = Math.incrementExact(this.tokenVersion);
+        this.updatedAt = now;
+    }
+
     public void rename(String newName, Instant now) {
         Objects.requireNonNull(now, "now não pode ser nulo.");
         this.name = normalizeName(newName);
@@ -118,20 +139,30 @@ public class User {
     }
 
     public void deactivate() {
+        deactivate(Instant.now());
+    }
+
+    public void deactivate(Instant now) {
+        Objects.requireNonNull(now, "now não pode ser nulo.");
         if (this.status != UserStatus.INACTIVE) {
             this.status = UserStatus.INACTIVE;
-            this.updatedAt = Instant.now();
+            this.updatedAt = now;
         }
     }
 
     public void reactivate() {
+        reactivate(Instant.now());
+    }
+
+    public void reactivate(Instant now) {
+        Objects.requireNonNull(now, "now não pode ser nulo.");
         if (this.passwordHash == null || this.passwordHash.isBlank()) {
             throw new BusinessRuleException(
                     "Conta pendente de ativação precisa definir senha antes de ser ativada.");
         }
         if (this.status != UserStatus.ACTIVE) {
             this.status = UserStatus.ACTIVE;
-            this.updatedAt = Instant.now();
+            this.updatedAt = now;
         }
     }
 
@@ -169,6 +200,10 @@ public class User {
 
     public boolean isPlatformAdmin() {
         return platformAdmin;
+    }
+
+    public long getTokenVersion() {
+        return tokenVersion;
     }
 
     public Instant getCreatedAt() {

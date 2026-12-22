@@ -7,6 +7,7 @@ import {
   getActiveAcademyHeader,
   isAbortError,
   loginWithCredentials,
+  logoutWithToken,
 } from './api.ts';
 import { setSelectedAcademyId } from './storage.ts';
 
@@ -166,5 +167,23 @@ describe('auth api client', () => {
         headers: expect.objectContaining({ Authorization: 'Bearer my-jwt' }),
       }),
     );
+  });
+
+  it('calls POST /api/v1/auth/logout best-effort and swallows network errors', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockRejectedValueOnce(new TypeError('offline'));
+
+    await logoutWithToken('tok-1');
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'http://localhost:8080/api/v1/auth/logout',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ Authorization: 'Bearer tok-1' }),
+      }),
+    );
+
+    await expect(logoutWithToken('tok-2')).resolves.toBeUndefined();
   });
 });

@@ -192,3 +192,22 @@ export async function fetchCurrentUser(
   }
   return user;
 }
+
+export async function logoutWithToken(accessToken: string): Promise<void> {
+  const trimmed = accessToken.trim();
+  if (!trimmed) {
+    return;
+  }
+  try {
+    await fetch(`${env.apiBaseUrl}/api/v1/auth/logout`, {
+      method: 'POST',
+      keepalive: true,
+      headers: {
+        Accept: 'application/json, application/problem+json',
+        ...buildAuthHeaders(trimmed),
+      },
+    });
+  } catch {
+    // Best-effort: o encerramento local da sessão nunca deve ficar travado por falha de rede.
+  }
+}

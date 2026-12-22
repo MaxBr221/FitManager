@@ -40,7 +40,10 @@ public class AuthLoginService {
                                     rawEmail, rawPassword));
             AuthenticatedUser principal = (AuthenticatedUser) authenticated.getPrincipal();
             IssuedAccessToken token =
-                    jwtTokenService.issueAccessToken(principal.getUserId(), principal.getUsername());
+                    jwtTokenService.issueAccessToken(
+                            principal.getUserId(),
+                            principal.getUsername(),
+                            principal.getTokenVersion());
             return new LoginResult(token, principal);
         } catch (AuthenticationException ex) {
             throw invalidCredentialsException();

@@ -32,6 +32,7 @@ public final class AuthenticatedUser implements UserDetails {
     private final String passwordHash;
     private final boolean enabled;
     private final boolean platformAdmin;
+    private final long tokenVersion;
     private final List<AcademyMembership> memberships;
     private final List<ActiveMembershipSummary> activeMemberships;
     private final Set<GrantedAuthority> authorities;
@@ -43,6 +44,7 @@ public final class AuthenticatedUser implements UserDetails {
             String passwordHash,
             boolean enabled,
             boolean platformAdmin,
+            long tokenVersion,
             List<AcademyMembership> memberships,
             List<ActiveMembershipSummary> activeMemberships,
             Set<GrantedAuthority> authorities) {
@@ -52,6 +54,7 @@ public final class AuthenticatedUser implements UserDetails {
         this.passwordHash = passwordHash;
         this.enabled = enabled;
         this.platformAdmin = platformAdmin;
+        this.tokenVersion = tokenVersion;
         this.memberships = memberships;
         this.activeMemberships = activeMemberships;
         this.authorities = authorities;
@@ -95,6 +98,7 @@ public final class AuthenticatedUser implements UserDetails {
                 user.getPasswordHash(),
                 isAccountEnabled(user),
                 user.isPlatformAdmin(),
+                user.getTokenVersion(),
                 List.copyOf(tenancyMemberships),
                 List.copyOf(activeSummaries),
                 Set.copyOf(resolvedAuthorities));
@@ -114,6 +118,10 @@ public final class AuthenticatedUser implements UserDetails {
 
     public boolean isPlatformAdmin() {
         return platformAdmin;
+    }
+
+    public long getTokenVersion() {
+        return tokenVersion;
     }
 
     public List<ActiveMembershipSummary> getActiveMemberships() {

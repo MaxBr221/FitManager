@@ -204,12 +204,87 @@ uma vez.
     de B) e `403` em todas as rotas profissionais e administrativas
     (incl. `prescribed-exercises`). Validado:
     `StudentDataIsolationIntegrationTest` `1/1` (`BUILD SUCCESS`).)*
--   [ ] AUT-08 (P0) Garantir que profissional acesse somente dados das
-    academias às quais está vinculado.
--   [ ] AUT-09 (P0) Implementar ativação/desativação de contas.
--   [ ] AUT-10 (P1) Implementar recuperação e troca de senha.
--   [ ] AUT-11 (P1) Definir estratégia de logout e revogação/expiração
-    de tokens.
+-   [x] AUT-08 (P0) Garantir que profissional acesse somente dados das
+    academias às quais está vinculado. *(Concluído em 2026-12-21 —
+    criada a suíte transversal
+    `ProfessionalAcademyIsolationIntegrationTest` (`@IntegrationTest`
+    com JWT real e PostgreSQL 16 Testcontainers, sem alterar produção
+    nem migrations) com 3 academias e contagens assimétricas (Alpha=3
+    alunos/2 inativos, Beta=2 alunos/1 inativo, Gamma sem vínculo):
+    profissional único (`403` em `X-Academy-Id` estrangeiro e
+    `/api/v1/admin/**`, `404` anti-enumeração em leituras, mutações e
+    IDs mistos de `students`, `workout-plans`, `days`,
+    `prescribed-exercises`, `exercises`, `sessions` e `professionals`,
+    integridade preservada no PostgreSQL incl. `RELEASED` e
+    `archivedAt == null`), listagens/painéis isolados (incl.
+    `inactive-students`, `dashboard/summary`, `quick-actions` e
+    `academy/overview` com `$.academy.name`), profissional
+    multi-academia (`422` sem header, troca Alpha ↔ Beta isolada, `403`
+    em Gamma e revogação imediata `403` sem reemitir JWT após
+    desativar vínculo em Beta). Validado:
+    `ProfessionalAcademyIsolationIntegrationTest` `1/1` (`BUILD SUCCESS`).)*
+-   [x] AUT-09 (P0) Implementar ativação/desativação de contas.
+    *(Concluído em 2026-12-21 — endpoints administrativos globais
+    `/api/v1/admin/users` sob `@RequirePlatformAdmin` (`GET` paginado
+    com filtro `?status=` e guarda contra overflow de offset,
+    `GET /{userId}`, `PATCH /{userId}/deactivate` e
+    `PATCH /{userId}/reactivate`) via `AdminUserController`,
+    `AdminUserService`, `AdminUserResponse` (sem `passwordHash` nem PII
+    em `toString()`) e `AdminUserPageResponse`, com sobrecargas
+    `User.deactivate(Instant)`/`User.reactivate(Instant)` idempotentes,
+    sem nova migration Flyway (auditoria global fica para `SEG-10`).
+    Bloqueia autodesativação (`422`), desativação/reativação de
+    `PENDING_ACTIVATION` (`422`, evitando deadlock irreversível) e
+    revoga/restaura imediatamente login e JWTs já emitidos (`401`/`200`,
+    `ADR-0002`) preservando vínculos e histórico. Validado: `6/6`
+    (`AdminUserServiceTest` `3/3`, `AdminUserControllerTest` `2/2` e
+    `AdminUserIntegrationTest` `1/1`, `BUILD SUCCESS`).)*
+-   [x] AUT-10 (P1) Implementar recuperação e troca de senha. *(Concluído
+    em 2026-12-21 — migration Flyway `V14` (`password_reset_tokens`
+    com hash SHA-256 único, `TIMESTAMPTZ` UTC e `CHECK` de estado
+    terminal), `PasswordResetProperties`
+    (`fitmanager.auth.password-reset.token-ttl` /
+    `PASSWORD_RESET_TOKEN_TTL` padrão `1h`), porta
+    `PasswordResetTokenDelivery` (`NoOpPasswordResetTokenDelivery`
+    padrão sem logar token/e-mail; envio real fica em `NOT-03`),
+    `PasswordManagementService` e `PasswordManagementController`:
+    `POST /api/v1/auth/change-password` (autenticada, `204`, `422` para
+    senha atual errada/igual/fora da política),
+    `POST /api/v1/auth/password-reset/request` (pública,
+    anti-enumeração `202` neutro) e
+    `POST /api/v1/auth/password-reset/confirm` (pública, `204`, lock
+    `PESSIMISTIC_WRITE`, uso único, `422` uniforme), reutilizando
+    `PasswordPolicy` e `ActivationTokenCrypto`. Atualizado
+    `TestDatabaseCleaner` para `password_reset_tokens`. Validado: `9/9`
+    (`PasswordManagementServiceTest` `5/5`,
+    `PasswordManagementControllerTest` `3/3` e
+    `PasswordManagementIntegrationTest` `1/1`, `BUILD SUCCESS`).)*
+-   [x] AUT-11 (P1) Definir estratégia de logout e revogação/expiração
+    de tokens. *(Concluído com estratégia híbrida em PostgreSQL via
+    migration Flyway `V15__create_token_revocation_schema.sql`
+    (`users.token_version` + `revoked_access_tokens` indexada por
+    `expires_at` e `user_id`), sem Redis e imune a colisões de relógio
+    no mesmo segundo: revogação individual por `jti` em
+    `POST /api/v1/auth/logout` (`204`, `INSERT ... ON CONFLICT DO
+    NOTHING` atômico em `RevokedAccessTokenRepository`) e invalidação
+    global imediata via `token_version` / claim JWT `"tv"` em
+    `POST /api/v1/auth/logout-all` (`204`), `change-password` e
+    `password-reset/confirm`. Adicionado `JwtAuthenticatedUserToken`
+    para preservar o `Jwt` validado após `ProviderManager#eraseCredentials()`,
+    rejeição `401` explícita no controller caso ausente, validação
+    estrita de `jti` e `tv` exato em `JwtToAuthenticatedUserConverter`
+    e extração de `IdentityConfig` (`@Bean @ConditionalOnMissingBean`
+    para `PasswordResetTokenDelivery`). Frontend atualizado em
+    `AuthContext.logout()` / `logoutWithToken()` para chamar
+    `POST /api/v1/auth/logout` best-effort (`keepalive: true`) sem
+    disparar `/logout` em falhas `401` no boot. Validado — **AUT 11/11
+    concluído!** Backend: `TokenRevocationControllerTest` `3/3`,
+    `TokenRevocationIntegrationTest` `1/1`,
+    `JwtToAuthenticatedUserConverterTest` `4/4` (`8/8`, `BUILD SUCCESS`)
+    + `TokenRevocationServiceTest` `2/2` e
+    `PasswordManagementIntegrationTest` (incl. `401` para JWT pré-reset)
+    aprovados anteriormente; Frontend: `typecheck`, Vitest `6` arquivos /
+    `31/31` e `build` aprovados.)*
 
 ## 3. Academias e profissionais (ACA)
 

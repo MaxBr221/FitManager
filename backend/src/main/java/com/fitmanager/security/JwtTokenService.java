@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class JwtTokenService {
 
+    public static final String TOKEN_VERSION_CLAIM = "tv";
     private static final String TOKEN_TYPE_BEARER = "Bearer";
 
     private final JwtEncoder jwtEncoder;
@@ -30,9 +31,16 @@ public class JwtTokenService {
     }
 
     public IssuedAccessToken issueAccessToken(UUID userId, String email) {
+        return issueAccessToken(userId, email, 0L);
+    }
+
+    public IssuedAccessToken issueAccessToken(UUID userId, String email, long tokenVersion) {
         Objects.requireNonNull(userId, "userId não pode ser nulo.");
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("email não pode ser nulo ou vazio.");
+        }
+        if (tokenVersion < 0) {
+            throw new IllegalArgumentException("tokenVersion não pode ser negativo.");
         }
 
         Instant now = Instant.now(clock);
@@ -46,6 +54,7 @@ public class JwtTokenService {
                         .subject(userId.toString())
                         .id(UUID.randomUUID().toString())
                         .claim("email", email)
+                        .claim(TOKEN_VERSION_CLAIM, tokenVersion)
                         .build();
 
         String token = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

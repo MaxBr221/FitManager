@@ -175,11 +175,14 @@ describe('App protected routing and authentication', () => {
     ).toBeInTheDocument();
   });
 
-  it('revalidates stored token via /auth/me, allows academy switch and clears storage on logout', async () => {
+  it('revalidates stored token via /auth/me, allows academy switch and calls /logout on exit', async () => {
     setAccessToken('stored-jwt');
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(JSON.stringify(proMultiUser), { status: 200 }),
-    );
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(proMultiUser), { status: 200 }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
 
     const { user } = renderAt(['/profissional']);
 
@@ -198,13 +201,24 @@ describe('App protected routing and authentication', () => {
     ).toBeInTheDocument();
     expect(getAccessToken()).toBeNull();
     expect(getSelectedAcademyId()).toBeNull();
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'http://localhost:8080/api/v1/auth/logout',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer stored-jwt',
+        }),
+      }),
+    );
   });
 
-  it('clears stored token and redirects to /login when /auth/me returns 401 or invalid payload', async () => {
+  it('clears stored token and redirects to /login when /auth/me returns 401 without calling /logout', async () => {
     setAccessToken('expired-jwt');
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(JSON.stringify({ status: 401 }), { status: 401 }),
-    );
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: 401 }), { status: 401 }),
+      );
 
     renderAt(['/aluno']);
 
@@ -214,6 +228,7 @@ describe('App protected routing and authentication', () => {
     await waitFor(() => {
       expect(getAccessToken()).toBeNull();
     });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   it('redirects student to /acesso-negado when attempting /profissional', async () => {

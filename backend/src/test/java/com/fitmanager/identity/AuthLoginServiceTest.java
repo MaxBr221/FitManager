@@ -46,14 +46,14 @@ class AuthLoginServiceTest {
                 .thenReturn(
                         UsernamePasswordAuthenticationToken.authenticated(
                                 principal, null, principal.getAuthorities()));
-        when(jwtTokenService.issueAccessToken(user.getId(), "ana@fitmanager.com"))
+        when(jwtTokenService.issueAccessToken(user.getId(), "ana@fitmanager.com", 0L))
                 .thenReturn(issued);
 
         LoginResult result = authLoginService.login("  ANA@fitmanager.com ", "SenhaForte!2026");
 
         assertThat(result.accessToken()).isEqualTo(issued);
         assertThat(result.user()).isEqualTo(principal);
-        verify(jwtTokenService).issueAccessToken(user.getId(), "ana@fitmanager.com");
+        verify(jwtTokenService).issueAccessToken(user.getId(), "ana@fitmanager.com", 0L);
     }
 
     @Test

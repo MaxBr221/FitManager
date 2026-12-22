@@ -12,6 +12,7 @@ import {
   fetchCurrentUser,
   isAbortError,
   loginWithCredentials,
+  logoutWithToken,
 } from './api.ts';
 import {
   getDefaultRoleForUser,
@@ -79,7 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const logout = useCallback(() => {
+  const clearLocalSession = useCallback(() => {
     sessionVersionRef.current += 1;
     cancelPendingVerification();
     clearAuthStorage();
@@ -88,6 +89,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setStatus('unauthenticated');
   }, [cancelPendingVerification]);
+
+  const logout = useCallback(() => {
+    const tokenToRevoke = getAccessToken();
+    clearLocalSession();
+    if (tokenToRevoke) {
+      void logoutWithToken(tokenToRevoke);
+    }
+  }, [clearLocalSession]);
 
   useEffect(() => {
     const storedToken = getAccessToken();
@@ -119,8 +128,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
         verificationControllerRef.current = null;
-        // Fail-closed: qualquer falha na revalidação encerra a sessão local.
-        logout();
+        // Fail-closed: qualquer falha na revalidação encerra a sessão local sem chamar /logout.
+        clearLocalSession();
       });
 
     return () => {
@@ -129,7 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         verificationControllerRef.current = null;
       }
     };
-  }, [applyAuthenticatedSession, logout]);
+  }, [applyAuthenticatedSession, clearLocalSession]);
 
   const login = useCallback(
     async (email: string, password: string): Promise<AuthenticatedUser> => {
