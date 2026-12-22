@@ -1285,6 +1285,49 @@ class WorkoutPlanControllerTest {
                 .andExpect(jsonPath("$.detail").value("Aluno não encontrado."));
     }
 
+    @Test
+    void exposesOwnCurrentWorkoutPlanDaysOnlyToStudentsWith200And204Responses() throws Exception {
+        Academy academy = Academy.create("Academia Alpha");
+        AuthFixture student = academyAuth(academy, MembershipRole.STUDENT);
+        AuthFixture prof = academyAuth(academy, MembershipRole.PROFESSIONAL);
+        AcademyScope studentScope = new AcademyScope(academy.getId(), Set.of(MembershipRole.STUDENT));
+        UUID planId = UUID.fromString("30000000-0000-4000-8000-000000000030");
+        UUID dayId = UUID.fromString("40000000-0000-4000-8000-000000000040");
+        String path = "/api/v1/students/me/workout-plan/days";
+
+        mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(path).with(authentication(prof.auth())))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get(path).with(authentication(platformAdminAuth())))
+                .andExpect(status().isForbidden());
+
+        when(workoutPlanService.getOwnCurrentWorkoutPlanDays(studentScope, student.userId()))
+                .thenReturn(
+                        Optional.of(
+                                List.of(
+                                        new StudentWorkoutDayResponse(
+                                                dayId,
+                                                planId,
+                                                "A",
+                                                "Superiores",
+                                                1,
+                                                "Foco peito",
+                                                4))));
+        mockMvc.perform(get(path).with(authentication(student.auth())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", Matchers.hasSize(1)))
+                .andExpect(jsonPath("$[0].id").value(dayId.toString()))
+                .andExpect(jsonPath("$[0].divisionCode").value("A"))
+                .andExpect(jsonPath("$[0].title").value("Superiores"))
+                .andExpect(jsonPath("$[0].exercisesCount").value(4))
+                .andExpect(jsonPath("$[0].academyId").doesNotExist());
+
+        when(workoutPlanService.getOwnCurrentWorkoutPlanDays(studentScope, student.userId()))
+                .thenReturn(Optional.empty());
+        mockMvc.perform(get(path).with(authentication(student.auth())))
+                .andExpect(status().isNoContent());
+    }
+
     private record AuthFixture(UUID userId, Authentication auth) {}
 
     private static Authentication platformAdminAuth() {

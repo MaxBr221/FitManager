@@ -63,6 +63,77 @@ const adminUser: AuthenticatedUser = {
   memberships: [],
 };
 
+function mockStudentDashboardResponse(
+  input: RequestInfo | URL,
+  name = 'Ana Aluna',
+): Response | null {
+  const url = String(input);
+  if (url.endsWith('/students/me')) {
+    return new Response(
+      JSON.stringify({
+        studentId: 'stu-1',
+        membershipId: 'mem-1',
+        userId: 'u-stu',
+        academy: { academyId: 'a-1', name: 'Academia Alpha', active: true },
+        registration: {
+          name,
+          email: 'ana@academia.com',
+          phone: null,
+          createdAt: '2026-12-01T10:00:00Z',
+          updatedAt: '2026-12-01T10:00:00Z',
+        },
+        membership: {
+          active: true,
+          userStatus: 'ACTIVE',
+          linkedAt: '2026-12-01T10:00:00Z',
+          updatedAt: '2026-12-01T10:00:00Z',
+          deactivatedAt: null,
+        },
+        trainingGoal: null,
+        experienceLevel: null,
+        availability: null,
+        generatedAt: '2026-12-22T12:00:00Z',
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  if (
+    url.endsWith('/students/me/workout-plan') ||
+    url.endsWith('/students/me/workout-plan/days') ||
+    url.endsWith('/workout-sessions/active')
+  ) {
+    return new Response(null, { status: 204 });
+  }
+  if (url.endsWith('/workout-sessions/frequency')) {
+    return new Response(
+      JSON.stringify({
+        from: '2026-11-22T12:00:00Z',
+        to: '2026-12-22T12:00:00Z',
+        inclusiveDays: 30,
+        totalCompletedSessions: 0,
+        distinctTrainingDays: 0,
+        averageSessionsPerWeek: 0,
+        currentStreakDays: 0,
+        weeklyBreakdown: [],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  if (url.includes('/workout-sessions?')) {
+    return new Response(
+      JSON.stringify({
+        items: [],
+        page: 0,
+        size: 5,
+        totalElements: 0,
+        totalPages: 0,
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  return null;
+}
+
 describe('App protected routing and authentication', () => {
   afterEach(() => {
     window.sessionStorage.clear();
@@ -70,17 +141,25 @@ describe('App protected routing and authentication', () => {
   });
 
   it('redirects unauthenticated users from /profissional to /login and preserves origin query/hash', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          accessToken: 'jwt-dual',
-          tokenType: 'Bearer',
-          expiresIn: 3600,
-          user: dualRoleUser,
-        }),
-        { status: 200 },
-      ),
-    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      if (String(input).endsWith('/auth/login')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              accessToken: 'jwt-dual',
+              tokenType: 'Bearer',
+              expiresIn: 3600,
+              user: dualRoleUser,
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(
+        mockStudentDashboardResponse(input, 'Marina Dual') ??
+          new Response(null, { status: 404 }),
+      );
+    });
 
     const { user } = renderAt(['/aluno?tab=hoje#serie']);
 
@@ -92,9 +171,9 @@ describe('App protected routing and authentication', () => {
     await user.click(screen.getByRole('button', { name: /entrar/i }));
 
     expect(
-      await screen.findByRole('heading', { name: /área do aluno/i }),
+      await screen.findByText(/fitmanager · área do aluno/i),
     ).toBeInTheDocument();
-    expect(screen.getByText('Aluno')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /olá, marina/i })).toBeInTheDocument();
     expect(getAccessToken()).toBe('jwt-dual');
     await waitFor(() => {
       expect(getSelectedAcademyId()).toBe('a-stu');
@@ -150,17 +229,25 @@ describe('App protected routing and authentication', () => {
   });
 
   it('ignores unsafe external redirect state after login', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          accessToken: 'jwt-stu',
-          tokenType: 'Bearer',
-          expiresIn: 3600,
-          user: studentUser,
-        }),
-        { status: 200 },
-      ),
-    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      if (String(input).endsWith('/auth/login')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              accessToken: 'jwt-stu',
+              tokenType: 'Bearer',
+              expiresIn: 3600,
+              user: studentUser,
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(
+        mockStudentDashboardResponse(input, 'Ana Aluna') ??
+          new Response(null, { status: 404 }),
+      );
+    });
 
     const { user } = renderAt([
       { pathname: '/login', state: { from: '//evil.example/phish' } },
@@ -171,7 +258,7 @@ describe('App protected routing and authentication', () => {
     await user.click(screen.getByRole('button', { name: /entrar/i }));
 
     expect(
-      await screen.findByRole('heading', { name: /área do aluno/i }),
+      await screen.findByText(/fitmanager · área do aluno/i),
     ).toBeInTheDocument();
   });
 
@@ -233,9 +320,17 @@ describe('App protected routing and authentication', () => {
 
   it('redirects student to /acesso-negado when attempting /profissional', async () => {
     setAccessToken('student-jwt');
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(JSON.stringify(studentUser), { status: 200 }),
-    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      if (String(input).endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(studentUser), { status: 200 }),
+        );
+      }
+      return Promise.resolve(
+        mockStudentDashboardResponse(input, 'Ana Aluna') ??
+          new Response(null, { status: 404 }),
+      );
+    });
 
     const { user } = renderAt(['/profissional']);
 
@@ -244,7 +339,7 @@ describe('App protected routing and authentication', () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: /ir para minha área/i }));
     expect(
-      await screen.findByRole('heading', { name: /área do aluno/i }),
+      await screen.findByText(/fitmanager · área do aluno/i),
     ).toBeInTheDocument();
   });
 
@@ -318,5 +413,148 @@ describe('App protected routing and authentication', () => {
       screen.getByRole('heading', { name: /acesso negado/i }),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /ir para login/i })).toBeInTheDocument();
+  });
+
+  it('navigates from /aluno to /aluno/ficha and into /aluno/ficha/treinos/:id', async () => {
+    setAccessToken('student-jwt');
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(studentUser), { status: 200 }),
+        );
+      }
+      if (url.endsWith('/students/me/workout-plan')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: 'plan-1',
+              studentId: 'stu-1',
+              createdByUserId: 'pro-1',
+              sourcePlanId: null,
+              title: 'Hipertrofia A/B',
+              goal: null,
+              notes: null,
+              status: 'RELEASED',
+              startsOn: null,
+              endsOn: null,
+              releasedAt: '2026-12-01T12:00:00Z',
+              archivedAt: null,
+              createdAt: '2026-12-01T11:00:00Z',
+              updatedAt: '2026-12-01T12:00:00Z',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      if (url.endsWith('/students/me/workout-plan/days')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([
+              {
+                id: 'day-1',
+                workoutPlanId: 'plan-1',
+                divisionCode: 'A',
+                title: 'Superiores',
+                position: 1,
+                notes: null,
+                exercisesCount: 1,
+              },
+            ]),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      if (url.endsWith('/students/me/workout-plan/days/day-1/exercises')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([
+              {
+                id: 'pe-1',
+                workoutDayId: 'day-1',
+                exerciseId: 'ex-1',
+                exercise: {
+                  id: 'ex-1',
+                  name: 'Supino Reto',
+                  muscleGroup: 'CHEST',
+                  equipment: 'BARBELL',
+                  videoUrl: null,
+                  origin: 'GLOBAL',
+                  active: true,
+                },
+                position: 1,
+                sets: 4,
+                reps: '10',
+                suggestedLoadKg: 50,
+                restSeconds: 60,
+                notes: null,
+                createdAt: '2026-12-01T12:00:00Z',
+                updatedAt: '2026-12-01T12:00:00Z',
+              },
+            ]),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(
+        mockStudentDashboardResponse(input, 'Ana Aluna') ??
+          new Response(null, { status: 404 }),
+      );
+    });
+
+    const { user } = renderAt(['/aluno']);
+    await user.click(
+      await screen.findByRole('link', { name: /ficha completa/i }),
+    );
+    expect(
+      await screen.findByRole('heading', { name: /ficha atual e treinos/i }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      await screen.findByRole('link', { name: /ver exercícios/i }),
+    );
+    expect(
+      await screen.findByRole('heading', { name: /treino a — superiores/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Supino Reto')).toBeInTheDocument();
+  });
+
+  it('redirects professional to /acesso-negado when accessing /aluno/ficha', async () => {
+    setAccessToken('pro-jwt');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(proMultiUser), { status: 200 }),
+    );
+
+    renderAt(['/aluno/ficha']);
+
+    expect(
+      await screen.findByRole('heading', { name: /acesso negado/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('redirects professional to /acesso-negado when accessing /aluno/ficha/treinos/:id', async () => {
+    setAccessToken('pro-jwt');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(proMultiUser), { status: 200 }),
+    );
+
+    renderAt(['/aluno/ficha/treinos/day-1']);
+
+    expect(
+      await screen.findByRole('heading', { name: /acesso negado/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('redirects professional to /acesso-negado when accessing /aluno/sessoes/:id', async () => {
+    setAccessToken('pro-jwt');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(proMultiUser), { status: 200 }),
+    );
+
+    renderAt(['/aluno/sessoes/ses-1']);
+
+    expect(
+      await screen.findByRole('heading', { name: /acesso negado/i }),
+    ).toBeInTheDocument();
   });
 });

@@ -82,7 +82,7 @@ function isAuthenticatedUser(value: unknown): value is AuthenticatedUser {
   );
 }
 
-async function parseJsonSafe(
+export async function parseJsonSafe(
   response: Response,
   invalidMessage: string,
 ): Promise<unknown> {
@@ -93,7 +93,9 @@ async function parseJsonSafe(
   }
 }
 
-async function parseErrorResponse(response: Response): Promise<ApiError> {
+export async function parseErrorResponse(
+  response: Response,
+): Promise<ApiError> {
   let problem: ProblemDetail | undefined;
   try {
     const data: unknown = await response.json();
@@ -115,7 +117,7 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
   return new ApiError(response.status, detail || title || fallbackMessage, problem);
 }
 
-function normalizeNetworkError(error: unknown): never {
+export function normalizeNetworkError(error: unknown): never {
   if (error instanceof ApiError || isAbortError(error)) {
     throw error;
   }

@@ -251,6 +251,40 @@ public class WorkoutPlanService {
     }
 
     @Transactional(readOnly = true)
+    public Optional<List<StudentWorkoutDayResponse>> getOwnCurrentWorkoutPlanDays(
+            AcademyScope scope, UUID actorUserId) {
+        WorkoutAccessSupport.requireStudentScope(scope);
+        Objects.requireNonNull(actorUserId, "actorUserId não pode ser nulo.");
+        Student student =
+                WorkoutAccessSupport.validateOwnStudentEligibility(
+                        studentRepository, membershipRepository, scope.academyId(), actorUserId);
+        Optional<WorkoutPlan> currentPlan =
+                findCurrentReleasedPlan(student.getId(), scope.academyId());
+        if (currentPlan.isEmpty()) {
+            return Optional.empty();
+        }
+
+        List<WorkoutDay> days =
+                workoutDayRepository.findAllByWorkoutPlanIdAndAcademyId(
+                        currentPlan.get().getId(), scope.academyId());
+        if (days.isEmpty()) {
+            return Optional.of(List.of());
+        }
+
+        List<UUID> dayIds = days.stream().map(WorkoutDay::getId).toList();
+        Map<UUID, Integer> exerciseCounts =
+                prescribedExerciseRepository.countByWorkoutDayIdsAndAcademyId(
+                        dayIds, scope.academyId());
+        return Optional.of(
+                days.stream()
+                        .map(
+                                day ->
+                                        StudentWorkoutDayResponse.from(
+                                                day, exerciseCounts.getOrDefault(day.getId(), 0)))
+                        .toList());
+    }
+
+    @Transactional(readOnly = true)
     public Optional<WorkoutPlanResponse> getCurrentByStudent(AcademyScope scope, UUID studentId) {
         WorkoutAccessSupport.requireProfessionalScope(scope);
         Objects.requireNonNull(studentId, "studentId não pode ser nulo.");
@@ -363,12 +397,15 @@ public class WorkoutPlanService {
         prescribedExerciseRepository.saveAllAndFlush(copiedExercises);
     }
 
-    private Optional<WorkoutPlanResponse> findCurrentPlanResponse(UUID studentId, UUID academyId) {
+    private Optional<WorkoutPlan> findCurrentReleasedPlan(UUID studentId, UUID academyId) {
         LocalDate todayUtc = LocalDate.ofInstant(Instant.now(clock), ZoneOffset.UTC);
         return workoutPlanRepository
                 .findReleasedByStudentIdAndAcademyId(studentId, academyId)
-                .filter(plan -> plan.isEffectiveOn(todayUtc))
-                .map(WorkoutPlanResponse::from);
+                .filter(plan -> plan.isEffectiveOn(todayUtc));
+    }
+
+    private Optional<WorkoutPlanResponse> findCurrentPlanResponse(UUID studentId, UUID academyId) {
+        return findCurrentReleasedPlan(studentId, academyId).map(WorkoutPlanResponse::from);
     }
 
     private UUID findStudentIdInAcademy(UUID academyId, UUID workoutPlanId) {

@@ -34,6 +34,7 @@ export interface AuthContextValue {
   selectedAcademyId: string | null;
   login: (email: string, password: string) => Promise<AuthenticatedUser>;
   logout: () => void;
+  clearSession: () => void;
   selectAcademy: (academyId: string) => void;
 }
 
@@ -180,9 +181,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       selectedAcademyId,
       login,
       logout,
+      clearSession: clearLocalSession,
       selectAcademy,
     }),
-    [status, user, accessToken, selectedAcademyId, login, logout, selectAcademy],
+    [
+      status,
+      user,
+      accessToken,
+      selectedAcademyId,
+      login,
+      logout,
+      clearLocalSession,
+      selectAcademy,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

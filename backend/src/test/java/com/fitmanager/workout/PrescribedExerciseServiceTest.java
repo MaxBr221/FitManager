@@ -1528,4 +1528,108 @@ class PrescribedExerciseServiceTest {
         assertThatThrownBy(() -> service.delete(professionalScope, plan.getId(), dayA.getId(), a1.getId()))
                 .isInstanceOf(BusinessRuleException.class);
     }
+
+    @Test
+    void listsOwnCurrentDayExercisesInBatchAndThrowsNotFoundWhenPlanOrDayIsUnavailable() {
+        Instant createdAt = FIXED_NOW.minusSeconds(600);
+        Academy academy = Academy.create("Academia Alpha", null, null, null, createdAt);
+        UUID academyId = academy.getId();
+        AcademyScope studentScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
+        User studentUser =
+                User.createActive(
+                        "Ana", "ana@fit.com", TestPasswordHashes.VALID_BCRYPT_HASH, false);
+        UserAcademyMembership membership =
+                UserAcademyMembership.grant(studentUser, academy, MembershipRole.STUDENT, createdAt);
+        Student student =
+                Student.register(
+                        academyId,
+                        membership.getId(),
+                        studentUser.getId(),
+                        studentUser.getName(),
+                        studentUser.getEmail(),
+                        null,
+                        createdAt);
+
+        WorkoutPlan releasedPlan =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        student.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Hipertrofia A",
+                        null,
+                        null,
+                        java.time.LocalDate.of(2026, 12, 1),
+                        java.time.LocalDate.of(2027, 1, 31),
+                        createdAt);
+        releasedPlan.release(FIXED_NOW.minusSeconds(300));
+        WorkoutDay day =
+                WorkoutDay.create(
+                        academyId, releasedPlan.getId(), "A", "Superiores", 1, null, createdAt);
+        Exercise exercise =
+                Exercise.createGlobal(
+                        "Supino Reto",
+                        MuscleGroup.CHEST,
+                        Equipment.BARBELL,
+                        null,
+                        null,
+                        createdAt);
+        PrescribedExercise item =
+                PrescribedExercise.create(
+                        academyId,
+                        day.getId(),
+                        exercise.getId(),
+                        1,
+                        4,
+                        "8-10",
+                        new BigDecimal("60.00"),
+                        90,
+                        "Cadência controlada",
+                        createdAt);
+
+        when(studentRepository.findByUserIdAndAcademyId(studentUser.getId(), academyId))
+                .thenReturn(Optional.of(student));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        membership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(membership));
+        when(workoutPlanRepository.findReleasedByStudentIdAndAcademyId(student.getId(), academyId))
+                .thenReturn(Optional.of(releasedPlan));
+        when(workoutDayRepository.findByIdAndWorkoutPlanIdAndAcademyId(
+                        day.getId(), releasedPlan.getId(), academyId))
+                .thenReturn(Optional.of(day));
+        when(prescribedExerciseRepository.findAllByWorkoutDayIdAndAcademyId(day.getId(), academyId))
+                .thenReturn(List.of(item));
+        when(exerciseRepository.findAllReadableByIdInAndAcademyId(
+                        Set.of(exercise.getId()), academyId))
+                .thenReturn(List.of(exercise));
+
+        List<PrescribedExerciseResponse> responses =
+                service.listOwnCurrentDayExercises(studentScope, studentUser.getId(), day.getId());
+
+        assertThat(responses).hasSize(1);
+        assertThat(responses.get(0).exercise().name()).isEqualTo("Supino Reto");
+        assertThat(responses.get(0).sets()).isEqualTo(4);
+        assertThat(responses.get(0).reps()).isEqualTo("8-10");
+        assertThat(responses.get(0).suggestedLoadKg()).isEqualByComparingTo("60.00");
+        assertThat(responses.get(0).restSeconds()).isEqualTo(90);
+        assertThat(responses.get(0).notes()).isEqualTo("Cadência controlada");
+
+        UUID otherDayId = UUID.randomUUID();
+        when(workoutDayRepository.findByIdAndWorkoutPlanIdAndAcademyId(
+                        otherDayId, releasedPlan.getId(), academyId))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(
+                        () ->
+                                service.listOwnCurrentDayExercises(
+                                        studentScope, studentUser.getId(), otherDayId))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        when(workoutPlanRepository.findReleasedByStudentIdAndAcademyId(student.getId(), academyId))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(
+                        () ->
+                                service.listOwnCurrentDayExercises(
+                                        studentScope, studentUser.getId(), day.getId()))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
 }

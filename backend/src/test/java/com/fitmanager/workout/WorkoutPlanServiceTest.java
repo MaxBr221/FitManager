@@ -2551,4 +2551,92 @@ class WorkoutPlanServiceTest {
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("Academia desativada não permite consultar fichas de treino.");
     }
+
+    @Test
+    void returnsOrderedDaysWithBatchedExerciseCountsForOwnCurrentReleasedPlanAndEmptyWhenUnavailable() {
+        Instant createdAt = FIXED_NOW.minusSeconds(600);
+        Academy academy = Academy.create("Academia Alpha", null, null, null, createdAt);
+        UUID academyId = academy.getId();
+        AcademyScope studentScope = new AcademyScope(academyId, Set.of(MembershipRole.STUDENT));
+        User studentUser =
+                User.createActive(
+                        "Aluno Dias",
+                        "dias@fitmanager.com",
+                        TestPasswordHashes.VALID_BCRYPT_HASH,
+                        false);
+        UserAcademyMembership membership =
+                UserAcademyMembership.grant(studentUser, academy, MembershipRole.STUDENT, createdAt);
+        Student student =
+                Student.register(
+                        academyId,
+                        membership.getId(),
+                        studentUser.getId(),
+                        studentUser.getName(),
+                        studentUser.getEmail(),
+                        null,
+                        createdAt);
+
+        WorkoutPlan releasedPlan =
+                WorkoutPlan.createDraft(
+                        academyId,
+                        student.getId(),
+                        ACTOR_USER_ID,
+                        null,
+                        "Hipertrofia AB",
+                        "Massa muscular",
+                        null,
+                        LocalDate.of(2026, 12, 1),
+                        LocalDate.of(2027, 1, 31),
+                        createdAt);
+        releasedPlan.release(FIXED_NOW.minusSeconds(300));
+        WorkoutDay dayA =
+                WorkoutDay.create(
+                        academyId, releasedPlan.getId(), "A", "Superiores", 1, "Foco peito", createdAt);
+        WorkoutDay dayB =
+                WorkoutDay.create(
+                        academyId, releasedPlan.getId(), "B", "Inferiores", 2, null, createdAt);
+
+        when(studentRepository.findByUserIdAndAcademyId(studentUser.getId(), academyId))
+                .thenReturn(Optional.of(student));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        membership.getId(), academyId, MembershipRole.STUDENT))
+                .thenReturn(Optional.of(membership));
+        when(workoutPlanRepository.findReleasedByStudentIdAndAcademyId(student.getId(), academyId))
+                .thenReturn(Optional.of(releasedPlan));
+        when(workoutDayRepository.findAllByWorkoutPlanIdAndAcademyId(releasedPlan.getId(), academyId))
+                .thenReturn(List.of(dayA, dayB));
+        when(prescribedExerciseRepository.countByWorkoutDayIdsAndAcademyId(
+                        List.of(dayA.getId(), dayB.getId()), academyId))
+                .thenReturn(java.util.Map.of(dayA.getId(), 5, dayB.getId(), 3));
+
+        Optional<List<StudentWorkoutDayResponse>> result =
+                service.getOwnCurrentWorkoutPlanDays(studentScope, studentUser.getId());
+
+        assertThat(result).isPresent();
+        assertThat(result.get())
+                .containsExactly(
+                        new StudentWorkoutDayResponse(
+                                dayA.getId(),
+                                releasedPlan.getId(),
+                                "A",
+                                "Superiores",
+                                1,
+                                "Foco peito",
+                                5),
+                        new StudentWorkoutDayResponse(
+                                dayB.getId(),
+                                releasedPlan.getId(),
+                                "B",
+                                "Inferiores",
+                                2,
+                                null,
+                                3));
+        verify(prescribedExerciseRepository)
+                .countByWorkoutDayIdsAndAcademyId(List.of(dayA.getId(), dayB.getId()), academyId);
+
+        when(workoutPlanRepository.findReleasedByStudentIdAndAcademyId(student.getId(), academyId))
+                .thenReturn(Optional.empty());
+        assertThat(service.getOwnCurrentWorkoutPlanDays(studentScope, studentUser.getId()))
+                .isEmpty();
+    }
 }

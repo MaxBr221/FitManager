@@ -11,8 +11,19 @@ export const ROUTES = {
   admin: '/admin',
   professional: '/profissional',
   student: '/aluno',
+  studentWorkoutPlan: '/aluno/ficha',
+  studentWorkoutDay: '/aluno/ficha/treinos/:workoutDayId',
+  studentSession: '/aluno/sessoes/:sessionId',
   accessDenied: '/acesso-negado',
 } as const;
+
+export function buildStudentWorkoutDayRoute(workoutDayId: string): string {
+  return `/aluno/ficha/treinos/${encodeURIComponent(workoutDayId)}`;
+}
+
+export function buildStudentSessionRoute(sessionId: string): string {
+  return `/aluno/sessoes/${encodeURIComponent(sessionId)}`;
+}
 
 const CONTROL_CHAR_REGEX = /[\u0000-\u001f\u007f]/;
 

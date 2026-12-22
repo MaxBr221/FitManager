@@ -6,6 +6,10 @@ import { SessionLoadingScreen } from './components/SessionLoadingScreen.tsx';
 import { AccessDeniedPage } from './pages/AccessDeniedPage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { RoleWorkspacePage } from './pages/RoleWorkspacePage.tsx';
+import { StudentHomePage } from './pages/StudentHomePage.tsx';
+import { StudentSessionPage } from './pages/StudentSessionPage.tsx';
+import { StudentWorkoutDayPage } from './pages/StudentWorkoutDayPage.tsx';
+import { StudentWorkoutPlanPage } from './pages/StudentWorkoutPlanPage.tsx';
 
 function RootRedirect() {
   const { status, user } = useAuth();
@@ -61,12 +65,34 @@ export function AppRoutes() {
         path={ROUTES.student}
         element={
           <ProtectedRoute requirement={{ kind: 'role', role: 'STUDENT' }}>
-            <RoleWorkspacePage
-              title="Área do Aluno"
-              description="Consulte sua ficha atual e registre suas sessões de treino."
-              roleLabel="Aluno"
-              roleFilter="STUDENT"
-            />
+            <StudentHomePage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path={ROUTES.studentWorkoutPlan}
+        element={
+          <ProtectedRoute requirement={{ kind: 'role', role: 'STUDENT' }}>
+            <StudentWorkoutPlanPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path={ROUTES.studentWorkoutDay}
+        element={
+          <ProtectedRoute requirement={{ kind: 'role', role: 'STUDENT' }}>
+            <StudentWorkoutDayPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path={ROUTES.studentSession}
+        element={
+          <ProtectedRoute requirement={{ kind: 'role', role: 'STUDENT' }}>
+            <StudentSessionPage />
           </ProtectedRoute>
         }
       />

@@ -523,6 +523,63 @@ public class WorkoutPlanController {
                         academyScope, actorId(authenticatedUser)));
     }
 
+    @GetMapping("/students/me/workout-plan/days")
+    @RequireAcademyStudent
+    @Operation(
+            summary = "Listar as divisões de treino disponíveis na ficha atual do aluno",
+            description =
+                    "Retorna em ordem de posição as divisões (A, B, C etc.) da ficha liberada"
+                            + " (RELEASED) vigente na data UTC atual com a contagem de exercícios"
+                            + " prescritos, ou 204 No Content quando não houver ficha atual.",
+            parameters =
+                    @Parameter(
+                            in = ParameterIn.HEADER,
+                            name = SecurityAuthorizationService.ACADEMY_ID_HEADER,
+                            required = false,
+                            description =
+                                    "UUID da academia quando o usuário possui múltiplos vínculos"
+                                            + " ativos."))
+    @ApiResponses({
+        @ApiResponse(
+                responseCode = "200",
+                description = "Divisões da ficha de treino atual retornadas."),
+        @ApiResponse(
+                responseCode = "204",
+                description = "Aluno ainda não possui ficha de treino liberada vigente atual."),
+        @ApiResponse(
+                responseCode = "400",
+                description = "Cabeçalho X-Academy-Id inválido.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "401",
+                description = "Token Bearer ausente, inválido ou usuário inativo.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "403",
+                description =
+                        "Acesso restrito a aluno ativo na academia selecionada ou academia"
+                                + " desativada.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "404",
+                description = "Aluno não encontrado na academia informada.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(
+                responseCode = "422",
+                description =
+                        "Contexto multi-academia ambíguo sem X-Academy-Id ou vínculo/usuário/"
+                                + "academia inativos.",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public ResponseEntity<List<StudentWorkoutDayResponse>> getOwnCurrentWorkoutPlanDays(
+            @Parameter(hidden = true) AcademyScope academyScope,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        return workoutPlanService
+                .getOwnCurrentWorkoutPlanDays(academyScope, actorId(authenticatedUser))
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
     private static ResponseEntity<WorkoutPlanResponse> toResponseEntity(
             Optional<WorkoutPlanResponse> response) {
         return response.map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());

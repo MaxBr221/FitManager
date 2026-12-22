@@ -6,9 +6,12 @@ import com.fitmanager.common.tenancy.AcademyScope;
 import com.fitmanager.exercise.Exercise;
 import com.fitmanager.exercise.ExerciseRepository;
 import com.fitmanager.identity.UserAcademyMembershipRepository;
+import com.fitmanager.student.Student;
 import com.fitmanager.student.StudentRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -80,6 +83,36 @@ public class PrescribedExerciseService {
         WorkoutDay workoutDay =
                 findReadableDay(scope.academyId(), workoutPlanId, workoutDayId);
 
+        List<PrescribedExercise> items = findDayItems(workoutDay.getId(), scope.academyId());
+        return toResponsesBatch(items, scope.academyId());
+    }
+
+    @Transactional(readOnly = true)
+    public List<PrescribedExerciseResponse> listOwnCurrentDayExercises(
+            AcademyScope scope, UUID actorUserId, UUID workoutDayId) {
+        WorkoutAccessSupport.requireStudentScope(scope);
+        Objects.requireNonNull(actorUserId, "actorUserId não pode ser nulo.");
+        Objects.requireNonNull(workoutDayId, "workoutDayId não pode ser nulo.");
+
+        Student student =
+                WorkoutAccessSupport.validateOwnStudentEligibility(
+                        studentRepository, membershipRepository, scope.academyId(), actorUserId);
+        LocalDate todayUtc = LocalDate.ofInstant(Instant.now(clock), ZoneOffset.UTC);
+        WorkoutPlan currentPlan =
+                workoutPlanRepository
+                        .findReleasedByStudentIdAndAcademyId(student.getId(), scope.academyId())
+                        .filter(plan -> plan.isEffectiveOn(todayUtc))
+                        .orElseThrow(
+                                () ->
+                                        new ResourceNotFoundException(
+                                                WorkoutAccessSupport
+                                                        .WORKOUT_DAY_NOT_FOUND_MESSAGE));
+        WorkoutDay workoutDay =
+                WorkoutAccessSupport.findDayInPlan(
+                        workoutDayRepository,
+                        workoutDayId,
+                        currentPlan.getId(),
+                        scope.academyId());
         List<PrescribedExercise> items = findDayItems(workoutDay.getId(), scope.academyId());
         return toResponsesBatch(items, scope.academyId());
     }

@@ -816,12 +816,114 @@ uma vez.
 
 ## 8. Área do aluno (ALP)
 
--   [ ] ALP-01 (P0) Criar painel inicial do aluno.
--   [ ] ALP-02 (P0) Exibir ficha atual e treinos disponíveis.
--   [ ] ALP-03 (P0) Exibir exercícios, séries, repetições, descanso e
-    observações.
--   [ ] ALP-04 (P0) Exibir vídeo quando houver URL válida.
--   [ ] ALP-05 (P0) Permitir iniciar um treino.
+-   [x] ALP-01 (P0) Criar painel inicial do aluno. *(Concluído em
+    2026-12-22 — substituído o placeholder de `/aluno` por
+    `StudentHomePage` responsivo (mobile-first), 100% somente-leitura e
+    sem alterar o backend, consumindo 5 endpoints já existentes com
+    `Authorization: Bearer` e `X-Academy-Id`:
+    `GET /api/v1/students/me`,
+    `GET /api/v1/students/me/workout-plan` (`200`/`204`),
+    `GET /api/v1/workout-sessions/active` (`200`/`204`),
+    `GET /api/v1/workout-sessions/frequency` (30 dias UTC) e
+    `GET /api/v1/workout-sessions?page=0&size=5`. Adicionados
+    `frontend/src/student/{types,api,format}.ts` (com
+    `Promise.allSettled` isolando falhas por seção, propagação de
+    `401` para `AuthContext.clearSession()` sem chamar `/logout` e
+    `AbortController`), limpeza de estado stale na troca de academia
+    multi-academia, tratamento de sessão avulsa e singularização,
+    estados de loading/vazio/erro recuperável e atalhos `Em breve`
+    para `ALP-02..ALP-09`. Alinhado `WeeklyFrequencyItemResponse`
+    (`week`, `weekStartDate`) ao contrato Java após revisão. Validado:
+    `typecheck` OK, Vitest `8` arquivos / `43/43` (`StudentHomePage.test.tsx`
+    `6/6`, `student/api.test.ts` `6/6`, `App.test.tsx` `13/13`) e
+    `npm run build` OK (`537ms`).)*
+-   [x] ALP-02 (P0) Exibir ficha atual e treinos disponíveis.
+    *(Concluído em 2026-12-22 — adicionado endpoint somente-leitura
+    `GET /api/v1/students/me/workout-plan/days` (`@RequireAcademyStudent`,
+    sem migration e sem alterar `/students/me/workout-plan` nem
+    `WorkoutDayController`), retornando `StudentWorkoutDayResponse` sem
+    `academyId` com divisões ordenadas da ficha `RELEASED` vigente em
+    UTC e `exercisesCount` em lote via
+    `PrescribedExerciseRepository.countByWorkoutDayIdsAndAcademyId`
+    (`200` ou `204` se inexistente/expirada/`DRAFT`). No frontend,
+    criada rota protegida `/aluno/ficha` (`StudentWorkoutPlanPage`),
+    ativados os links de ficha completa em `StudentHomePage`,
+    `fetchCurrentWorkoutPlanDays` em `student/api.ts`, limpeza de erro
+    e loading no retry, `whitespace-pre-line` em notas, isolamento por
+    `activeAcademyId` e `clearSession()` em `401`. Extraído helper
+    `findCurrentReleasedPlan` em `WorkoutPlanService` e reforçado
+    isolamento A × B (com `?studentId=` ignorado, `DRAFT` e expirada)
+    em `StudentWorkoutPlanDaysIntegrationTest`. Validado — Backend:
+    `WorkoutPlanServiceTest` `13/13`, `WorkoutPlanControllerTest` `9/9`
+    e `StudentWorkoutPlanDaysIntegrationTest` `1/1` (`BUILD SUCCESS`);
+    Frontend: `typecheck` OK, Vitest `9` arquivos / `51/51`
+    (`StudentWorkoutPlanPage.test.tsx` `5/5`, `App.test.tsx` `15/15`,
+    `student/api.test.ts` `7/7`) e `npm run build` OK (`491ms`).)*
+-   [x] ALP-03 (P0) Exibir exercícios, séries, repetições, descanso e
+    observações. *(Concluído em 2026-12-22 — adicionado endpoint
+    somente-leitura
+    `GET /api/v1/students/me/workout-plan/days/{workoutDayId}/exercises`
+    (`@RequireAcademyStudent`, sem migration e sem alterar
+    `WorkoutPlanController` nem `PrescribedExerciseController`) via
+    `StudentWorkoutDayExercisesController` e
+    `PrescribedExerciseService.listOwnCurrentDayExercises`, reaproveitando
+    `PrescribedExerciseResponse` (sem `academyId`), leitura em lote sem
+    N+1 (preservando exercícios inativos no catálogo) e `404` uniforme
+    anti-enumeração para ficha ausente/expirada/`DRAFT` ou divisão de
+    outro aluno. No frontend, criada rota protegida
+    `/aluno/ficha/treinos/:workoutDayId` (`StudentWorkoutDayPage` e
+    `buildStudentWorkoutDayRoute`), formatadores `pt-BR` em
+    `student/format.ts` (`MuscleGroup`/`Equipment`/descanso/carga),
+    `fetchCurrentWorkoutPlanDayExercises` em `student/api.ts`, link
+    `Ver exercícios →` nos cards de `StudentWorkoutPlanPage`, estados de
+    loading/vazio/`404` amigável/erro+retry, troca multi-academia com
+    `AbortController` e `clearSession()` em `401`. Validado — Backend:
+    `PrescribedExerciseServiceTest` `6/6`,
+    `StudentWorkoutDayExercisesControllerTest` `1/1` e
+    `StudentWorkoutPlanDaysIntegrationTest` `1/1` (`8/8`, `BUILD
+    SUCCESS`); Frontend: `typecheck` OK, Vitest `10` arquivos / `58/58`
+    (reteste pós-revisão `StudentWorkoutPlanPage.test.tsx` `5/5` e
+    `App.test.tsx` `16/16` validando clique `/aluno/ficha` →
+    `/aluno/ficha/treinos/day-1`) e `npm run build` OK (`657ms`).)*
+-   [x] ALP-04 (P0) Exibir vídeo quando houver URL válida. *(Concluído em
+    2026-12-22 — sem alterações no backend, reutilizando
+    `exercise.videoUrl` já validado/canonicalizado por
+    `ExerciseVideoUrl.java`. Adicionada defesa em profundidade em
+    `frontend/src/student/videoUrl.ts` (HTTPS obrigatório, rejeição de
+    controles C0/C1, `@` e `:443` explícitos, `> 500` chars, parâmetro
+    `v` duplicado e allowlist YouTube/Vimeo com canonicalização de IDs)
+    e componente expansível `frontend/src/components/ExerciseVideoEmbed.tsx`
+    (carregamento sob demanda em `iframe` `aspect-video` com
+    `loading="lazy"`, `referrerPolicy`, `sandbox`, `aria-controls`
+    condicional e link externo `target="_blank" rel="noopener
+    noreferrer"`), integrado a `StudentWorkoutDayPage`. Quando a URL é
+    `null` ou inválida, nenhum botão nem player é exibido. Validado:
+    suíte completa `11` arquivos / `62/62` + reteste pós-revisão
+    `videoUrl.test.ts` `3/3` e `StudentWorkoutDayPage.test.tsx` `6/6`
+    (`9/9`, incl. `videoUrl: null`, `javascript:`, host estranho,
+    `C1`/`@`/`:443`/`500..501` chars e `target`/`rel`) + `tsc --noEmit`
+    e `vite build` OK (`514ms`).)*
+-   [x] ALP-05 (P0) Permitir iniciar um treino. *(Concluído em
+    2026-12-22 — sem alterações no backend, reutilizando
+    `POST /api/v1/workout-sessions` (`201`/`409`),
+    `GET /api/v1/workout-sessions/active` (`200`/`204`) e
+    `GET /api/v1/workout-sessions/{sessionId}` (`200`/`404`). Adicionada
+    rota protegida `/aluno/sessoes/:sessionId` (`StudentSessionPage`),
+    `buildStudentSessionRoute`, tipos completos de execução em
+    `student/types.ts`, `startWorkoutSession`/`fetchWorkoutSessionById`
+    em `student/api.ts`, hook `useStartWorkoutSession` (com
+    `AbortController`, reset na troca de academia, guarda
+    `isResolvingActive`, `401` → `clearSession()` sem `/logout` e `409`
+    com resolução de sessão ativa) e alerta reutilizável
+    `StartSessionAlert`. Botões **Iniciar treino** adicionados em
+    `StudentWorkoutPlanPage` e `StudentWorkoutDayPage`, link
+    **Continuar treino →** no banner ativo e **Iniciar treino avulso**
+    em `StudentHomePage`; nomes/vídeos resolvidos best-effort com
+    fallback `"Exercício #<posição>"`. Validado: `typecheck` OK, Vitest
+    `12` arquivos / `73/73` (`StudentSessionPage.test.tsx` `6/6`,
+    `StudentWorkoutDayPage.test.tsx` `8/8`, `StudentHomePage.test.tsx`
+    `6/6`, `student/api.test.ts` `10/10`, `App.test.tsx` `17/17`) e
+    `npm run build` OK (`404ms`).)*
 -   [ ] ALP-06 (P0) Permitir registrar séries, repetições e carga
     executadas.
 -   [ ] ALP-07 (P0) Permitir concluir exercício e finalizar sessão.
