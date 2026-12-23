@@ -233,7 +233,7 @@ export function ExerciseSetsEditor({
                             }))
                           }
                           disabled={isBusy}
-                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+                          className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-base text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none sm:min-h-0 sm:py-1.5 sm:text-sm"
                         />
                       </label>
                       <label className="block text-xs font-medium text-slate-600">
@@ -249,7 +249,7 @@ export function ExerciseSetsEditor({
                             }))
                           }
                           disabled={isBusy}
-                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+                          className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-base text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none sm:min-h-0 sm:py-1.5 sm:text-sm"
                         />
                       </label>
                       <label className="col-span-2 block text-xs font-medium text-slate-600 sm:col-span-1">
@@ -264,12 +264,12 @@ export function ExerciseSetsEditor({
                             }))
                           }
                           disabled={isBusy}
-                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+                          className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-base text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none sm:min-h-0 sm:py-1.5 sm:text-sm"
                         />
                       </label>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+                      <label className="inline-flex min-h-11 items-center gap-2 text-xs font-medium text-slate-700 sm:min-h-0">
                         <input
                           type="checkbox"
                           checked={editForm.completed}
@@ -280,11 +280,11 @@ export function ExerciseSetsEditor({
                             }))
                           }
                           disabled={isBusy}
-                          className="h-4 w-4 rounded border-slate-300 text-slate-900"
+                          className="h-5 w-5 rounded border-slate-300 text-slate-900 sm:h-4 sm:w-4"
                         />
                         Concluída
                       </label>
-                      <div className="flex items-center gap-2">
+                      <div className="flex w-full items-center gap-2 sm:w-auto">
                         <button
                           type="button"
                           onClick={() => {
@@ -292,14 +292,14 @@ export function ExerciseSetsEditor({
                             setErrorMessage(null);
                           }}
                           disabled={isBusy}
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+                          className="min-h-11 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60 sm:min-h-0 sm:flex-none sm:px-2.5 sm:py-1"
                         >
                           Cancelar
                         </button>
                         <button
                           type="submit"
                           disabled={isBusy}
-                          className="rounded-lg bg-slate-900 px-3 py-1 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                          className="min-h-11 flex-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 sm:min-h-0 sm:flex-none sm:py-1"
                         >
                           Salvar
                         </button>
@@ -308,7 +308,7 @@ export function ExerciseSetsEditor({
                   </form>
                 ) : (
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                       <span className="font-semibold text-slate-900">
                         Série {set.setNumber}
                       </span>
@@ -334,7 +334,7 @@ export function ExerciseSetsEditor({
                         </span>
                       )}
                       {set.notes && (
-                        <span className="w-full text-xs whitespace-pre-line text-slate-500">
+                        <span className="w-full break-words text-xs whitespace-pre-line text-slate-500">
                           {set.notes}
                         </span>
                       )}
@@ -342,14 +342,14 @@ export function ExerciseSetsEditor({
 
                     {editable && (
                       <div className="flex flex-wrap items-center gap-2">
-                        <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                        <label className="inline-flex min-h-11 items-center gap-2 text-xs font-medium text-slate-700 sm:min-h-0 sm:gap-1.5">
                           <input
                             type="checkbox"
                             aria-label={`Marcar série ${set.setNumber} como concluída`}
                             checked={set.completed}
                             disabled={isBusy}
                             onChange={() => void handleToggleCompleted(set)}
-                            className="h-4 w-4 rounded border-slate-300 text-slate-900"
+                            className="h-5 w-5 rounded border-slate-300 text-slate-900 sm:h-4 sm:w-4"
                           />
                           Concluída
                         </label>
@@ -361,7 +361,7 @@ export function ExerciseSetsEditor({
                             setEditForm(formFromSet(set));
                             setEditingSetId(set.id);
                           }}
-                          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+                          className="min-h-11 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-60 sm:min-h-0 sm:px-2 sm:py-1"
                         >
                           Editar
                         </button>
@@ -369,7 +369,7 @@ export function ExerciseSetsEditor({
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleDelete(set.id)}
-                          className="rounded-md border border-red-200 bg-white px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
+                          className="min-h-11 rounded-md border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-60 sm:min-h-0 sm:px-2 sm:py-1"
                         >
                           Remover
                         </button>
@@ -414,7 +414,7 @@ export function ExerciseSetsEditor({
                   setNewForm((prev) => ({ ...prev, reps: e.target.value }))
                 }
                 disabled={isBusy}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+                className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-base text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none sm:min-h-0 sm:py-1.5 sm:text-sm"
               />
             </label>
             <label
@@ -432,7 +432,7 @@ export function ExerciseSetsEditor({
                   setNewForm((prev) => ({ ...prev, loadKg: e.target.value }))
                 }
                 disabled={isBusy}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+                className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-base text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none sm:min-h-0 sm:py-1.5 sm:text-sm"
               />
             </label>
             <label
@@ -449,13 +449,13 @@ export function ExerciseSetsEditor({
                   setNewForm((prev) => ({ ...prev, notes: e.target.value }))
                 }
                 disabled={isBusy}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+                className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-base text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none sm:min-h-0 sm:py-1.5 sm:text-sm"
               />
             </label>
           </div>
 
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+            <label className="inline-flex min-h-11 items-center gap-2 text-xs font-medium text-slate-700 sm:min-h-0">
               <input
                 type="checkbox"
                 checked={newForm.completed}
@@ -466,14 +466,14 @@ export function ExerciseSetsEditor({
                   }))
                 }
                 disabled={isBusy}
-                className="h-4 w-4 rounded border-slate-300 text-slate-900"
+                className="h-5 w-5 rounded border-slate-300 text-slate-900 sm:h-4 sm:w-4"
               />
               Marcar como concluída
             </label>
             <button
               type="submit"
               disabled={isBusy}
-              className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 focus:ring-2 focus:ring-slate-900/30 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+              className="min-h-11 w-full rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 focus:ring-2 focus:ring-slate-900/30 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 sm:w-auto sm:px-3.5 sm:py-1.5"
             >
               {isBusy ? 'Salvando...' : 'Adicionar série'}
             </button>

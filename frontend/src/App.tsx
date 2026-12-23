@@ -6,6 +6,7 @@ import { SessionLoadingScreen } from './components/SessionLoadingScreen.tsx';
 import { AccessDeniedPage } from './pages/AccessDeniedPage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { RoleWorkspacePage } from './pages/RoleWorkspacePage.tsx';
+import { StudentFrequencyPage } from './pages/StudentFrequencyPage.tsx';
 import { StudentHistoryPage } from './pages/StudentHistoryPage.tsx';
 import { StudentHomePage } from './pages/StudentHomePage.tsx';
 import { StudentSessionPage } from './pages/StudentSessionPage.tsx';
@@ -103,6 +104,15 @@ export function AppRoutes() {
         element={
           <ProtectedRoute requirement={{ kind: 'role', role: 'STUDENT' }}>
             <StudentHistoryPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path={ROUTES.studentFrequency}
+        element={
+          <ProtectedRoute requirement={{ kind: 'role', role: 'STUDENT' }}>
+            <StudentFrequencyPage />
           </ProtectedRoute>
         }
       />

@@ -567,6 +567,30 @@ describe('student API client', () => {
     });
   });
 
+  it('sends optional UTC from/to params to workout-sessions/frequency', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse(sampleFrequency));
+
+    const ctx = { accessToken: 'jwt-1', academyId: 'acad-1' };
+    expect(
+      await fetchWorkoutFrequency(ctx, {
+        from: '2026-11-24T00:00:00.000Z',
+        to: '2026-12-23T23:59:59.999Z',
+      }),
+    ).toEqual(sampleFrequency);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'http://localhost:8080/api/v1/workout-sessions/frequency?from=2026-11-24T00%3A00%3A00.000Z&to=2026-12-23T23%3A59%3A59.999Z',
+      expect.objectContaining({
+        method: 'GET',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer jwt-1',
+          'X-Academy-Id': 'acad-1',
+        }),
+      }),
+    );
+  });
+
   it('normalizes ProblemDetail errors into ApiError', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(

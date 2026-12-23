@@ -30,7 +30,7 @@ export function ExerciseVideoEmbed({
         aria-expanded={isOpen}
         aria-controls={isOpen ? elementId : undefined}
         onClick={() => setIsOpen((current) => !current)}
-        className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-100 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+        className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-100 focus:ring-2 focus:ring-slate-900/20 focus:outline-none sm:min-h-0 sm:px-3 sm:py-1.5"
       >
         {isOpen ? 'Ocultar vídeo' : 'Ver vídeo demonstrativo'}
       </button>
@@ -53,7 +53,7 @@ export function ExerciseVideoEmbed({
             href={video.externalUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex text-xs font-medium text-slate-600 underline decoration-slate-300 underline-offset-4 transition hover:text-slate-900 hover:decoration-slate-900"
+            className="inline-flex min-h-11 items-center text-xs font-medium text-slate-600 underline decoration-slate-300 underline-offset-4 transition hover:text-slate-900 hover:decoration-slate-900 sm:min-h-0"
           >
             Abrir no {video.providerLabel} <span aria-hidden="true">↗</span>
           </a>

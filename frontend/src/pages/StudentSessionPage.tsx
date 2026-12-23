@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext.tsx';
 import { getMembershipsForRole, ROUTES } from '../auth/authorization.ts';
 import { ExerciseSetsEditor } from '../components/ExerciseSetsEditor.tsx';
 import { ExerciseVideoEmbed } from '../components/ExerciseVideoEmbed.tsx';
+import { StudentBottomNav } from '../components/StudentBottomNav.tsx';
 import {
   addExecutedSet,
   cancelWorkoutSession,
@@ -404,16 +405,16 @@ export function StudentSessionPage() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div>
+        <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6 sm:py-5">
+          <div className="min-w-0">
             <Link
               to={ROUTES.student}
-              className="text-xs font-semibold tracking-wide text-slate-500 uppercase hover:text-slate-900"
+              className="inline-flex min-h-11 items-center text-xs font-semibold tracking-wide text-slate-500 uppercase hover:text-slate-900 sm:min-h-0"
             >
               ← Voltar ao painel
             </Link>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            <div className="mt-0.5 flex flex-wrap items-center gap-2 sm:mt-1">
+              <h1 className="break-words text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
                 Sessão de treino
               </h1>
               {statusMeta && (
@@ -425,18 +426,18 @@ export function StudentSessionPage() {
               )}
             </div>
             {activeMembership && availableMemberships.length === 1 && (
-              <p className="mt-0.5 text-sm text-slate-600">
+              <p className="mt-0.5 break-words text-sm text-slate-600">
                 {activeMembership.academyName}
               </p>
             )}
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
             {availableMemberships.length > 1 && (
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
                 <label
                   htmlFor="academy-select"
-                  className="text-sm font-medium text-slate-600"
+                  className="shrink-0 text-xs font-medium text-slate-600 sm:text-sm"
                 >
                   Academia ativa
                 </label>
@@ -444,7 +445,7 @@ export function StudentSessionPage() {
                   id="academy-select"
                   value={activeAcademyId ?? ''}
                   onChange={(event) => selectAcademy(event.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+                  className="min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none sm:min-h-0 sm:w-auto sm:py-1.5 sm:text-sm"
                 >
                   {availableMemberships.map((membership) => (
                     <option
@@ -461,7 +462,7 @@ export function StudentSessionPage() {
             <button
               type="button"
               onClick={handleLogout}
-              className="self-start rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:ring-2 focus:ring-slate-900/30 focus:outline-none sm:self-auto"
+              className="min-h-11 self-start rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:ring-2 focus:ring-slate-900/30 focus:outline-none sm:min-h-0 sm:self-auto sm:px-3.5 sm:py-1.5"
             >
               Sair
             </button>
@@ -469,7 +470,7 @@ export function StudentSessionPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-5xl space-y-6 px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
         {refreshError && (
           <div
             role="alert"
@@ -479,7 +480,7 @@ export function StudentSessionPage() {
             <button
               type="button"
               onClick={handleRetry}
-              className="shrink-0 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+              className="min-h-11 shrink-0 rounded-lg border border-amber-300 bg-white px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 sm:min-h-0 sm:px-3 sm:py-1.5"
             >
               Atualizar sessão
             </button>
@@ -495,7 +496,7 @@ export function StudentSessionPage() {
             <button
               type="button"
               onClick={() => setActionError(null)}
-              className="shrink-0 rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+              className="min-h-11 shrink-0 rounded-lg border border-red-300 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 sm:min-h-0 sm:px-2.5 sm:py-1"
             >
               Fechar
             </button>
@@ -520,7 +521,7 @@ export function StudentSessionPage() {
             <button
               type="button"
               onClick={handleRetry}
-              className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 focus:ring-2 focus:ring-red-400/40 focus:outline-none"
+              className="min-h-11 shrink-0 rounded-lg border border-red-300 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100 focus:ring-2 focus:ring-red-400/40 focus:outline-none sm:min-h-0 sm:px-3 sm:py-1.5"
             >
               Tentar novamente
             </button>
@@ -538,7 +539,7 @@ export function StudentSessionPage() {
             </p>
             <Link
               to={ROUTES.student}
-              className="mt-5 inline-flex rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+              className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 sm:min-h-0"
             >
               Voltar ao painel
             </Link>
@@ -547,7 +548,7 @@ export function StudentSessionPage() {
 
         {session && (
           <>
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium text-slate-600">
                   <p>
@@ -581,13 +582,13 @@ export function StudentSessionPage() {
               </div>
 
               {session.notes && (
-                <p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm whitespace-pre-line text-slate-700">
+                <p className="mt-3 break-words rounded-xl bg-slate-50 p-3 text-sm whitespace-pre-line text-slate-700">
                   {session.notes}
                 </p>
               )}
 
               <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-xl bg-slate-50 p-3">
+                <div className="min-w-0 rounded-xl bg-slate-50 p-3">
                   <dt className="text-xs font-medium text-slate-500">
                     Exercícios prescritos
                   </dt>
@@ -596,7 +597,7 @@ export function StudentSessionPage() {
                     {session.summary.prescribedExercisesCount}
                   </dd>
                 </div>
-                <div className="rounded-xl bg-slate-50 p-3">
+                <div className="min-w-0 rounded-xl bg-slate-50 p-3">
                   <dt className="text-xs font-medium text-slate-500">
                     Exercícios extras
                   </dt>
@@ -604,7 +605,7 @@ export function StudentSessionPage() {
                     {session.summary.extraExercisesCount}
                   </dd>
                 </div>
-                <div className="rounded-xl bg-slate-50 p-3">
+                <div className="min-w-0 rounded-xl bg-slate-50 p-3">
                   <dt className="text-xs font-medium text-slate-500">
                     Séries concluídas
                   </dt>
@@ -612,11 +613,11 @@ export function StudentSessionPage() {
                     {session.summary.completedSetsCount}
                   </dd>
                 </div>
-                <div className="rounded-xl bg-slate-50 p-3">
+                <div className="min-w-0 rounded-xl bg-slate-50 p-3">
                   <dt className="text-xs font-medium text-slate-500">
                     Volume total
                   </dt>
-                  <dd className="mt-0.5 text-lg font-bold text-slate-900">
+                  <dd className="mt-0.5 break-words text-lg font-bold text-slate-900">
                     {formatVolumeKg(session.summary.totalVolumeKg)}
                   </dd>
                 </div>
@@ -652,12 +653,12 @@ export function StudentSessionPage() {
                         className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div className="flex items-start gap-3">
+                          <div className="flex min-w-0 items-start gap-3">
                             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-sm font-bold text-white">
                               {item.position}
                             </span>
-                            <div>
-                              <h3 className="text-base font-semibold text-slate-900">
+                            <div className="min-w-0">
+                              <h3 className="break-words text-base font-semibold text-slate-900">
                                 {exerciseName}
                               </h3>
                               <p className="mt-0.5 text-xs text-slate-500">
@@ -667,7 +668,7 @@ export function StudentSessionPage() {
                               </p>
                             </div>
                           </div>
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                             <span
                               className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ${itemStatus.badgeClassName}`}
                             >
@@ -688,7 +689,7 @@ export function StudentSessionPage() {
                                         'COMPLETED',
                                       )
                                     }
-                                    className="rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-60"
+                                    className="min-h-11 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-60 sm:min-h-0 sm:px-2.5 sm:py-1"
                                   >
                                     Concluir exercício
                                   </button>
@@ -706,7 +707,7 @@ export function StudentSessionPage() {
                                         'SKIPPED',
                                       )
                                     }
-                                    className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
+                                    className="min-h-11 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 sm:min-h-0 sm:px-2.5 sm:py-1"
                                   >
                                     Pular
                                   </button>
@@ -724,7 +725,7 @@ export function StudentSessionPage() {
                                         'PENDING',
                                       )
                                     }
-                                    className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 transition hover:bg-amber-100 disabled:opacity-60"
+                                    className="min-h-11 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900 transition hover:bg-amber-100 disabled:opacity-60 sm:min-h-0 sm:px-2.5 sm:py-1"
                                   >
                                     Reabrir
                                   </button>
@@ -736,35 +737,35 @@ export function StudentSessionPage() {
 
                         {item.prescribed && (
                           <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                            <div className="rounded-xl bg-slate-50 p-3">
+                            <div className="min-w-0 rounded-xl bg-slate-50 p-3">
                               <dt className="text-xs font-medium text-slate-500">
                                 Séries previstas
                               </dt>
-                              <dd className="mt-0.5 text-sm font-semibold text-slate-900">
+                              <dd className="mt-0.5 break-words text-sm font-semibold text-slate-900">
                                 {item.prescribed.sets}
                               </dd>
                             </div>
-                            <div className="rounded-xl bg-slate-50 p-3">
+                            <div className="min-w-0 rounded-xl bg-slate-50 p-3">
                               <dt className="text-xs font-medium text-slate-500">
                                 Repetições
                               </dt>
-                              <dd className="mt-0.5 text-sm font-semibold text-slate-900">
+                              <dd className="mt-0.5 break-words text-sm font-semibold text-slate-900">
                                 {item.prescribed.reps}
                               </dd>
                             </div>
-                            <div className="rounded-xl bg-slate-50 p-3">
+                            <div className="min-w-0 rounded-xl bg-slate-50 p-3">
                               <dt className="text-xs font-medium text-slate-500">
                                 Carga sugerida
                               </dt>
-                              <dd className="mt-0.5 text-sm font-semibold text-slate-900">
+                              <dd className="mt-0.5 break-words text-sm font-semibold text-slate-900">
                                 {formatSuggestedLoadKg(item.prescribed.loadKg)}
                               </dd>
                             </div>
-                            <div className="rounded-xl bg-slate-50 p-3">
+                            <div className="min-w-0 rounded-xl bg-slate-50 p-3">
                               <dt className="text-xs font-medium text-slate-500">
                                 Descanso
                               </dt>
-                              <dd className="mt-0.5 text-sm font-semibold text-slate-900">
+                              <dd className="mt-0.5 break-words text-sm font-semibold text-slate-900">
                                 {formatRestSeconds(item.prescribed.restSeconds)}
                               </dd>
                             </div>
@@ -839,7 +840,7 @@ export function StudentSessionPage() {
             {session.status === 'IN_PROGRESS' && (
               <section
                 aria-labelledby="close-session-heading"
-                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+                className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
               >
                 <h2
                   id="close-session-heading"
@@ -865,7 +866,7 @@ export function StudentSessionPage() {
                     onChange={(event) => setClosingNotes(event.target.value)}
                     disabled={isClosingSession}
                     placeholder="Como foi o treino hoje? (deixe em branco para manter as observações atuais)"
-                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none disabled:bg-slate-100"
+                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none disabled:bg-slate-100 sm:text-sm"
                   />
                 </label>
 
@@ -876,12 +877,12 @@ export function StudentSessionPage() {
                         ? 'Sessões finalizadas não podem mais ser editadas. Deseja finalizar agora?'
                         : 'Deseja cancelar esta sessão? O registro ficará salvo como cancelado.'}
                     </p>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                       <button
                         type="button"
                         disabled={isClosingSession || busyExerciseId !== null}
                         onClick={() => setConfirmCloseAction(null)}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+                        className="min-h-11 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60 sm:min-h-0 sm:flex-none sm:py-1.5"
                       >
                         Voltar
                       </button>
@@ -891,7 +892,7 @@ export function StudentSessionPage() {
                         onClick={() =>
                           void handleCloseSession(confirmCloseAction)
                         }
-                        className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white transition disabled:opacity-60 ${
+                        className={`min-h-11 flex-1 rounded-lg px-3.5 py-2 text-xs font-semibold text-white transition disabled:opacity-60 sm:min-h-0 sm:flex-none sm:py-1.5 ${
                           confirmCloseAction === 'complete'
                             ? 'bg-emerald-700 hover:bg-emerald-800'
                             : 'bg-red-700 hover:bg-red-800'
@@ -906,7 +907,7 @@ export function StudentSessionPage() {
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
                     <button
                       type="button"
                       disabled={busyExerciseId !== null || isClosingSession}
@@ -914,7 +915,7 @@ export function StudentSessionPage() {
                         setActionError(null);
                         setConfirmCloseAction('complete');
                       }}
-                      className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 focus:ring-2 focus:ring-slate-900/30 focus:outline-none disabled:opacity-60"
+                      className="min-h-11 w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 focus:ring-2 focus:ring-slate-900/30 focus:outline-none disabled:opacity-60 sm:min-h-0 sm:w-auto sm:py-2"
                     >
                       Finalizar sessão
                     </button>
@@ -925,7 +926,7 @@ export function StudentSessionPage() {
                         setActionError(null);
                         setConfirmCloseAction('cancel');
                       }}
-                      className="rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50 focus:ring-2 focus:ring-red-400/30 focus:outline-none disabled:opacity-60"
+                      className="min-h-11 w-full rounded-lg border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-50 focus:ring-2 focus:ring-red-400/30 focus:outline-none disabled:opacity-60 sm:min-h-0 sm:w-auto sm:py-2"
                     >
                       Cancelar sessão
                     </button>
@@ -936,6 +937,8 @@ export function StudentSessionPage() {
           </>
         )}
       </main>
+
+      <StudentBottomNav />
     </div>
   );
 }

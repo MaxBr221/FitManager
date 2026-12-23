@@ -594,4 +594,99 @@ describe('App protected routing and authentication', () => {
       await screen.findByRole('heading', { name: /acesso negado/i }),
     ).toBeInTheDocument();
   });
+
+  it('navigates from /aluno to /aluno/frequencia and blocks professional role', async () => {
+    setAccessToken('student-jwt');
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(studentUser), { status: 200 }),
+        );
+      }
+      return Promise.resolve(
+        mockStudentDashboardResponse(input, 'Ana Aluna') ??
+          new Response(null, { status: 404 }),
+      );
+    });
+
+    const { user } = renderAt(['/aluno']);
+    await user.click(
+      await screen.findByRole('link', { name: /ver calendário/i }),
+    );
+    expect(
+      await screen.findByRole('heading', { name: /calendário e frequência/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('redirects professional to /acesso-negado when accessing /aluno/frequencia', async () => {
+    setAccessToken('pro-jwt');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(proMultiUser), { status: 200 }),
+    );
+
+    renderAt(['/aluno/frequencia']);
+
+    expect(
+      await screen.findByRole('heading', { name: /acesso negado/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('navigates across student sections through the mobile bottom nav', async () => {
+    setAccessToken('student-jwt');
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(studentUser), { status: 200 }),
+        );
+      }
+      return Promise.resolve(
+        mockStudentDashboardResponse(input, 'Ana Aluna') ??
+          new Response(null, { status: 404 }),
+      );
+    });
+
+    const { user } = renderAt(['/aluno']);
+    const nav = await screen.findByRole('navigation', {
+      name: /navegação da área do aluno/i,
+    });
+    expect(nav).toHaveClass('sm:hidden');
+
+    await user.click(screen.getByRole('link', { name: 'Ficha' }));
+    expect(
+      await screen.findByRole('heading', { name: /ficha atual e treinos/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ficha' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    await user.click(screen.getByRole('link', { name: 'Histórico' }));
+    expect(
+      await screen.findByRole('heading', { name: /histórico de treinos/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Histórico' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    await user.click(screen.getByRole('link', { name: 'Frequência' }));
+    expect(
+      await screen.findByRole('heading', { name: /calendário e frequência/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Frequência' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    await user.click(screen.getByRole('link', { name: 'Início' }));
+    expect(
+      await screen.findByRole('heading', { name: /olá, ana/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Início' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
 });

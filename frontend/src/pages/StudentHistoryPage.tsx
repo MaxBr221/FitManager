@@ -7,6 +7,7 @@ import {
   getMembershipsForRole,
   ROUTES,
 } from '../auth/authorization.ts';
+import { StudentBottomNav } from '../components/StudentBottomNav.tsx';
 import { fetchWorkoutSessionHistory } from '../student/api.ts';
 import {
   formatDateTime,
@@ -178,30 +179,30 @@ export function StudentHistoryPage() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div>
+        <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6 sm:py-5">
+          <div className="min-w-0">
             <Link
               to={ROUTES.student}
-              className="text-xs font-semibold tracking-wide text-slate-500 uppercase hover:text-slate-900"
+              className="inline-flex min-h-11 items-center text-xs font-semibold tracking-wide text-slate-500 uppercase hover:text-slate-900 sm:min-h-0"
             >
               ← Voltar ao painel
             </Link>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+            <h1 className="mt-0.5 break-words text-xl font-bold tracking-tight text-slate-900 sm:mt-1 sm:text-2xl">
               Histórico de treinos
             </h1>
             {activeMembership && availableMemberships.length === 1 && (
-              <p className="mt-0.5 text-sm text-slate-600">
+              <p className="mt-0.5 break-words text-sm text-slate-600">
                 {activeMembership.academyName}
               </p>
             )}
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
             {availableMemberships.length > 1 && (
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
                 <label
                   htmlFor="academy-select"
-                  className="text-sm font-medium text-slate-600"
+                  className="shrink-0 text-xs font-medium text-slate-600 sm:text-sm"
                 >
                   Academia ativa
                 </label>
@@ -209,7 +210,7 @@ export function StudentHistoryPage() {
                   id="academy-select"
                   value={activeAcademyId ?? ''}
                   onChange={(event) => handleAcademyChange(event.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+                  className="min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none sm:min-h-0 sm:w-auto sm:py-1.5 sm:text-sm"
                 >
                   {availableMemberships.map((membership) => (
                     <option
@@ -226,7 +227,7 @@ export function StudentHistoryPage() {
             <button
               type="button"
               onClick={handleLogout}
-              className="self-start rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:ring-2 focus:ring-slate-900/30 focus:outline-none sm:self-auto"
+              className="min-h-11 self-start rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:ring-2 focus:ring-slate-900/30 focus:outline-none sm:min-h-0 sm:self-auto sm:px-3.5 sm:py-1.5"
             >
               Sair
             </button>
@@ -234,7 +235,7 @@ export function StudentHistoryPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-5xl space-y-6 px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
         <form
           onSubmit={handleApplyFilters}
           className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
@@ -254,7 +255,7 @@ export function StudentHistoryPage() {
                     status: event.target.value as WorkoutSessionStatus | '',
                   }))
                 }
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+                className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none sm:min-h-0 sm:text-sm"
               >
                 <option value="">Todos</option>
                 <option value="COMPLETED">Concluídas</option>
@@ -265,7 +266,7 @@ export function StudentHistoryPage() {
 
             <label
               htmlFor="history-from"
-              className="block text-xs font-medium text-slate-600"
+              className="block min-w-0 text-xs font-medium text-slate-600"
             >
               Data inicial
               <input
@@ -280,13 +281,13 @@ export function StudentHistoryPage() {
                     fromDate: event.target.value,
                   }))
                 }
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+                className="mt-1 block min-h-11 w-full min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none sm:min-h-0 sm:text-sm"
               />
             </label>
 
             <label
               htmlFor="history-to"
-              className="block text-xs font-medium text-slate-600"
+              className="block min-w-0 text-xs font-medium text-slate-600"
             >
               Data final
               <input
@@ -301,7 +302,7 @@ export function StudentHistoryPage() {
                     toDate: event.target.value,
                   }))
                 }
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+                className="mt-1 block min-h-11 w-full min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none sm:min-h-0 sm:text-sm"
               />
             </label>
           </div>
@@ -319,14 +320,14 @@ export function StudentHistoryPage() {
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button
               type="submit"
-              className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 focus:ring-2 focus:ring-slate-900/30 focus:outline-none"
+              className="min-h-11 flex-1 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 focus:ring-2 focus:ring-slate-900/30 focus:outline-none sm:min-h-0 sm:flex-none"
             >
               Aplicar filtros
             </button>
             <button
               type="button"
               onClick={handleClearFilters}
-              className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+              className="min-h-11 flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 focus:ring-2 focus:ring-slate-900/20 focus:outline-none sm:min-h-0 sm:flex-none"
             >
               Limpar
             </button>
@@ -351,7 +352,7 @@ export function StudentHistoryPage() {
             <button
               type="button"
               onClick={handleRetry}
-              className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+              className="min-h-11 shrink-0 rounded-lg border border-red-300 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100 sm:min-h-0 sm:px-3 sm:py-1.5"
             >
               Tentar novamente
             </button>
@@ -359,7 +360,7 @@ export function StudentHistoryPage() {
         )}
 
         {pageData && !currentView?.error && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-slate-600">
                 <span className="font-semibold text-slate-900">
@@ -420,7 +421,7 @@ export function StudentHistoryPage() {
                       </div>
                       <Link
                         to={buildStudentSessionRoute(session.id)}
-                        className="shrink-0 text-xs font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 transition hover:decoration-slate-900"
+                        className="inline-flex min-h-11 shrink-0 items-center text-xs font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 transition hover:decoration-slate-900 sm:min-h-0"
                       >
                         Ver detalhes →
                       </Link>
@@ -433,13 +434,13 @@ export function StudentHistoryPage() {
             {pageData.totalPages > 1 && (
               <nav
                 aria-label="Paginação do histórico"
-                className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-sm"
+                className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-sm"
               >
                 <button
                   type="button"
                   disabled={page <= 0 || isLoading}
                   onClick={() => setPage((current) => Math.max(0, current - 1))}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="min-h-11 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 sm:px-3 sm:py-1.5"
                 >
                   ← Anterior
                 </button>
@@ -450,7 +451,7 @@ export function StudentHistoryPage() {
                   type="button"
                   disabled={page + 1 >= pageData.totalPages || isLoading}
                   onClick={() => setPage((current) => current + 1)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="min-h-11 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 sm:px-3 sm:py-1.5"
                 >
                   Próxima →
                 </button>
@@ -459,6 +460,8 @@ export function StudentHistoryPage() {
           </section>
         )}
       </main>
+
+      <StudentBottomNav />
     </div>
   );
 }

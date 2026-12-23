@@ -983,8 +983,49 @@ uma vez.
     `task-5460` + `StudentHistoryPage.test.tsx` `5/5` pós-ajuste
     (`14/14` arquivos, `92/92` testes), `typecheck` OK e
     `npm run build` OK (`813ms`).)*
--   [ ] ALP-09 (P1) Exibir calendário/frequência.
--   [ ] ALP-10 (P0) Garantir experiência responsiva em celular.
+-   [x] ALP-09 (P1) Exibir calendário/frequência. *(Concluído em
+    2026-12-23 — sem alterações no backend, reutilizando `EVO-06`
+    (`GET /api/v1/workout-sessions/frequency`) e `EVO-05`
+    (`GET /api/v1/workout-sessions?status=COMPLETED&size=100`).
+    Adicionada rota protegida `ROUTES.studentFrequency =
+    '/aluno/frequencia'` (`StudentFrequencyPage`),
+    `WorkoutFrequencyParams` em `frontend/src/student/api.ts`, seletor
+    de janela (`30`/`60`/`90` dias UTC), 4 KPIs, **calendário mensal
+    UTC** clicável (1 sessão → `/aluno/sessoes/:id`; múltiplas →
+    `/aluno/historico`, com aviso de truncamento quando
+    `totalElements > 100`), **resumo semanal** proporcional com estado
+    vazio corrigido para `totalCompletedSessions === 0 ||
+    weeklyBreakdown.length === 0`, reset via `handleAcademyChange`,
+    `AbortController` e `401` → `clearSession()` sem `/logout`. Ativado
+    o último atalho **Calendário e frequência** e link **Ver
+    calendário →** em `StudentHomePage` (zero atalhos `Em breve`
+    restantes). Validado: suíte completa `15` arquivos / `100/100` +
+    reteste pós-revisão `StudentFrequencyPage.test.tsx` `5/5`,
+    `typecheck` OK e `npm run build` OK (`917ms`).)*
+-   [x] ALP-10 (P0) Garantir experiência responsiva em celular.
+    *(Concluído em 2026-12-23 — sem alterações no backend, fechando
+    **ALP 10/10**! Adicionado `viewport-fit=cover` em
+    `frontend/index.html`, nova barra de navegação inferior fixa mobile
+    `StudentBottomNav` (`sm:hidden`, `min-h-14`,
+    `pb-[env(safe-area-inset-bottom)]`, `focus-visible:ring-2`, ícones
+    SVG inline `aria-hidden` e `aria-current="page"` com match exato em
+    `/aluno` e prefixo com barra em `/aluno/ficha`, `/aluno/historico` e
+    `/aluno/frequencia`), e ajustes responsivos consistentes nas 6
+    páginas (`StudentHomePage`, `StudentWorkoutPlanPage`,
+    `StudentWorkoutDayPage`, `StudentSessionPage`, `StudentHistoryPage`,
+    `StudentFrequencyPage`) e nos 3 componentes compartilhados
+    (`ExerciseSetsEditor`, `ExerciseVideoEmbed`, `StartSessionAlert`):
+    alvos de toque `min-h-11` (`44px`) em mobile (`sm:min-h-0` no
+    desktop), inputs/selects/textareas com `text-base sm:text-sm`
+    evitando auto-zoom no iOS Safari, folga inferior
+    `pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:py-8` em `<main>`,
+    padding de cards `p-5 sm:p-6` (`p-4 sm:p-6` no calendário) e
+    proteções `min-w-0`/`break-words`/`max-w-full` contra overflow em
+    `320px–390px` (incl. `<input type="date">` e notas). Revisão de
+    código (`0 Blocker / 0 High / 4 Medium / itens Low`) aplicada antes
+    do reteste final. Validado: `typecheck` OK, suíte completa Vitest
+    `16/16` arquivos / `106/106` testes + reteste pós-revisão `9/9`
+    arquivos / `71/71` testes e `npm run build` OK (`377ms`).)*
 
 ## 9. Registros e evolução (EVO)
 

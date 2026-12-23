@@ -8,6 +8,7 @@ import {
   ROUTES,
 } from '../auth/authorization.ts';
 import { StartSessionAlert } from '../components/StartSessionAlert.tsx';
+import { StudentBottomNav } from '../components/StudentBottomNav.tsx';
 import {
   fetchCurrentWorkoutPlan,
   fetchCurrentWorkoutPlanDays,
@@ -138,30 +139,30 @@ export function StudentWorkoutPlanPage() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div>
+        <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6 sm:py-5">
+          <div className="min-w-0">
             <Link
               to={ROUTES.student}
-              className="text-xs font-semibold tracking-wide text-slate-500 uppercase hover:text-slate-900"
+              className="inline-flex min-h-11 items-center text-xs font-semibold tracking-wide text-slate-500 uppercase hover:text-slate-900 sm:min-h-0"
             >
               ← Voltar ao painel
             </Link>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+            <h1 className="mt-0.5 break-words text-xl font-bold tracking-tight text-slate-900 sm:mt-1 sm:text-2xl">
               Ficha atual e treinos
             </h1>
             {activeMembership && availableMemberships.length === 1 && (
-              <p className="mt-0.5 text-sm text-slate-600">
+              <p className="mt-0.5 break-words text-sm text-slate-600">
                 {activeMembership.academyName}
               </p>
             )}
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
             {availableMemberships.length > 1 && (
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
                 <label
                   htmlFor="academy-select"
-                  className="text-sm font-medium text-slate-600"
+                  className="shrink-0 text-xs font-medium text-slate-600 sm:text-sm"
                 >
                   Academia ativa
                 </label>
@@ -169,7 +170,7 @@ export function StudentWorkoutPlanPage() {
                   id="academy-select"
                   value={activeAcademyId ?? ''}
                   onChange={(event) => selectAcademy(event.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+                  className="min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none sm:min-h-0 sm:w-auto sm:py-1.5 sm:text-sm"
                 >
                   {availableMemberships.map((membership) => (
                     <option
@@ -186,7 +187,7 @@ export function StudentWorkoutPlanPage() {
             <button
               type="button"
               onClick={handleLogout}
-              className="self-start rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:ring-2 focus:ring-slate-900/30 focus:outline-none sm:self-auto"
+              className="min-h-11 self-start rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:ring-2 focus:ring-slate-900/30 focus:outline-none sm:min-h-0 sm:self-auto sm:px-3.5 sm:py-1.5"
             >
               Sair
             </button>
@@ -194,7 +195,7 @@ export function StudentWorkoutPlanPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-5xl space-y-6 px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
         {startSession.startError && (
           <StartSessionAlert
             message={startSession.startError}
@@ -223,7 +224,7 @@ export function StudentWorkoutPlanPage() {
             <button
               type="button"
               onClick={handleRetry}
-              className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 focus:ring-2 focus:ring-red-400/40 focus:outline-none"
+              className="min-h-11 shrink-0 rounded-lg border border-red-300 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100 focus:ring-2 focus:ring-red-400/40 focus:outline-none sm:min-h-0 sm:px-3 sm:py-1.5"
             >
               Tentar novamente
             </button>
@@ -241,7 +242,7 @@ export function StudentWorkoutPlanPage() {
             </p>
             <Link
               to={ROUTES.student}
-              className="mt-5 inline-flex rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+              className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 sm:min-h-0"
             >
               Voltar ao painel
             </Link>
@@ -250,9 +251,9 @@ export function StudentWorkoutPlanPage() {
 
         {currentView && !currentView.error && plan && (
           <>
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-xl font-bold text-slate-900">
+                <h2 className="break-words text-xl font-bold text-slate-900">
                   {plan.title}
                 </h2>
                 <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
@@ -260,7 +261,7 @@ export function StudentWorkoutPlanPage() {
                 </span>
               </div>
               {plan.goal && (
-                <p className="mt-2 text-sm text-slate-600">{plan.goal}</p>
+                <p className="mt-2 break-words text-sm text-slate-600">{plan.goal}</p>
               )}
               {validityLabel && (
                 <p className="mt-2 text-sm text-slate-500">
@@ -271,7 +272,7 @@ export function StudentWorkoutPlanPage() {
                 </p>
               )}
               {plan.notes && (
-                <p className="mt-4 rounded-xl bg-slate-50 p-3 text-sm whitespace-pre-line text-slate-600">
+                <p className="mt-4 break-words rounded-xl bg-slate-50 p-3 text-sm whitespace-pre-line text-slate-600">
                   {plan.notes}
                 </p>
               )}
@@ -308,11 +309,11 @@ export function StudentWorkoutPlanPage() {
                               : 'exercícios'}
                           </span>
                         </div>
-                        <h3 className="mt-3 text-base font-semibold text-slate-900">
+                        <h3 className="mt-3 break-words text-base font-semibold text-slate-900">
                           {day.title}
                         </h3>
                         {day.notes && (
-                          <p className="mt-1.5 text-sm whitespace-pre-line text-slate-600">
+                          <p className="mt-1.5 break-words text-sm whitespace-pre-line text-slate-600">
                             {day.notes}
                           </p>
                         )}
@@ -321,7 +322,7 @@ export function StudentWorkoutPlanPage() {
                       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                         <Link
                           to={buildStudentWorkoutDayRoute(day.id)}
-                          className="inline-flex text-xs font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 transition hover:decoration-slate-900"
+                          className="inline-flex min-h-11 items-center text-xs font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 transition hover:decoration-slate-900 sm:min-h-0"
                         >
                           Ver exercícios →
                         </Link>
@@ -329,7 +330,7 @@ export function StudentWorkoutPlanPage() {
                           type="button"
                           disabled={startSession.startingKey !== null}
                           onClick={() => void startSession.start(day.id)}
-                          className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 focus:ring-2 focus:ring-slate-900/30 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                          className="min-h-11 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 focus:ring-2 focus:ring-slate-900/30 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 sm:px-3 sm:py-1.5"
                         >
                           {startSession.startingKey === day.id
                             ? 'Iniciando...'
@@ -344,6 +345,8 @@ export function StudentWorkoutPlanPage() {
           </>
         )}
       </main>
+
+      <StudentBottomNav />
     </div>
   );
 }

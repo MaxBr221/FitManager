@@ -8,6 +8,7 @@ import {
   ROUTES,
 } from '../auth/authorization.ts';
 import { StartSessionAlert } from '../components/StartSessionAlert.tsx';
+import { StudentBottomNav } from '../components/StudentBottomNav.tsx';
 import { fetchStudentDashboardData } from '../student/api.ts';
 import {
   formatDateTime,
@@ -21,10 +22,6 @@ import {
 import type { StudentDashboardData } from '../student/types.ts';
 import { useStartWorkoutSession } from '../student/useStartWorkoutSession.ts';
 
-const UPCOMING_SHORTCUTS = [
-  { title: 'Calendário e frequência', description: 'Acompanhe evolução e constância.' },
-] as const;
-
 function SectionError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div
@@ -35,7 +32,7 @@ function SectionError({ message, onRetry }: { message: string; onRetry: () => vo
       <button
         type="button"
         onClick={onRetry}
-        className="shrink-0 rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 transition hover:bg-red-100 focus:ring-2 focus:ring-red-400/40 focus:outline-none"
+        className="min-h-11 shrink-0 rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 focus:ring-2 focus:ring-red-400/40 focus:outline-none sm:min-h-0 sm:px-2.5 sm:py-1"
       >
         Tentar novamente
       </button>
@@ -145,27 +142,27 @@ export function StudentHomePage() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div>
+        <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6 sm:py-5">
+          <div className="min-w-0">
             <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
               FitManager · Área do Aluno
             </p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+            <h1 className="mt-1 break-words text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
               Olá, {firstName}
             </h1>
             {activeMembership && availableMemberships.length === 1 && (
-              <p className="mt-0.5 text-sm text-slate-600">
+              <p className="mt-0.5 break-words text-sm text-slate-600">
                 {activeMembership.academyName}
               </p>
             )}
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
             {availableMemberships.length > 1 && (
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
                 <label
                   htmlFor="academy-select"
-                  className="text-sm font-medium text-slate-600"
+                  className="shrink-0 text-xs font-medium text-slate-600 sm:text-sm"
                 >
                   Academia ativa
                 </label>
@@ -173,7 +170,7 @@ export function StudentHomePage() {
                   id="academy-select"
                   value={activeAcademyId ?? ''}
                   onChange={(event) => selectAcademy(event.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+                  className="min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none sm:min-h-0 sm:w-auto sm:py-1.5 sm:text-sm"
                 >
                   {availableMemberships.map((membership) => (
                     <option
@@ -190,7 +187,7 @@ export function StudentHomePage() {
             <button
               type="button"
               onClick={handleLogout}
-              className="self-start rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:ring-2 focus:ring-slate-900/30 focus:outline-none sm:self-auto"
+              className="min-h-11 self-start rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:ring-2 focus:ring-slate-900/30 focus:outline-none sm:min-h-0 sm:self-auto sm:px-3.5 sm:py-1.5"
             >
               Sair
             </button>
@@ -198,7 +195,7 @@ export function StudentHomePage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-5xl space-y-6 px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
         {startSession.startError && (
           <StartSessionAlert
             message={startSession.startError}
@@ -249,7 +246,7 @@ export function StudentHomePage() {
             </div>
             <Link
               to={buildStudentSessionRoute(activeSession.id)}
-              className="mt-3 inline-flex rounded-lg bg-amber-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-amber-800 focus:ring-2 focus:ring-amber-900/30 focus:outline-none sm:mt-0"
+              className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-amber-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-amber-800 focus:ring-2 focus:ring-amber-900/30 focus:outline-none sm:mt-0 sm:min-h-0 sm:w-auto"
             >
               Continuar treino →
             </Link>
@@ -262,18 +259,26 @@ export function StudentHomePage() {
               aria-labelledby="metrics-heading"
               className="space-y-3"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2
                   id="metrics-heading"
                   className="text-sm font-semibold tracking-wide text-slate-600 uppercase"
                 >
                   Frequência (últimos 30 dias)
                 </h2>
-                {isLoading && (
-                  <span role="status" className="text-xs text-slate-500">
-                    Atualizando...
-                  </span>
-                )}
+                <div className="flex items-center gap-3">
+                  {isLoading && (
+                    <span role="status" className="text-xs text-slate-500">
+                      Atualizando...
+                    </span>
+                  )}
+                  <Link
+                    to={ROUTES.studentFrequency}
+                    className="inline-flex min-h-11 items-center text-xs font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 transition hover:decoration-slate-900 sm:min-h-0"
+                  >
+                    Ver calendário →
+                  </Link>
+                </div>
               </div>
 
               {dashboard.frequency.error ? (
@@ -283,37 +288,37 @@ export function StudentHomePage() {
                 />
               ) : (
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-                  <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                     <p className="text-xs font-medium text-slate-500">
                       Sessões concluídas
                     </p>
-                    <p className="mt-2 text-2xl font-bold text-slate-900">
+                    <p className="mt-2 text-xl font-bold text-slate-900 sm:text-2xl">
                       {frequency?.totalCompletedSessions ?? 0}
                     </p>
                   </div>
-                  <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                     <p className="text-xs font-medium text-slate-500">
                       Dias treinados
                     </p>
-                    <p className="mt-2 text-2xl font-bold text-slate-900">
+                    <p className="mt-2 text-xl font-bold text-slate-900 sm:text-2xl">
                       {frequency?.distinctTrainingDays ?? 0}
                     </p>
                   </div>
-                  <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                     <p className="text-xs font-medium text-slate-500">
                       Média semanal
                     </p>
-                    <p className="mt-2 text-2xl font-bold text-slate-900">
+                    <p className="mt-2 text-xl font-bold text-slate-900 sm:text-2xl">
                       {formatWeeklyAverage(
                         frequency?.averageSessionsPerWeek ?? 0,
                       )}
                     </p>
                   </div>
-                  <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                     <p className="text-xs font-medium text-slate-500">
                       Sequência atual
                     </p>
-                    <p className="mt-2 text-2xl font-bold text-slate-900">
+                    <p className="mt-2 text-xl font-bold text-slate-900 sm:text-2xl">
                       {frequency?.currentStreakDays ?? 0}{' '}
                       {(frequency?.currentStreakDays ?? 0) === 1
                         ? 'dia'
@@ -327,7 +332,7 @@ export function StudentHomePage() {
             <div className="grid gap-6 lg:grid-cols-3">
               <section
                 aria-labelledby="plan-heading"
-                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2"
+                className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-2"
               >
                 <div className="flex items-center justify-between gap-2">
                   <h2
@@ -352,11 +357,11 @@ export function StudentHomePage() {
                   ) : currentPlan ? (
                     <div className="space-y-3">
                       <div>
-                        <p className="text-xl font-bold text-slate-900">
+                        <p className="break-words text-xl font-bold text-slate-900">
                           {currentPlan.title}
                         </p>
                         {currentPlan.goal && (
-                          <p className="mt-1 text-sm text-slate-600">
+                          <p className="mt-1 break-words text-sm text-slate-600">
                             {currentPlan.goal}
                           </p>
                         )}
@@ -370,13 +375,13 @@ export function StudentHomePage() {
                         </p>
                       )}
                       {currentPlan.notes && (
-                        <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">
+                        <p className="break-words rounded-xl bg-slate-50 p-3 text-sm whitespace-pre-line text-slate-600">
                           {currentPlan.notes}
                         </p>
                       )}
                       <Link
                         to={ROUTES.studentWorkoutPlan}
-                        className="inline-flex text-sm font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 transition hover:decoration-slate-900"
+                        className="inline-flex min-h-11 items-center text-sm font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 transition hover:decoration-slate-900 sm:min-h-0"
                       >
                         Ver ficha e treinos disponíveis →
                       </Link>
@@ -392,7 +397,7 @@ export function StudentHomePage() {
 
               <section
                 aria-labelledby="profile-heading"
-                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+                className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
               >
                 <h2
                   id="profile-heading"
@@ -439,7 +444,7 @@ export function StudentHomePage() {
 
             <section
               aria-labelledby="recent-heading"
-              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+              className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2
@@ -450,7 +455,7 @@ export function StudentHomePage() {
                 </h2>
                 <Link
                   to={ROUTES.studentHistory}
-                  className="text-xs font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 transition hover:decoration-slate-900"
+                  className="inline-flex min-h-11 items-center text-xs font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 transition hover:decoration-slate-900 sm:min-h-0"
                 >
                   Ver histórico completo →
                 </Link>
@@ -504,7 +509,7 @@ export function StudentHomePage() {
                             </p>
                             <Link
                               to={buildStudentSessionRoute(session.id)}
-                              className="text-xs font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900"
+                              className="inline-flex min-h-11 items-center text-xs font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900 sm:min-h-0"
                             >
                               Detalhes →
                             </Link>
@@ -576,30 +581,24 @@ export function StudentHomePage() {
                     Filtre e consulte todas as sessões.
                   </p>
                 </Link>
-                {UPCOMING_SHORTCUTS.map((shortcut) => (
-                  <div
-                    key={shortcut.title}
-                    aria-disabled="true"
-                    className="rounded-2xl border border-slate-200 bg-white/70 p-4 text-slate-500"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm font-semibold text-slate-700">
-                        {shortcut.title}
-                      </p>
-                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                        Em breve
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-xs text-slate-500">
-                      {shortcut.description}
-                    </p>
-                  </div>
-                ))}
+                <Link
+                  to={ROUTES.studentFrequency}
+                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+                >
+                  <p className="text-sm font-semibold text-slate-900">
+                    Calendário e frequência
+                  </p>
+                  <p className="mt-1.5 text-xs text-slate-600">
+                    Acompanhe evolução e constância.
+                  </p>
+                </Link>
               </div>
             </section>
           </>
         )}
       </main>
+
+      <StudentBottomNav />
     </div>
   );
 }

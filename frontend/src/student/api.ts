@@ -35,6 +35,11 @@ export interface WorkoutSessionHistoryParams {
   size?: number;
 }
 
+export interface WorkoutFrequencyParams {
+  from?: string | null;
+  to?: string | null;
+}
+
 export interface StudentRequestOptions {
   accessToken: string;
   academyId?: string | null;
@@ -381,11 +386,20 @@ export async function cancelWorkoutSession(
 
 export async function fetchWorkoutFrequency(
   options: StudentRequestOptions,
+  params: WorkoutFrequencyParams = {},
 ): Promise<WorkoutFrequencyResponse> {
-  const data = await getStudentJson<WorkoutFrequencyResponse>(
-    '/api/v1/workout-sessions/frequency',
-    options,
-  );
+  const search = new URLSearchParams();
+  if (params.from) {
+    search.set('from', params.from);
+  }
+  if (params.to) {
+    search.set('to', params.to);
+  }
+  const query = search.toString();
+  const path = query
+    ? `/api/v1/workout-sessions/frequency?${query}`
+    : '/api/v1/workout-sessions/frequency';
+  const data = await getStudentJson<WorkoutFrequencyResponse>(path, options);
   if (!data) {
     throw new ApiError(500, 'Resposta inválida ao carregar frequência.');
   }

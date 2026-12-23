@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext.tsx';
 import { getMembershipsForRole, ROUTES } from '../auth/authorization.ts';
 import { ExerciseVideoEmbed } from '../components/ExerciseVideoEmbed.tsx';
 import { StartSessionAlert } from '../components/StartSessionAlert.tsx';
+import { StudentBottomNav } from '../components/StudentBottomNav.tsx';
 import {
   fetchCurrentWorkoutPlanDayExercises,
   fetchCurrentWorkoutPlanDays,
@@ -171,30 +172,30 @@ export function StudentWorkoutDayPage() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div>
+        <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6 sm:py-5">
+          <div className="min-w-0">
             <Link
               to={ROUTES.studentWorkoutPlan}
-              className="text-xs font-semibold tracking-wide text-slate-500 uppercase hover:text-slate-900"
+              className="inline-flex min-h-11 items-center text-xs font-semibold tracking-wide text-slate-500 uppercase hover:text-slate-900 sm:min-h-0"
             >
               ← Voltar para ficha
             </Link>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+            <h1 className="mt-0.5 break-words text-xl font-bold tracking-tight text-slate-900 sm:mt-1 sm:text-2xl">
               {headingTitle}
             </h1>
             {activeMembership && availableMemberships.length === 1 && (
-              <p className="mt-0.5 text-sm text-slate-600">
+              <p className="mt-0.5 break-words text-sm text-slate-600">
                 {activeMembership.academyName}
               </p>
             )}
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
             {availableMemberships.length > 1 && (
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
                 <label
                   htmlFor="academy-select"
-                  className="text-sm font-medium text-slate-600"
+                  className="shrink-0 text-xs font-medium text-slate-600 sm:text-sm"
                 >
                   Academia ativa
                 </label>
@@ -202,7 +203,7 @@ export function StudentWorkoutDayPage() {
                   id="academy-select"
                   value={activeAcademyId ?? ''}
                   onChange={(event) => selectAcademy(event.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none"
+                  className="min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none sm:min-h-0 sm:w-auto sm:py-1.5 sm:text-sm"
                 >
                   {availableMemberships.map((membership) => (
                     <option
@@ -219,7 +220,7 @@ export function StudentWorkoutDayPage() {
             <button
               type="button"
               onClick={handleLogout}
-              className="self-start rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:ring-2 focus:ring-slate-900/30 focus:outline-none sm:self-auto"
+              className="min-h-11 self-start rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:ring-2 focus:ring-slate-900/30 focus:outline-none sm:min-h-0 sm:self-auto sm:px-3.5 sm:py-1.5"
             >
               Sair
             </button>
@@ -227,7 +228,7 @@ export function StudentWorkoutDayPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-5xl space-y-6 px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
         {startSession.startError && (
           <StartSessionAlert
             message={startSession.startError}
@@ -256,7 +257,7 @@ export function StudentWorkoutDayPage() {
             <button
               type="button"
               onClick={handleRetry}
-              className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 focus:ring-2 focus:ring-red-400/40 focus:outline-none"
+              className="min-h-11 shrink-0 rounded-lg border border-red-300 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100 focus:ring-2 focus:ring-red-400/40 focus:outline-none sm:min-h-0 sm:px-3 sm:py-1.5"
             >
               Tentar novamente
             </button>
@@ -274,7 +275,7 @@ export function StudentWorkoutDayPage() {
             </p>
             <Link
               to={ROUTES.studentWorkoutPlan}
-              className="mt-5 inline-flex rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+              className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 sm:min-h-0"
             >
               Voltar para ficha
             </Link>
@@ -294,7 +295,7 @@ export function StudentWorkoutDayPage() {
                 onClick={() =>
                   workoutDayId && void startSession.start(workoutDayId)
                 }
-                className="shrink-0 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 focus:ring-2 focus:ring-slate-900/30 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-11 w-full shrink-0 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 focus:ring-2 focus:ring-slate-900/30 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 sm:w-auto sm:py-2"
               >
                 {startSession.startingKey === workoutDayId
                   ? 'Iniciando...'
@@ -336,13 +337,13 @@ export function StudentWorkoutDayPage() {
                       className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="flex items-start gap-3">
+                        <div className="flex min-w-0 items-start gap-3">
                           <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-sm font-bold text-white">
                             {item.position}
                           </span>
-                          <div>
+                          <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <h2 className="text-base font-semibold text-slate-900">
+                              <h2 className="break-words text-base font-semibold text-slate-900">
                                 {item.exercise.name}
                               </h2>
                               {!item.exercise.active && (
@@ -361,42 +362,42 @@ export function StudentWorkoutDayPage() {
                       </div>
 
                       <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                        <div className="rounded-xl bg-slate-50 p-3">
+                        <div className="min-w-0 rounded-xl bg-slate-50 p-3">
                           <dt className="text-xs font-medium text-slate-500">
                             Séries
                           </dt>
-                          <dd className="mt-0.5 text-sm font-semibold text-slate-900">
+                          <dd className="mt-0.5 break-words text-sm font-semibold text-slate-900">
                             {item.sets}
                           </dd>
                         </div>
-                        <div className="rounded-xl bg-slate-50 p-3">
+                        <div className="min-w-0 rounded-xl bg-slate-50 p-3">
                           <dt className="text-xs font-medium text-slate-500">
                             Repetições
                           </dt>
-                          <dd className="mt-0.5 text-sm font-semibold text-slate-900">
+                          <dd className="mt-0.5 break-words text-sm font-semibold text-slate-900">
                             {item.reps}
                           </dd>
                         </div>
-                        <div className="rounded-xl bg-slate-50 p-3">
+                        <div className="min-w-0 rounded-xl bg-slate-50 p-3">
                           <dt className="text-xs font-medium text-slate-500">
                             Carga sugerida
                           </dt>
-                          <dd className="mt-0.5 text-sm font-semibold text-slate-900">
+                          <dd className="mt-0.5 break-words text-sm font-semibold text-slate-900">
                             {formatSuggestedLoadKg(item.suggestedLoadKg)}
                           </dd>
                         </div>
-                        <div className="rounded-xl bg-slate-50 p-3">
+                        <div className="min-w-0 rounded-xl bg-slate-50 p-3">
                           <dt className="text-xs font-medium text-slate-500">
                             Descanso
                           </dt>
-                          <dd className="mt-0.5 text-sm font-semibold text-slate-900">
+                          <dd className="mt-0.5 break-words text-sm font-semibold text-slate-900">
                             {formatRestSeconds(item.restSeconds)}
                           </dd>
                         </div>
                       </dl>
 
                       {item.notes && (
-                        <div className="mt-3 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700">
+                        <div className="mt-3 break-words rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700">
                           <span className="font-semibold text-slate-800">
                             Observações:{' '}
                           </span>
@@ -419,6 +420,8 @@ export function StudentWorkoutDayPage() {
           </>
         )}
       </main>
+
+      <StudentBottomNav />
     </div>
   );
 }
