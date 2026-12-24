@@ -514,8 +514,53 @@ uma vez.
 
 ## 5. Avaliação inicial (AVA)
 
--   [ ] AVA-01 (P1) Modelar avaliação inicial.
--   [ ] AVA-02 (P1) Registrar peso e altura quando necessários.
+-   [x] AVA-01 (P1) Modelar avaliação inicial. *(Concluído em
+    2026-12-23 — sem endpoints REST ainda, seguindo `EXE-01`, `TRE-01`
+    e `EVO-01`. Adicionado o termo **Avaliação Física** em
+    `GLOSSARY.md` (`ADR-0001`), criada migration Flyway imutável
+    `V16__create_assessments_schema.sql` (`assessments` com núcleo
+    `academy_id`, `student_id`, `author_user_id`, `assessed_on` `DATE`,
+    `created_at`/`updated_at` `TIMESTAMPTZ` UTC, FK composta
+    `(student_id, academy_id) -> students(id, academy_id)`, `ON DELETE
+    RESTRICT`, sem unicidade rígida em `(student_id, assessed_on)`,
+    colunas opcionais tipadas `NUMERIC(5,2)` para `weight_kg`,
+    `height_cm`, `body_fat_percent` e 11 circunferências em cm,
+    `observations` `VARCHAR(2000)`, `CHECK`s de faixa e índice
+    `(academy_id, student_id, assessed_on DESC, created_at DESC, id
+    DESC)`). Modelado pacote `com.fitmanager.assessment` (`Assessment`,
+    `@Embeddable BodyMeasurements` com builder, `AssessmentRepository`),
+    extraído `DomainValidation.normalizeOptionalDecimal` (reaproveitado
+    por `normalizeOptionalLoadKg`), `equals`/`hashCode` por `id`,
+    `toString()` mascarando dados de saúde/autor/observações (`SEG-06`)
+    e limpeza em `TestDatabaseCleaner`. Revisão de código (`0 Blocker /
+    0 High / 3 Medium / 5 Low`) aplicada e revalidada:
+    `AssessmentSchemaAndRepositoryIntegrationTest` `2/2`,
+    `AssessmentTest` `9/9` e `DomainValidationTest` `2/2` (`13/13`,
+    `BUILD SUCCESS`).)*
+-   [x] AVA-02 (P1) Registrar peso e altura quando necessários.
+    *(Concluído em 2026-12-23 — sem nova migration Flyway,
+    reaproveitando `V16`. Criados `AssessmentController`,
+    `AssessmentService`, `AssessmentAccessSupport`, DTOs mascarados
+    (`CreateAssessmentRequest`/`Command`,
+    `UpdateAssessmentBiometricsRequest`/`Command`, `AssessmentResponse`
+    sem `academyId`, `BodyMeasurementsResponse`) e lock pessimista
+    `AssessmentRepository.findByIdAndAcademyIdForUpdate`. Endpoints sob
+    `@RequireAcademyProfessional` (`X-Academy-Id` opcional):
+    `POST /api/v1/students/{studentId}/assessments` (`201` + `Location`,
+    `assessedOn` padrão hoje UTC via `Clock`, `weightKg`/`heightCm`/
+    `bodyFatPercent` opcionais), `GET /api/v1/assessments/{assessmentId}`
+    (`200`/`404`, leitura histórica preservada) e
+    `PATCH /api/v1/assessments/{assessmentId}/biometrics` (substituição
+    conjunta dos 3 campos; `null`/omissão limpa). `authorUserId`
+    extraído via `SecurityAuthorizationService.requireAuthenticatedPrincipal`
+    (`403` para `STUDENT`/`PLATFORM_ADMIN`, `404` anti-enumeração
+    cross-academy, `422` para vínculo/usuário inativos). Revisão de
+    código (`0 High / 3 Medium / 2 Low`, `actorId()` corrigido) aplicada
+    e revalidada: `AssessmentControllerTest` `2/2`,
+    `AssessmentIntegrationTest` `1/1`,
+    `AssessmentSchemaAndRepositoryIntegrationTest` `2/2`,
+    `AssessmentServiceTest` `6/6` e `AssessmentTest` `9/9` (`20/20`,
+    `BUILD SUCCESS`).)*
 -   [ ] AVA-03 (P1) Permitir medidas e observações opcionais.
 -   [ ] AVA-04 (P1) Consultar histórico de avaliações.
 -   [ ] AVA-05 (P2) Comparar avaliações e exibir gráficos.

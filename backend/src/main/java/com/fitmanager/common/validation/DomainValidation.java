@@ -91,28 +91,46 @@ public final class DomainValidation {
 
     public static BigDecimal normalizeOptionalLoadKg(
             BigDecimal rawLoadKg, BigDecimal maxLoadKg, String fieldLabel) {
-        Objects.requireNonNull(maxLoadKg, "maxLoadKg não pode ser nulo.");
+        return normalizeOptionalDecimal(
+                rawLoadKg, BigDecimal.ZERO, true, maxLoadKg, fieldLabel, "kg");
+    }
+
+    public static BigDecimal normalizeOptionalDecimal(
+            BigDecimal rawValue,
+            BigDecimal minValue,
+            boolean minInclusive,
+            BigDecimal maxValue,
+            String fieldLabel,
+            String unit) {
+        Objects.requireNonNull(minValue, "minValue não pode ser nulo.");
+        Objects.requireNonNull(maxValue, "maxValue não pode ser nulo.");
         Objects.requireNonNull(fieldLabel, "fieldLabel não pode ser nulo.");
+        Objects.requireNonNull(unit, "unit não pode ser nulo.");
         if (fieldLabel.isBlank()) {
             throw new IllegalArgumentException("fieldLabel não pode ser em branco.");
         }
-        if (maxLoadKg.compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException("maxLoadKg deve ser maior ou igual a 0.");
+        if (maxValue.compareTo(minValue) < 0) {
+            throw new IllegalArgumentException("maxValue deve ser maior ou igual a minValue.");
         }
-        if (rawLoadKg == null) {
+        if (rawValue == null) {
             return null;
         }
-        if (rawLoadKg.compareTo(BigDecimal.ZERO) < 0 || rawLoadKg.compareTo(maxLoadKg) > 0) {
-            throw new BusinessRuleException(
-                    fieldLabel
-                            + " deve estar entre 0 e "
-                            + maxLoadKg.toPlainString().replace('.', ',')
-                            + " kg.");
+        int minCmp = rawValue.compareTo(minValue);
+        boolean belowMin = minInclusive ? minCmp < 0 : minCmp <= 0;
+        if (belowMin || rawValue.compareTo(maxValue) > 0) {
+            String formattedUnit = unit.startsWith("%") || unit.isEmpty() ? unit : " " + unit;
+            String formattedMin = minValue.toPlainString().replace('.', ',');
+            String formattedMax = maxValue.toPlainString().replace('.', ',');
+            String rangeText =
+                    minInclusive
+                            ? "deve estar entre " + formattedMin + " e " + formattedMax
+                            : "deve ser maior que " + formattedMin + " e até " + formattedMax;
+            throw new BusinessRuleException(fieldLabel + " " + rangeText + formattedUnit + ".");
         }
-        if (rawLoadKg.compareTo(BigDecimal.ZERO) == 0) {
+        if (rawValue.compareTo(BigDecimal.ZERO) == 0) {
             return BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
         }
-        BigDecimal stripped = rawLoadKg.stripTrailingZeros();
+        BigDecimal stripped = rawValue.stripTrailingZeros();
         if (stripped.scale() > 2) {
             throw new BusinessRuleException(
                     fieldLabel + " deve ter no máximo 2 casas decimais.");

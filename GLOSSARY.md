@@ -16,6 +16,10 @@ _Avoid_: Superadmin, admin global, dono do sistema
 Pessoa associada a uma **Academia** que consulta suas fichas liberadas e registra a execução real dos treinos.
 _Avoid_: Cliente, estudante, atleta
 
+**Avaliação Física**:
+Registro opcional e restrito do acompanhamento corporal de um **Aluno** dentro de uma **Academia** como **Recurso Privado de Academia**, contendo autor, data, dados biométricos/medidas corporais e observações coletadas apenas quando necessárias.
+_Avoid_: Anamnese livre, diagnóstico médico, ficha de treino
+
 **Convite de Ativação**:
 Credencial temporária de uso único gerada para que um **Usuário** pendente de ativação defina sua senha inicial e ative seu acesso ao FitManager.
 _Avoid_: Link permanente, autocadastro, senha provisória

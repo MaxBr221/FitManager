@@ -22,6 +22,7 @@ public final class TestDatabaseCleaner {
         jdbcTemplate.update(
                 "DELETE FROM exercises WHERE academy_id IS NOT NULL OR id::text NOT LIKE ?",
                 V11_SEED_UUID_PREFIX);
+        jdbcTemplate.update("DELETE FROM assessments");
         jdbcTemplate.update("DELETE FROM students");
         jdbcTemplate.update("DELETE FROM administrative_audit_events");
         jdbcTemplate.update("DELETE FROM revoked_access_tokens");
