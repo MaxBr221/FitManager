@@ -27,6 +27,13 @@ final class AssessmentAccessSupport {
         }
     }
 
+    static void requireStudentScope(AcademyScope scope) {
+        if (scope == null || !scope.hasRole(MembershipRole.STUDENT)) {
+            throw new ForbiddenException(
+                    "Apenas alunos ativos da academia podem consultar suas avaliações físicas.");
+        }
+    }
+
     static Student findStudentInAcademy(
             StudentRepository studentRepository, UUID studentId, UUID academyId) {
         return studentRepository
@@ -41,6 +48,19 @@ final class AssessmentAccessSupport {
                 .orElseThrow(() -> new ResourceNotFoundException(ASSESSMENT_NOT_FOUND_MESSAGE));
     }
 
+    static Student validateOwnStudentEligibility(
+            StudentRepository studentRepository,
+            UserAcademyMembershipRepository membershipRepository,
+            UUID academyId,
+            UUID userId) {
+        Student student =
+                studentRepository
+                        .findByUserIdAndAcademyId(userId, academyId)
+                        .orElseThrow(() -> new ResourceNotFoundException(STUDENT_NOT_FOUND_MESSAGE));
+        validateMembershipEligibility(membershipRepository, student, academyId, "consultar");
+        return student;
+    }
+
     static void validateEligibleStudentMembership(
             StudentRepository studentRepository,
             UserAcademyMembershipRepository membershipRepository,
@@ -48,6 +68,14 @@ final class AssessmentAccessSupport {
             UUID studentId,
             String actionVerb) {
         Student student = findStudentInAcademy(studentRepository, studentId, academyId);
+        validateMembershipEligibility(membershipRepository, student, academyId, actionVerb);
+    }
+
+    private static void validateMembershipEligibility(
+            UserAcademyMembershipRepository membershipRepository,
+            Student student,
+            UUID academyId,
+            String actionVerb) {
         UserAcademyMembership membership =
                 membershipRepository
                         .findWithUserAndAcademyByIdAndAcademyIdAndRole(

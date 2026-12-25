@@ -22,4 +22,15 @@ public record AuthenticatedUserResponse(
                 user.isPlatformAdmin(),
                 user.getActiveMemberships());
     }
+
+    @Override
+    public String toString() {
+        return "AuthenticatedUserResponse[id="
+                + id
+                + ", platformAdmin="
+                + platformAdmin
+                + ", membershipCount="
+                + (memberships != null ? memberships.size() : 0)
+                + "]";
+    }
 }

@@ -10,9 +10,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 /** Repositório JPA de avaliações físicas estritamente isolado por {@code academyId} (AVA-01). */
-public interface AssessmentRepository extends JpaRepository<Assessment, UUID> {
+public interface AssessmentRepository
+        extends JpaRepository<Assessment, UUID>, AssessmentRepositoryCustom {
 
     Optional<Assessment> findByIdAndAcademyId(UUID id, UUID academyId);
+
+    Optional<Assessment> findByIdAndStudentIdAndAcademyId(
+            UUID id, UUID studentId, UUID academyId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT a FROM Assessment a WHERE a.id = :id AND a.academyId = :academyId")

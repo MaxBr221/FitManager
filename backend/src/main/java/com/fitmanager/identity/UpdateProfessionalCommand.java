@@ -6,4 +6,9 @@ public record UpdateProfessionalCommand(String name) {
     public UpdateProfessionalCommand {
         name = User.normalizeName(name);
     }
+
+    @Override
+    public String toString() {
+        return "UpdateProfessionalCommand[redacted]";
+    }
 }

@@ -84,3 +84,195 @@ jobs:
             exit 1
           fi
           docker compose --env-file .env.example --profile fullstack config --quiet
+
+  secrets:
+    name: Secrets Hygiene Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check tracked files, history, and fail-closed config
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import sys
+
+          SENSITIVE_FILE = re.compile(
+              r"(^|/)(\.env($|\.)|.*\.pem$|.*\.key$|.*\.p12$|.*\.jks$|.*\.keystore$|"
+              r"id_rsa$|id_ed25519$|credentials\.json$|service-account.*\.json$|"
+              r"secrets?\.ya?ml$|application-(local|secrets)\.(yml|yaml|properties)$)"
+          )
+          ALLOWED_ENV_EXAMPLES = {".env.example", "frontend/.env.example"}
+
+          SECRET_PATTERNS = {
+              "private_key_header": re.compile(
+                  r"-----BEGIN (RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----"
+              ),
+              "aws_access_key": re.compile(r"(^|[^A-Za-z0-9_-])(AKIA|ASIA)[0-9A-Z]{16}"),
+              "github_token": re.compile(
+                  r"(^|[^A-Za-z0-9_-])(gh[pousr]_[A-Za-z0-9_]{36,}|github_pat_[A-Za-z0-9_]{20,})"
+              ),
+              "slack_token": re.compile(r"(^|[^A-Za-z0-9_-])xox[baprs]-[A-Za-z0-9-]{10,}"),
+              "google_api_key": re.compile(r"AIza[0-9A-Za-z_-]{35}"),
+              "stripe_live_key": re.compile(r"(^|[^A-Za-z0-9_-])(sk|rk)_live_[0-9A-Za-z]{20,}"),
+              "openai_key": re.compile(r"(^|[^A-Za-z0-9_-])sk-(proj-)?[A-Za-z0-9_-]{32,}"),
+              "hardcoded_jwt": re.compile(
+                  r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"
+              ),
+              "sendgrid_key": re.compile(
+                  r"(^|[^A-Za-z0-9_-])SG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}"
+              ),
+              "mailgun_key": re.compile(r"(^|[^A-Za-z0-9_-])key-[0-9a-zA-Z]{32}"),
+          }
+          HISTORY_REGEX = "|".join(p.pattern for p in SECRET_PATTERNS.values())
+          SCANNED_EXACT_NAMES = {
+              "Dockerfile",
+              ".env.example",
+              ".npmrc",
+              ".yarnrc",
+              ".pypirc",
+              ".netrc",
+          }
+          SCANNED_EXTS = {
+              ".java", ".yml", ".yaml", ".properties", ".ts", ".tsx", ".js", ".jsx",
+              ".mjs", ".cjs", ".json", ".sql", ".md", ".xml", ".sh", ".conf",
+              ".example", ".toml", ".html", ".css", ".ini", ".cfg", ".txt",
+          }
+          VITE_ENV_DOT = re.compile(r"import\.meta\.env\.([A-Za-z0-9_]+)")
+          VITE_ENV_BRACKET = re.compile(r"import\.meta\.env\[['\"]([A-Za-z0-9_]+)['\"]\]")
+          VITE_ENV_DESTRUCT = re.compile(r"\{([^}]*)\}\s*=\s*import\.meta\.env\b")
+          SENSITIVE_ENV_NAME = re.compile(
+              r"(?i)(SECRET|PASSWORD|PASSWD|TOKEN|PRIVATE|API_KEY|CREDENTIAL)"
+          )
+
+          errors = []
+
+          def git_lines(*args):
+              out = subprocess.check_output(
+                  ["git", "-c", "core.quotepath=false", *args],
+                  text=True,
+                  errors="replace",
+              )
+              return [line for line in out.splitlines() if line]
+
+          def should_scan_file(path):
+              name = os.path.basename(path)
+              if name in SCANNED_EXACT_NAMES or name.startswith("Dockerfile."):
+                  return True
+              ext = os.path.splitext(name)[1].lower()
+              return ext in SCANNED_EXTS
+
+          def is_frontend_env_file(path):
+              return (
+                  path.startswith("frontend/src/")
+                  or path in {"frontend/vite.config.ts", "frontend/index.html"}
+              )
+
+          def strip_yaml_comment(line):
+              in_single = False
+              in_double = False
+              for idx, ch in enumerate(line):
+                  if ch == "'" and not in_double:
+                      in_single = not in_single
+                  elif ch == '"' and not in_single:
+                      in_double = not in_double
+                  elif ch == "#" and not in_single and not in_double:
+                      if idx == 0 or line[idx - 1].isspace():
+                          return line[:idx]
+              return line
+
+          # 1. Tracked and historic sensitive filenames (never print values)
+          for label, files in [
+              ("tracked_sensitive_file", git_lines("ls-files")),
+              ("history_sensitive_file", sorted(set(git_lines("log", "--all", "--name-only", "--pretty=format:")))),
+          ]:
+              for f in files:
+                  if f in ALLOWED_ENV_EXAMPLES:
+                      continue
+                  if SENSITIVE_FILE.search(f):
+                      errors.append(f"{label} @ {f}")
+
+          # 2. Content scan of tracked files
+          for f in git_lines("ls-files"):
+              if not os.path.isfile(f) or not should_scan_file(f):
+                  continue
+              with open(f, "r", encoding="utf-8", errors="ignore") as fh:
+                  content = fh.read()
+              for lineno, line in enumerate(content.splitlines(), 1):
+                  for rule, pat in SECRET_PATTERNS.items():
+                      if pat.search(line):
+                          errors.append(f"{rule} @ {f}:{lineno}")
+                  if is_frontend_env_file(f):
+                      for m in VITE_ENV_DOT.finditer(line):
+                          var = m.group(1)
+                          if SENSITIVE_ENV_NAME.search(var):
+                              errors.append(f"sensitive_frontend_env({var}) @ {f}:{lineno}")
+                      for m in VITE_ENV_BRACKET.finditer(line):
+                          var = m.group(1)
+                          if SENSITIVE_ENV_NAME.search(var):
+                              errors.append(f"sensitive_frontend_env({var}) @ {f}:{lineno}")
+              if is_frontend_env_file(f):
+                  for m in VITE_ENV_DESTRUCT.finditer(content):
+                      for ident in re.findall(r"\b(VITE_[A-Za-z0-9_]+)\b", m.group(1)):
+                          if SENSITIVE_ENV_NAME.search(ident):
+                              errors.append(f"sensitive_frontend_env({ident}) @ {f}")
+
+          # 3. Git history content scan (prints only commit hash + path, never matched lines)
+          hist_out = git_lines(
+              "log", "--all", "-m", "-G", HISTORY_REGEX, "--name-only", "--pretty=format:__COMMIT__\t%h"
+          )
+          current_commit = None
+          for line in hist_out:
+              if line.startswith("__COMMIT__\t"):
+                  current_commit = line.split("\t", 1)[1]
+              else:
+                  errors.append(f"history_secret_pattern @ {current_commit}:{line}")
+
+          # 4. Fail-closed check for base application.yml tracking exact YAML paths
+          with open("backend/src/main/resources/application.yml", "r", encoding="utf-8") as fh:
+              app_lines = fh.read().splitlines()
+          yaml_values = {}
+          stack = []
+          for raw in app_lines:
+              cleaned = strip_yaml_comment(raw).rstrip()
+              if not cleaned.strip():
+                  continue
+              indent = len(cleaned) - len(cleaned.lstrip(" "))
+              if ":" not in cleaned:
+                  continue
+              key, val = cleaned.lstrip(" ").split(":", 1)
+              key = key.strip()
+              val = val.strip()
+              while stack and stack[-1][0] >= indent:
+                  stack.pop()
+              stack.append((indent, key))
+              if val:
+                  full_path = ".".join(k for _, k in stack)
+                  yaml_values[full_path] = val
+
+          expected_fail_closed = {
+              "spring.datasource.url": "${DB_URL}",
+              "spring.datasource.username": "${DB_USERNAME}",
+              "spring.datasource.password": "${DB_PASSWORD}",
+              "spring.mail.password": "${MAIL_PASSWORD:}",
+              "fitmanager.auth.jwt-secret": "${JWT_SECRET}",
+          }
+          for key_path, expected_val in expected_fail_closed.items():
+              actual_val = yaml_values.get(key_path)
+              if actual_val != expected_val:
+                  errors.append(f"application_yml_not_fail_closed @ {key_path}")
+
+          if errors:
+              print("Secrets hygiene check failed:", file=sys.stderr)
+              for err in errors:
+                  print(f" - {err}", file=sys.stderr)
+              sys.exit(1)
+          print("Secrets hygiene check passed.")
+          PY

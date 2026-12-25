@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { ApiError } from '../auth/api.ts';
 import { useAuth } from '../auth/AuthContext.tsx';
@@ -6,7 +6,18 @@ import {
   getDefaultRouteForUser,
   resolveSafeRedirectPath,
 } from '../auth/authorization.ts';
+import { BrandLogo } from '../components/BrandLogo.tsx';
 import { SessionLoadingScreen } from '../components/SessionLoadingScreen.tsx';
+import { Button } from '../components/ui/Button.tsx';
+import { FormAlert } from '../components/ui/FormAlert.tsx';
+import { FormField, inputClasses } from '../components/ui/FormField.tsx';
+import {
+  extractFieldErrors,
+  isValidEmail,
+} from '../components/ui/formValidation.ts';
+
+const MAX_EMAIL_LENGTH = 254;
+const KNOWN_FIELDS = new Set(['email', 'password']);
 
 function extractRedirectFromState(state: unknown): unknown {
   if (!state || typeof state !== 'object') {
@@ -23,7 +34,25 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const emailRef = useRef<HTMLInputElement | null>(null);
+  const passwordRef = useRef<HTMLInputElement | null>(null);
+  const pendingFocusRef = useRef<'email' | 'password' | null>(null);
+
+  useEffect(() => {
+    if (isSubmitting || !pendingFocusRef.current) {
+      return;
+    }
+    const target = pendingFocusRef.current;
+    pendingFocusRef.current = null;
+    if (target === 'email') {
+      emailRef.current?.focus();
+    } else {
+      passwordRef.current?.focus();
+    }
+  }, [isSubmitting, fieldErrors, errorMessage]);
 
   if (status === 'loading') {
     return <SessionLoadingScreen />;
@@ -37,20 +66,83 @@ export function LoginPage() {
     return <Navigate to={target} replace />;
   }
 
+  function clearFieldError(field: 'email' | 'password') {
+    setErrorMessage(null);
+    setFieldErrors((current) => {
+      if (!(field in current)) {
+        return current;
+      }
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+  }
+
+  function focusFirstInvalid(errors: Record<string, string>) {
+    if (errors.email) {
+      pendingFocusRef.current = 'email';
+      emailRef.current?.focus();
+    } else if (errors.password) {
+      pendingFocusRef.current = 'password';
+      passwordRef.current?.focus();
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);
+    setFieldErrors({});
 
-    if (!email.trim() || !password) {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail && !password) {
       setErrorMessage('Informe e-mail e senha para entrar.');
+      emailRef.current?.focus();
+      return;
+    }
+
+    const nextErrors: Record<string, string> = {};
+    if (!trimmedEmail) {
+      nextErrors.email = 'Informe seu e-mail.';
+    } else if (trimmedEmail.length > MAX_EMAIL_LENGTH) {
+      nextErrors.email = `O e-mail deve ter no máximo ${MAX_EMAIL_LENGTH} caracteres.`;
+    } else if (!isValidEmail(trimmedEmail)) {
+      nextErrors.email = 'Informe um endereço de e-mail válido.';
+    }
+    if (!password) {
+      nextErrors.password = 'Informe sua senha.';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      focusFirstInvalid(nextErrors);
       return;
     }
 
     setIsSubmitting(true);
     try {
-      await login(email, password);
+      await login(trimmedEmail, password);
     } catch (error: unknown) {
-      if (error instanceof ApiError) {
+      const serverFieldErrors = extractFieldErrors(error);
+      const knownErrors: Record<string, string> = {};
+      const unmappedMessages: string[] = [];
+
+      for (const [field, message] of Object.entries(serverFieldErrors)) {
+        if (KNOWN_FIELDS.has(field)) {
+          knownErrors[field] = message;
+        } else {
+          unmappedMessages.push(message);
+        }
+      }
+
+      if (Object.keys(knownErrors).length > 0) {
+        setFieldErrors(knownErrors);
+        focusFirstInvalid(knownErrors);
+        if (unmappedMessages.length > 0) {
+          setErrorMessage(unmappedMessages.join(' '));
+        }
+      } else if (unmappedMessages.length > 0) {
+        setErrorMessage(unmappedMessages.join(' '));
+      } else if (error instanceof ApiError) {
         setErrorMessage(error.message);
       } else {
         setErrorMessage('Não foi possível entrar. Tente novamente.');
@@ -60,84 +152,104 @@ export function LoginPage() {
     }
   }
 
-  const errorId = errorMessage ? 'login-error' : undefined;
+  const hasKnownFieldErrors = Boolean(fieldErrors.email || fieldErrors.password);
+  const formErrorId = errorMessage ? 'login-error' : undefined;
+  const emailHasError = Boolean(
+    fieldErrors.email || (!hasKnownFieldErrors && errorMessage),
+  );
+  const passwordHasError = Boolean(
+    fieldErrors.password || (!hasKnownFieldErrors && errorMessage),
+  );
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 text-slate-900">
-      <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+    <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12 text-ink">
+      <section className="w-full max-w-md rounded-2xl border border-border-default bg-surface p-6 shadow-sm sm:p-8">
         <header className="mb-6">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            FitManager
-          </h1>
-          <p className="mt-2 text-sm text-slate-600">
+          <div className="flex items-center gap-3">
+            <BrandLogo size="md" />
+            <h1 className="text-2xl font-bold tracking-tight text-ink">
+              FitManager
+            </h1>
+          </div>
+          <p className="mt-3 text-sm text-ink-muted">
             Entre com sua conta para acessar sua área de treinos.
           </p>
         </header>
 
         <form className="space-y-4" onSubmit={handleSubmit} noValidate>
-          <div>
-            <label
-              htmlFor="login-email"
-              className="block text-sm font-medium text-slate-700"
-            >
-              E-mail
-            </label>
+          <FormField
+            id="login-email"
+            label="E-mail"
+            error={fieldErrors.email}
+            required
+          >
             <input
+              ref={emailRef}
               id="login-email"
               name="email"
               type="email"
               autoComplete="email"
               aria-required="true"
-              aria-invalid={Boolean(errorMessage)}
-              aria-describedby={errorId}
+              aria-invalid={emailHasError}
+              aria-describedby={
+                fieldErrors.email
+                  ? 'login-email-error'
+                  : !hasKnownFieldErrors
+                    ? formErrorId
+                    : undefined
+              }
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                clearFieldError('email');
+              }}
               disabled={isSubmitting}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none disabled:bg-slate-100"
+              className={inputClasses(emailHasError)}
               placeholder="voce@academia.com"
             />
-          </div>
+          </FormField>
 
-          <div>
-            <label
-              htmlFor="login-password"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Senha
-            </label>
+          <FormField
+            id="login-password"
+            label="Senha"
+            error={fieldErrors.password}
+            required
+          >
             <input
+              ref={passwordRef}
               id="login-password"
               name="password"
               type="password"
               autoComplete="current-password"
               aria-required="true"
-              aria-invalid={Boolean(errorMessage)}
-              aria-describedby={errorId}
+              aria-invalid={passwordHasError}
+              aria-describedby={
+                fieldErrors.password
+                  ? 'login-password-error'
+                  : !hasKnownFieldErrors
+                    ? formErrorId
+                    : undefined
+              }
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                clearFieldError('password');
+              }}
               disabled={isSubmitting}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-900 focus:ring-2 focus:ring-slate-900/20 focus:outline-none disabled:bg-slate-100"
+              className={inputClasses(passwordHasError)}
               placeholder="••••••••"
             />
-          </div>
+          </FormField>
 
           {errorMessage && (
-            <p
-              id="login-error"
-              role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
-            >
+            <FormAlert id="login-error" variant="error">
               {errorMessage}
-            </p>
+            </FormAlert>
           )}
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 focus:ring-2 focus:ring-slate-900/30 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-          >
+          <Button type="submit" fullWidth disabled={isSubmitting}>
             {isSubmitting ? 'Entrando...' : 'Entrar'}
-          </button>
+          </Button>
         </form>
       </section>
     </main>

@@ -25,9 +25,37 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  servlet:
+    multipart:
+      enabled: ${MULTIPART_ENABLED:false}
+      max-file-size: ${MULTIPART_MAX_FILE_SIZE:1MB}
+      max-request-size: ${MULTIPART_MAX_REQUEST_SIZE:1MB}
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:true}
+          starttls:
+            enable: ${MAIL_SMTP_STARTTLS_ENABLE:true}
+            required: ${MAIL_SMTP_STARTTLS_REQUIRED:true}
+          ssl:
+            checkserveridentity: ${MAIL_SMTP_SSL_CHECK_SERVER_IDENTITY:true}
+            protocols: ${MAIL_SMTP_SSL_PROTOCOLS:TLSv1.2 TLSv1.3}
+          connectiontimeout: ${MAIL_SMTP_CONNECTION_TIMEOUT_MS:5000}
+          timeout: ${MAIL_SMTP_TIMEOUT_MS:5000}
+          writetimeout: ${MAIL_SMTP_WRITE_TIMEOUT_MS:5000}
 
 server:
   port: ${SERVER_PORT:8080}
+  max-http-request-header-size: 8KB
+  tomcat:
+    max-http-form-post-size: 1MB
+    max-swallow-size: 2MB
   error:
     include-message: never
     include-binding-errors: never
@@ -42,6 +70,9 @@ management:
   endpoint:
     health:
       show-details: never
+  health:
+    mail:
+      enabled: ${MAIL_ENABLED:false}
 
 springdoc:
   api-docs:
@@ -68,3 +99,21 @@ fitmanager:
       token-ttl: ${PASSWORD_RESET_TOKEN_TTL:1h}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+  notifications:
+    email:
+      enabled: ${MAIL_ENABLED:false}
+      from-address: ${MAIL_FROM_ADDRESS:}
+      from-name: ${MAIL_FROM_NAME:FitManager}
+      public-app-url: ${APP_PUBLIC_URL:}
+      batch-size: ${MAIL_BATCH_SIZE:20}
+      max-attempts: ${MAIL_MAX_ATTEMPTS:5}
+      initial-backoff: ${MAIL_INITIAL_BACKOFF:1m}
+      max-backoff: ${MAIL_MAX_BACKOFF:1h}
+      poll-interval-ms: ${MAIL_POLL_INTERVAL_MS:30000}
+      processing-timeout: ${MAIL_PROCESSING_TIMEOUT:5m}
+  reminders:
+    enabled: ${REMINDERS_ENABLED:false}
+    batch-size: ${REMINDERS_BATCH_SIZE:20}
+    poll-interval-ms: ${REMINDERS_POLL_INTERVAL_MS:60000}
+  http:
+    max-request-body-bytes: ${HTTP_MAX_REQUEST_BODY_BYTES:1048576}

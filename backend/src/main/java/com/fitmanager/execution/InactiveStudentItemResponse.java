@@ -41,4 +41,15 @@ public record InactiveStudentItemResponse(
                 daysSince,
                 neverTrained);
     }
+
+    @Override
+    public String toString() {
+        return "InactiveStudentItemResponse[studentId="
+                + studentId
+                + ", daysSinceLastSession="
+                + daysSinceLastSession
+                + ", neverTrained="
+                + neverTrained
+                + "]";
+    }
 }

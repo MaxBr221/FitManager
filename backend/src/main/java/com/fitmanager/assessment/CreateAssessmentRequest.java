@@ -1,12 +1,17 @@
 package com.fitmanager.assessment;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-/** Payload HTTP de criação de Avaliação Física com peso, altura e % de gordura opcionais. */
+/**
+ * Payload HTTP de criação de Avaliação Física com biometria, medidas corporais e observações
+ * opcionais.
+ */
 public record CreateAssessmentRequest(
         LocalDate assessedOn,
         @DecimalMin(value = "0.0", inclusive = false, message = "Peso deve ser maior que 0 kg.")
@@ -37,10 +42,32 @@ public record CreateAssessmentRequest(
                         message =
                                 "Percentual de gordura deve ter no máximo 2 dígitos inteiros e 2"
                                         + " casas decimais.")
-                BigDecimal bodyFatPercent) {
+                BigDecimal bodyFatPercent,
+        @Valid BodyMeasurementsRequest measurements,
+        @Size(
+                        max = Assessment.MAX_OBSERVATIONS_LENGTH,
+                        message =
+                                "Observações devem ter no máximo "
+                                        + Assessment.MAX_OBSERVATIONS_LENGTH
+                                        + " caracteres.")
+                String observations) {
+
+    public CreateAssessmentRequest(
+            LocalDate assessedOn,
+            BigDecimal weightKg,
+            BigDecimal heightCm,
+            BigDecimal bodyFatPercent) {
+        this(assessedOn, weightKg, heightCm, bodyFatPercent, null, null);
+    }
 
     public CreateAssessmentCommand toCommand() {
-        return new CreateAssessmentCommand(assessedOn, weightKg, heightCm, bodyFatPercent);
+        return new CreateAssessmentCommand(
+                assessedOn,
+                weightKg,
+                heightCm,
+                bodyFatPercent,
+                measurements != null ? measurements.toBodyMeasurements() : null,
+                observations);
     }
 
     @Override
@@ -53,6 +80,10 @@ public record CreateAssessmentRequest(
                 + (heightCm != null)
                 + ", hasBodyFat="
                 + (bodyFatPercent != null)
+                + ", hasMeasurements="
+                + (measurements != null)
+                + ", hasObservations="
+                + (observations != null && !observations.isBlank())
                 + "]";
     }
 }

@@ -5,6 +5,8 @@ import type {
   RouteRequirement,
 } from './types.ts';
 
+export const STUDENT_SESSION_BASE = '/aluno/sessoes';
+
 export const ROUTES = {
   root: '/',
   login: '/login',
@@ -13,9 +15,12 @@ export const ROUTES = {
   student: '/aluno',
   studentWorkoutPlan: '/aluno/ficha',
   studentWorkoutDay: '/aluno/ficha/treinos/:workoutDayId',
-  studentSession: '/aluno/sessoes/:sessionId',
+  studentSession: `${STUDENT_SESSION_BASE}/:sessionId`,
   studentHistory: '/aluno/historico',
   studentFrequency: '/aluno/frequencia',
+  studentAssessments: '/aluno/avaliacoes',
+  studentNotifications: '/aluno/notificacoes',
+  studentReminders: '/aluno/lembretes',
   accessDenied: '/acesso-negado',
 } as const;
 
@@ -24,7 +29,7 @@ export function buildStudentWorkoutDayRoute(workoutDayId: string): string {
 }
 
 export function buildStudentSessionRoute(sessionId: string): string {
-  return `/aluno/sessoes/${encodeURIComponent(sessionId)}`;
+  return `${STUDENT_SESSION_BASE}/${encodeURIComponent(sessionId)}`;
 }
 
 const CONTROL_CHAR_REGEX = /[\u0000-\u001f\u007f]/;

@@ -1,6 +1,7 @@
 package com.fitmanager.academy;
 
 import com.fitmanager.audit.AdministrativeAuditEventPageResponse;
+import com.fitmanager.audit.AdministrativeAuditService;
 import com.fitmanager.security.AuthenticatedUser;
 import com.fitmanager.security.RequirePlatformAdmin;
 import com.fitmanager.security.SecurityAuthorizationService;
@@ -30,8 +31,9 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(
         name = "Registro de Ações Administrativas",
         description =
-                "Consulta paginada das ações administrativas registradas para uma academia pelo"
-                        + " Administrador da Plataforma.")
+                "Consulta paginada das ações administrativas e de ciclo de vida de fichas"
+                        + " registradas para uma academia pelo Administrador da Plataforma (sem"
+                        + " eventos globais de USER).")
 public class AdminAcademyAuditController {
 
     private final AcademyAuditQueryService academyAuditQueryService;
@@ -74,7 +76,12 @@ public class AdminAcademyAuditController {
             @Parameter(description = "Itens por página (1 a 100).")
                     @RequestParam(defaultValue = "20")
                     @Min(value = 1, message = "O tamanho da página deve ser no mínimo 1.")
-                    @Max(value = 100, message = "O tamanho da página deve ser no máximo 100.")
+                    @Max(
+                            value = AdministrativeAuditService.MAX_PAGE_SIZE,
+                            message =
+                                    "O tamanho da página deve ser no máximo "
+                                            + AdministrativeAuditService.MAX_PAGE_SIZE
+                                            + ".")
                     int size,
             @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
         AuthenticatedUser principal =

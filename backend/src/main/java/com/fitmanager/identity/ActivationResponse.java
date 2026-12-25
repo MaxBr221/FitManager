@@ -11,4 +11,15 @@ public record ActivationResponse(
         return new ActivationResponse(
                 result.userId(), result.email(), result.status(), result.activatedAt());
     }
+
+    @Override
+    public String toString() {
+        return "ActivationResponse[userId="
+                + userId
+                + ", status="
+                + status
+                + ", activatedAt="
+                + activatedAt
+                + "]";
+    }
 }

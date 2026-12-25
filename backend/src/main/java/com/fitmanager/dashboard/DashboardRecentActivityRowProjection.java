@@ -14,4 +14,20 @@ public record DashboardRecentActivityRowProjection(
         WorkoutSessionStatus status,
         Instant startedAt,
         Instant completedAt,
-        Instant cancelledAt) {}
+        Instant cancelledAt) {
+
+    @Override
+    public String toString() {
+        return "DashboardRecentActivityRowProjection[sessionId="
+                + sessionId
+                + ", studentId="
+                + studentId
+                + ", workoutPlanId="
+                + workoutPlanId
+                + ", status="
+                + status
+                + ", startedAt="
+                + startedAt
+                + "]";
+    }
+}

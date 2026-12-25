@@ -1,14 +1,21 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext.tsx';
 import { getDefaultRouteForUser, ROUTES } from './auth/authorization.ts';
+import { AdminLayout } from './components/layouts/AdminLayout.tsx';
+import { ProfessionalLayout } from './components/layouts/ProfessionalLayout.tsx';
+import { StudentLayout } from './components/layouts/StudentLayout.tsx';
 import { ProtectedRoute } from './components/ProtectedRoute.tsx';
 import { SessionLoadingScreen } from './components/SessionLoadingScreen.tsx';
 import { AccessDeniedPage } from './pages/AccessDeniedPage.tsx';
+import { AdminWorkspacePage } from './pages/AdminWorkspacePage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
-import { RoleWorkspacePage } from './pages/RoleWorkspacePage.tsx';
+import { ProfessionalWorkspacePage } from './pages/ProfessionalWorkspacePage.tsx';
+import { StudentAssessmentsPage } from './pages/StudentAssessmentsPage.tsx';
 import { StudentFrequencyPage } from './pages/StudentFrequencyPage.tsx';
 import { StudentHistoryPage } from './pages/StudentHistoryPage.tsx';
 import { StudentHomePage } from './pages/StudentHomePage.tsx';
+import { StudentNotificationsPage } from './pages/StudentNotificationsPage.tsx';
+import { StudentRemindersPage } from './pages/StudentRemindersPage.tsx';
 import { StudentSessionPage } from './pages/StudentSessionPage.tsx';
 import { StudentWorkoutDayPage } from './pages/StudentWorkoutDayPage.tsx';
 import { StudentWorkoutPlanPage } from './pages/StudentWorkoutPlanPage.tsx';
@@ -35,87 +42,69 @@ export function AppRoutes() {
       <Route path={ROUTES.accessDenied} element={<AccessDeniedPage />} />
 
       <Route
-        path={ROUTES.admin}
         element={
           <ProtectedRoute requirement={{ kind: 'platformAdmin' }}>
-            <RoleWorkspacePage
-              title="Administração da Plataforma"
-              description="Gestão global de academias e biblioteca padrão."
-              roleLabel="Administrador da Plataforma"
-            />
+            <AdminLayout />
           </ProtectedRoute>
         }
-      />
+      >
+        <Route path={ROUTES.admin} element={<AdminWorkspacePage />} />
+      </Route>
 
       <Route
-        path={ROUTES.professional}
         element={
-          <ProtectedRoute
-            requirement={{ kind: 'role', role: 'PROFESSIONAL' }}
-          >
-            <RoleWorkspacePage
-              title="Área do Profissional"
-              description="Painel operacional para acompanhar alunos, fichas e treinos."
-              roleLabel="Profissional"
-              roleFilter="PROFESSIONAL"
-            />
+          <ProtectedRoute requirement={{ kind: 'role', role: 'PROFESSIONAL' }}>
+            <ProfessionalLayout />
           </ProtectedRoute>
         }
-      />
+      >
+        <Route
+          path={ROUTES.professional}
+          element={<ProfessionalWorkspacePage />}
+        />
+      </Route>
 
       <Route
-        path={ROUTES.student}
         element={
           <ProtectedRoute requirement={{ kind: 'role', role: 'STUDENT' }}>
-            <StudentHomePage />
+            <StudentLayout />
           </ProtectedRoute>
         }
-      />
-
-      <Route
-        path={ROUTES.studentWorkoutPlan}
-        element={
-          <ProtectedRoute requirement={{ kind: 'role', role: 'STUDENT' }}>
-            <StudentWorkoutPlanPage />
-          </ProtectedRoute>
-        }
-      />
-
-      <Route
-        path={ROUTES.studentWorkoutDay}
-        element={
-          <ProtectedRoute requirement={{ kind: 'role', role: 'STUDENT' }}>
-            <StudentWorkoutDayPage />
-          </ProtectedRoute>
-        }
-      />
-
-      <Route
-        path={ROUTES.studentSession}
-        element={
-          <ProtectedRoute requirement={{ kind: 'role', role: 'STUDENT' }}>
-            <StudentSessionPage />
-          </ProtectedRoute>
-        }
-      />
-
-      <Route
-        path={ROUTES.studentHistory}
-        element={
-          <ProtectedRoute requirement={{ kind: 'role', role: 'STUDENT' }}>
-            <StudentHistoryPage />
-          </ProtectedRoute>
-        }
-      />
-
-      <Route
-        path={ROUTES.studentFrequency}
-        element={
-          <ProtectedRoute requirement={{ kind: 'role', role: 'STUDENT' }}>
-            <StudentFrequencyPage />
-          </ProtectedRoute>
-        }
-      />
+      >
+        <Route path={ROUTES.student} element={<StudentHomePage />} />
+        <Route
+          path={ROUTES.studentWorkoutPlan}
+          element={<StudentWorkoutPlanPage />}
+        />
+        <Route
+          path={ROUTES.studentWorkoutDay}
+          element={<StudentWorkoutDayPage />}
+        />
+        <Route
+          path={ROUTES.studentSession}
+          element={<StudentSessionPage />}
+        />
+        <Route
+          path={ROUTES.studentHistory}
+          element={<StudentHistoryPage />}
+        />
+        <Route
+          path={ROUTES.studentFrequency}
+          element={<StudentFrequencyPage />}
+        />
+        <Route
+          path={ROUTES.studentAssessments}
+          element={<StudentAssessmentsPage />}
+        />
+        <Route
+          path={ROUTES.studentNotifications}
+          element={<StudentNotificationsPage />}
+        />
+        <Route
+          path={ROUTES.studentReminders}
+          element={<StudentRemindersPage />}
+        />
+      </Route>
 
       <Route path="*" element={<Navigate to={ROUTES.root} replace />} />
     </Routes>

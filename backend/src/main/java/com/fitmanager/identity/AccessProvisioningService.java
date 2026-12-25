@@ -222,5 +222,11 @@ public class AccessProvisioningService {
         return academy;
     }
 
-    private record IssuedToken(String rawToken, Instant expiresAt) {}
+    private record IssuedToken(String rawToken, Instant expiresAt) {
+
+        @Override
+        public String toString() {
+            return "IssuedToken[expiresAt=" + expiresAt + "]";
+        }
+    }
 }

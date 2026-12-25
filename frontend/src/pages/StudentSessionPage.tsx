@@ -5,7 +5,6 @@ import { useAuth } from '../auth/AuthContext.tsx';
 import { getMembershipsForRole, ROUTES } from '../auth/authorization.ts';
 import { ExerciseSetsEditor } from '../components/ExerciseSetsEditor.tsx';
 import { ExerciseVideoEmbed } from '../components/ExerciseVideoEmbed.tsx';
-import { StudentBottomNav } from '../components/StudentBottomNav.tsx';
 import {
   addExecutedSet,
   cancelWorkoutSession,
@@ -937,8 +936,6 @@ export function StudentSessionPage() {
           </>
         )}
       </main>
-
-      <StudentBottomNav />
     </div>
   );
 }

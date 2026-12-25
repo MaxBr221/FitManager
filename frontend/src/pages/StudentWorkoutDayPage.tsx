@@ -5,7 +5,6 @@ import { useAuth } from '../auth/AuthContext.tsx';
 import { getMembershipsForRole, ROUTES } from '../auth/authorization.ts';
 import { ExerciseVideoEmbed } from '../components/ExerciseVideoEmbed.tsx';
 import { StartSessionAlert } from '../components/StartSessionAlert.tsx';
-import { StudentBottomNav } from '../components/StudentBottomNav.tsx';
 import {
   fetchCurrentWorkoutPlanDayExercises,
   fetchCurrentWorkoutPlanDays,
@@ -420,8 +419,6 @@ export function StudentWorkoutDayPage() {
           </>
         )}
       </main>
-
-      <StudentBottomNav />
     </div>
   );
 }

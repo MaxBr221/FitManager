@@ -35,4 +35,21 @@ public record ProfessionalResponse(
                 membership.getUpdatedAt(),
                 membership.getDeactivatedAt());
     }
+
+    @Override
+    public String toString() {
+        return "ProfessionalResponse[membershipId="
+                + membershipId
+                + ", userId="
+                + userId
+                + ", academyId="
+                + academyId
+                + ", role="
+                + role
+                + ", active="
+                + active
+                + ", userStatus="
+                + userStatus
+                + "]";
+    }
 }

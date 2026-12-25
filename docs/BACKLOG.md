@@ -561,9 +561,82 @@ uma vez.
     `AssessmentSchemaAndRepositoryIntegrationTest` `2/2`,
     `AssessmentServiceTest` `6/6` e `AssessmentTest` `9/9` (`20/20`,
     `BUILD SUCCESS`).)*
--   [ ] AVA-03 (P1) Permitir medidas e observações opcionais.
--   [ ] AVA-04 (P1) Consultar histórico de avaliações.
--   [ ] AVA-05 (P2) Comparar avaliações e exibir gráficos.
+-   [x] AVA-03 (P1) Permitir medidas e observações opcionais.
+    *(Concluído em 2026-12-24 — sem nova migration Flyway,
+    reaproveitando `V16`. Criados `BodyMeasurementsRequest` (11
+    circunferências opcionais em cm, `@Valid`, `> 0 && <= 300,00`,
+    `toString()` mascarado) e `UpdateAssessmentObservationsRequest`
+    (até `2000` caracteres, multilinha preservada, `toString()`
+    mascarado). Estendidos `CreateAssessmentRequest`/
+    `CreateAssessmentCommand` (retrocompatíveis via construtores de 4
+    argumentos) para aceitar `measurements` e `observations` opcionais
+    no `POST /api/v1/students/{studentId}/assessments`, e adicionados
+    `PATCH /api/v1/assessments/{assessmentId}/measurements` e
+    `PATCH /api/v1/assessments/{assessmentId}/observations` em
+    `AssessmentController` + `AssessmentService` (helper compartilhado
+    `findEditableAssessmentForUpdate` com lock pessimista
+    `findByIdAndAcademyIdForUpdate`, `403` para
+    `STUDENT`/`PLATFORM_ADMIN`, `404` anti-enumeração cross-academy e
+    `422` para vínculo/usuário inativos ou controles inválidos).
+    Revisão de código (`0 Blocker / 0 High / 2 Medium de cobertura / 6
+    Low`) aplicada com testes extras de nested `@Valid`, `403` admin,
+    `404` cross-academy e estado persistido no PostgreSQL. Validado:
+    suíte completa `com.fitmanager.assessment` `22/22` (`task-5942`) +
+    reteste pós-revisão `AssessmentControllerTest` `3/3` e
+    `AssessmentIntegrationTest` `1/1` (`4/4`, `BUILD SUCCESS`).)*
+-   [x] AVA-04 (P1) Consultar histórico de avaliações. *(Concluído em
+    2026-12-24 — sem nova migration Flyway, reaproveitando `V16` e o
+    índice `idx_assessments_academy_student_assessed`. Criados
+    `AssessmentHistoryQuery` (`page`/`size` padrão `0`/`20` máx. `100`,
+    guarda contra overflow de offset e `422` se `from > to`),
+    `AssessmentRepositoryCustom`/`AssessmentRepositoryImpl` (JPQL
+    dinâmica tipada ordenada por `assessedOn DESC, createdAt DESC, id
+    DESC` com short-circuit `total == 0 || query.offset() >= total`),
+    `AssessmentPageResponse`, `StudentAssessmentResponse` (omitindo
+    `observations`, `authorUserId`, `studentId` e `academyId`,
+    `toString()` mascarado) e `StudentAssessmentPageResponse`. Expostos
+    em `AssessmentController` + `AssessmentService`:
+    `GET /api/v1/students/{studentId}/assessments`
+    (`@RequireAcademyProfessional`, leitura histórica preservada mesmo
+    com aluno desativado, `404` cross-academy) e
+    `GET /api/v1/students/me/assessments` (`@RequireAcademyStudent`,
+    resolvido exclusivamente via JWT ignorando `?studentId=`). Revisão
+    de código (`0 Blocker / 0 High / 2 Medium / 6 Low`) aplicada e
+    validada: `AssessmentControllerTest` `4/4`,
+    `AssessmentIntegrationTest` `1/1`,
+    `AssessmentSchemaAndRepositoryIntegrationTest` `2/2`,
+    `AssessmentServiceTest` `9/9` e `AssessmentTest` `9/9` (`25/25`,
+    `BUILD SUCCESS`).)*
+-   [x] AVA-05 (P2) Comparar avaliações e exibir gráficos. *(Concluído em
+    2026-12-24 — full-stack, sem nova migration sobre `V16`, fechando
+    **AVA 5/5**! No backend: `AssessmentComparisonCalculator` (`BigDecimal`
+    escala 2, `HALF_UP`, `percentChange: null` em base zero), DTOs
+    mascarados (`MetricDeltaResponse`, `BodyMeasurementsDeltaResponse`,
+    `AssessmentComparisonResponse` com `series` em
+    `StudentAssessmentResponse` até 100 pontos cronológicos sem
+    `observations`/`authorUserId`/`studentId`/`academyId`),
+    `findByIdAndStudentIdAndAcademyId`,
+    `findRecentChronologicalByStudentAndAcademy` (`maxPoints >= 1`) e
+    endpoints `GET /api/v1/students/{studentId}/assessments/comparison`
+    (`@RequireAcademyProfessional`) e
+    `GET /api/v1/students/me/assessments/comparison`
+    (`@RequireAcademyStudent`, ignorando `?studentId=`). No frontend:
+    rota protegida `/aluno/avaliacoes` (`StudentAssessmentsPage`
+    aderente a `ALP-10`, efeitos independentes para comparativo e
+    histórico com erro isolado por seção, reset em `activeAcademyId`,
+    aviso de limite de 100 pontos e desambiguação de datas repetidas),
+    gráfico SVG leve e acessível `AssessmentTrendChart` (sem libs
+    extras) para peso e % de gordura, e link `"Ver avaliações físicas →"`
+    em `StudentHomePage`. Revisão full-stack (`0 Blocker / 0 High / 4
+    Medium / 4 Low`) aplicada e validada — Backend (`task-6120`):
+    `29/29` (`AssessmentComparisonCalculatorTest` `2/2`,
+    `AssessmentControllerTest` `5/5`, `AssessmentIntegrationTest` `1/1`,
+    `AssessmentSchemaAndRepositoryIntegrationTest` `2/2`,
+    `AssessmentServiceTest` `10/10`, `AssessmentTest` `9/9`, `BUILD
+    SUCCESS`); Frontend (`task-6125` + `task-6130`): `typecheck` OK,
+    `16/16` outras suítes (`109/109`) + `StudentAssessmentsPage.test.tsx`
+    `5/5` (`17/17` arquivos, `114/114` testes) e `npm run build` OK
+    (`775ms`).)*
 
 ## 6. Biblioteca de exercícios (EXE)
 
@@ -1245,11 +1318,150 @@ uma vez.
 
 ## 11. Notificações (NOT)
 
--   [ ] NOT-01 (P1) Notificar aluno quando ficha for
-    liberada/atualizada.
--   [ ] NOT-02 (P1) Criar notificações internas.
--   [ ] NOT-03 (P2) Implementar notificações por e-mail.
--   [ ] NOT-04 (P2) Criar lembretes configuráveis.
+-   [x] NOT-01 (P1) Notificar aluno quando ficha for
+    liberada/atualizada. *(Concluído em 2026-12-24 — criada migration
+    Flyway imutável `V17__create_notifications_schema.sql`
+    (`notifications` com `academy_id`, `recipient_user_id`, `type`
+    `WORKOUT_PLAN_RELEASED`/`WORKOUT_PLAN_UPDATED`, `reference_type`/
+    `reference_id` pareados, `title`, `message`, `read_at` nullable
+    pronto para `NOT-02`, FKs `ON DELETE RESTRICT` e índices ordenado e
+    parcial de não-lidas). Criado pacote `com.fitmanager.notification`
+    (`NotificationType`, `Notification` com `markAsRead` idempotente e
+    `toString()` mascarado via `SEG-06`, `NotificationRepository`
+    isolado por academia e destinatário e `NotificationService` com
+    `Propagation.MANDATORY`). Integrado em `WorkoutPlanService`:
+    `release()` dispara `WORKOUT_PLAN_RELEASED` e `update()` dispara
+    `WORKOUT_PLAN_UPDATED` apenas quando `status == RELEASED` (zero
+    spam em `DRAFT`), reaproveitando o `Student` já carregado/travado em
+    `WorkoutAccessSupport` sem query extra. Atualizado
+    `TestDatabaseCleaner`. Revisão de código (`0 High / 1 Medium / 6
+    Low`, Blocker do construtor de 7 args em `WorkoutPlanServiceTest`
+    corrigido) aplicada e validada: `NotificationIntegrationTest` `1/1`,
+    `NotificationServiceTest` `1/1`, `NotificationTest` `2/2`
+    (`task-6199`) e `WorkoutPlanServiceTest` `14/14` (`task-6204`,
+    `18/18`, `BUILD SUCCESS`).)*
+-   [x] NOT-02 (P1) Criar notificações internas. *(Concluído em
+    2026-12-24 — full-stack reutilizando a tabela `notifications` da
+    `V17` (zero nova migration). **Backend:** `NotificationResponse`
+    (sem `academyId`/`recipientUserId`, `toString()` mascarado via
+    `SEG-06`), `NotificationPageResponse`,
+    `UnreadNotificationsCountResponse`, consultas paginadas e
+    `markAllAsRead` em `NotificationRepository` (ordenado `createdAt
+    DESC, id DESC`, `CASE WHEN n.createdAt > :readAt THEN n.createdAt
+    ELSE :readAt END` evitando `500` em `chk_notifications_read_after_created`
+    sob *clock skew*), `NotificationInboxService` (paginação segura,
+    `Clock` truncado em `ChronoUnit.MICROS` compatível com `TIMESTAMPTZ`
+    do PostgreSQL para idempotência exata) e `NotificationController`
+    em `/api/v1/notifications` (`@RequireAcademyMember`, `X-Academy-Id`
+    opcional, `403` para `PLATFORM_ADMIN` conforme `ADR-0001`,
+    `@ApiResponses` padronizados com `ProblemDetail` nos 4 endpoints:
+    `GET`, `GET /unread-count`, `PATCH /{id}/read` idempotente com
+    `404` anti-enumeração e `PATCH /read-all` `204`). Também corrigido
+    retorno em `WorkoutAccessSupport.findEditablePlanForUpdate` após o
+    ajuste de `NOT-01`. **Frontend:** rota protegida
+    `/aluno/notificacoes` (`StudentNotificationsPage`) com filtro
+    **Todas / Não lidas**, **Marcar como lida**, **Marcar todas como
+    lidas** guiado pelo `unreadCount` real (funciona entre páginas),
+    paginação com recuo automático de página fantasma vazia, atalho
+    **Ver ficha →** apenas para `referenceType === 'WORKOUT_PLAN'`,
+    contraste WCAG AA sem `opacity-75`, guardas contra unmount/troca de
+    academia, `aria-live`/`Atualizando...` e aderência a `ALP-10`;
+    badge/link **Notificações** em `StudentHomePage` com concordância
+    singular/plural, teto `99+`, degradação best-effort e propagação
+    de `401`. Code review (`0 Blocker / 1 High / 4 Medium / 6 Low`)
+    aplicado (mantido `findById...` sem lock pessimista extra como nota
+    de concorrência `Low #6`). Validado: backend `NotificationTest`
+    `2/2`, `NotificationServiceTest` `1/1`, `WorkoutPlanServiceTest`
+    `14/14` (`task-6257`), `NotificationInboxServiceTest` `1/1`,
+    `NotificationControllerTest` `1/1` (`task-6323`) e
+    `NotificationIntegrationTest` `2/2` (`task-6329`); frontend
+    pré-revisão `18/18` arquivos / `120/120` testes (`task-6263`) e
+    reteste pós-revisão `3/3` arquivos / `48/48` testes
+    (`App.test.tsx` `27/27`, `StudentNotificationsPage.test.tsx` `5/5`,
+    `student/api.test.ts` `16/16`, `typecheck` OK, `build` OK `405ms`
+    em `task-6334`).)*
+-   [x] NOT-03 (P2) Implementar notificações por e-mail. *(Concluído em
+    2026-12-24 — backend com `spring-boot-starter-mail`, migration
+    Flyway imutável `V18__create_notification_email_outbox_schema.sql`
+    (`notification_email_outbox` sem duplicar e-mail/título/mensagem,
+    FKs `ON DELETE RESTRICT`, `status`
+    `PENDING`/`PROCESSING`/`SENT`/`FAILED`/`SKIPPED`, pairings exatos
+    de `sent_at` e `locked_at` e índices parciais de polling e
+    recuperação), `NotificationEmailProperties` *fail-closed*
+    (`MAIL_ENABLED=false` por padrão em `application.yml` e
+    `.env.example`, StartTLS obrigatório, `ssl.checkserveridentity=true`,
+    `TLSv1.2 TLSv1.3`, timeouts `5000ms` e validação de
+    e-mail/porta/`publicAppUrl`), `NotificationEmailOutbox` (guardas de
+    transição de estado, backoff exponencial com teto, *lease*
+    `attemptCount + lockedAt`, allowlist `[A-Z0-9_]+` em
+    `last_error_code` e `toString()` mascarado via `SEG-06`),
+    `NotificationEmailOutboxRepository` (`FOR UPDATE SKIP LOCKED`),
+    `NotificationEmailTemplate` (texto simples com links `/aluno/ficha`
+    e `/aluno/notificacoes` e sanitização Unicode/C1), porta
+    `EmailSender` + `SmtpEmailSender` (condicional a `enabled=true`,
+    valida `MAIL_HOST`/credenciais em `JavaMailSenderImpl`, remove
+    `cause` SMTP bruto em `EmailSendException` e sanitiza header
+    injection), `NotificationEmailDispatcher` (transações curtas
+    `REQUIRES_NEW` fora do I/O SMTP, proteção contra *poison-pill* em
+    `PROCESSING` travado com `attemptCount >= maxAttempts`, renovação
+    de lease antes do envio, *fencing* nas gravações finais e checagem
+    de `UserStatus.ACTIVE` + vínculo ativo `UserAcademyMembership`) e
+    `NotificationEmailScheduler` (`proxyBeanMethods=false`, condicional
+    a `enabled=true`). Escopo restrito a `NOT-01`
+    (`WORKOUT_PLAN_RELEASED`/`WORKOUT_PLAN_UPDATED`), enfileirando
+    atomicamente apenas quando `enabled=true`. Sem alterações em
+    `AUT-02`/`AUT-10` nem no frontend. Code review (`0 Blocker / 2 High
+    / 6 Medium / 8 Low`) aplicado — inclusive remoção de
+    `@ConditionalOnMissingBean` em `SmtpEmailSender` revelada pelo
+    `ApplicationContextRunner`. Validado: `NotificationEmailIntegrationTest`
+    `1/1`, `NotificationEmailPropertiesTest` `3/3`,
+    `SmtpEmailSenderTest` `2/2` (`task-6443`, `BUILD SUCCESS`);
+    `NotificationEmailOutboxTest` `1/1`,
+    `NotificationEmailTemplateTest` `1/1`,
+    `NotificationIntegrationTest` `2/2`, `NotificationServiceTest`
+    `2/2` e `NotificationTest` `2/2` (`task-6437`).)*
+-   [x] NOT-04 (P2) Criar lembretes configuráveis. *(Concluído em
+    2026-12-24 — full-stack, fechando **NOT 4/4**! **Backend:**
+    migration Flyway imutável `V19__create_reminders_schema.sql`
+    (ampliando `chk_notifications_type` com `REMINDER` e criando
+    `reminders` com `days_of_week_mask` `1..127`, `time_of_day`,
+    `timezone` IANA, `enabled = (next_trigger_at IS NOT NULL)`, FKs
+    `ON DELETE RESTRICT` e índices parcial de vencidos e de listagem),
+    `ReminderScheduleCalculator` (recorrência semanal determinística em
+    `ZoneId`, DST *spring-forward*/*fall-back*, truncamento a minutos e
+    `MICROS`), `Reminder` (`toString()` mascarado via `SEG-06`),
+    `ReminderProperties` (`REMINDERS_ENABLED=false` por padrão em
+    `application.yml` e `.env.example`), `ReminderRepository`
+    (`pg_advisory_xact_lock` contra TOCTOU no limite de `20` lembretes
+    e `findDueIds` + `lockDueById` com `FOR UPDATE SKIP LOCKED`),
+    `ReminderService` (validação estrita `ZoneId.getAvailableZoneIds()`,
+    `404` anti-enumeração), `ReminderController` em `/api/v1/reminders`
+    (`@RequireAcademyMember`, `403` para `PLATFORM_ADMIN`,
+    `@ApiResponses` `ProblemDetail`), `ReminderDispatcher` (uma
+    transação `REQUIRES_NEW` isolada por item eliminando *head-of-line
+    blocking* + query única `existsEligibleActiveMember` checando
+    usuário/vínculo/academia ativos e desativando automaticamente
+    lembretes inelegíveis), `ReminderScheduler` (`proxyBeanMethods=false`,
+    condicional a `enabled=true`) e `NotificationService.notifyReminder`
+    (enfileira outbox `NOT-03` somente quando `sendEmail &&
+    MAIL_ENABLED=true`). **Frontend:** rota protegida
+    `/aluno/lembretes` (`StudentRemindersPage` aderente a `ALP-10`,
+    criação/edição/pausa/retomada/exclusão com confirmação inline,
+    chips de dias com `aria-pressed`, `setBusyKey(null)` na troca de
+    academia, regex `HH:mm` estrita, foco automático ao editar e
+    `aria-invalid`/`aria-describedby`), helpers em
+    `frontend/src/student/api.ts` e atalho **Configurar lembretes** em
+    `StudentNotificationsPage`. Code review (`0 Blocker / 1 High / 3
+    Medium / 5 Low`) aplicado. Validado: backend `NotificationServiceTest`
+    `3/3`, `ReminderControllerTest` `1/1`, `ReminderIntegrationTest`
+    `1/1`, `ReminderPropertiesTest` `2/2`,
+    `ReminderScheduleCalculatorTest` `1/1`, `ReminderTest` `1/1`
+    (`task-6552`) e `ReminderServiceTest` `1/1` (`task-6562`, `10/10`,
+    `BUILD SUCCESS`); frontend `typecheck` OK, Vitest `4/4` arquivos /
+    `54/54` testes (`App.test.tsx` `29/29`,
+    `StudentNotificationsPage.test.tsx` `5/5`, `student/api.test.ts`
+    `17/17`, `StudentRemindersPage.test.tsx` `3/3`) e `build` OK
+    (`1.86s`, `task-6574`).)*
 
 ## 12. Inteligência artificial (IA)
 
@@ -1274,10 +1486,56 @@ uma vez.
     `AcademyMembership`, `MembershipRole`, `AcademyScopeResolver` e
     `AcademyIsolationPolicy` com `404` anti-enumeração e proteção de
     recursos globais compartilhados), validado em `@Tag("unit")`.)*
--   [ ] SAAS-02 (P0) Aplicar vínculo/escopo de academia em todos os
-    dados pertencentes à academia.
--   [ ] SAAS-03 (P0) Testar que uma academia não consiga consultar dados
-    de outra.
+-   [x] SAAS-02 (P0) Aplicar vínculo/escopo de academia em todos os
+    dados pertencentes à academia. *(Concluído em 2026-12-24 —
+    auditoria transversal confirmou todas as `14` tabelas de academia
+    com `academy_id` (`13` estritas `NOT NULL` + `exercises` nullable
+    exclusivamente para biblioteca padrão `V11`) e todos os controllers
+    de produção escopados. Hardening aplicado: migration Flyway imutável
+    `V20__enforce_notification_outbox_tenant_fk.sql` adicionando
+    `uq_notifications_id_academy_recipient` e substituindo a FK simples
+    de `notification_email_outbox` pela FK composta
+    `fk_notif_email_outbox_notification_scope` (`notification_id`,
+    `academy_id`, `recipient_user_id`), leitura escopada
+    `findByIdAndAcademyIdAndRecipientUserId` e checagem
+    `existsEligibleActiveMember` (incluindo `academy.active = TRUE`) em
+    `NotificationEmailDispatcher`. Adicionadas guardas automatizadas
+    `AcademyScopingArchitectureTest` (varredura via
+    `PathMatchingResourcePatternResolver` + `CachingMetadataReaderFactory`
+    incluindo controllers `@ConditionalOnWebApplication`, allowlist
+    explícita por FQN+método em auth self-service, pisos mínimos de
+    `19` entidades e `20` controllers) e `AcademyScopingIntegrationTest`
+    (validando `V20`, `NOT NULL` nas `13` tabelas estritas, `YES` em
+    `exercises`, erro exato de `fk_notif_email_outbox_notification_scope`
+    e controle positivo). Code review (`0 Blocker / 0 High / 2 Medium /
+    3 Low`) aplicado. Validado: `AcademyScopingArchitectureTest` `2/2`
+    (`task-6649`, `BUILD SUCCESS`), `AcademyScopingIntegrationTest`
+    `1/1` e `NotificationEmailIntegrationTest` `1/1` (`task-6629`).)*
+-   [x] SAAS-03 (P0) Testar que uma academia não consiga consultar dados
+    de outra. *(Concluído em 2026-12-24 — criado
+    `CrossAcademyDataIsolationIntegrationTest` complementando
+    `ProfessionalAcademyIsolationIntegrationTest` (`AUT-08`),
+    `StudentDataIsolationIntegrationTest` (`AUT-07`) e
+    `AcademyIsolationPolicyTest` (`SAAS-01`), sem alteração de código
+    de produção. Cobre `100%` dos endpoints adicionados após `AUT-08`:
+    `AssessmentController` (`9/9`, incl. ataque de IDs mistos
+    `baseId=assessmentBeta` sobre `studentAlpha`, spoofing `403`,
+    preservação completa de biometria/medidas/observações/contagem/
+    `updatedAt`), `NotificationController` (`4/4`, incl.
+    `unread-count`, `unreadOnly=true`, controle positivo `notifs[0]`
+    lida e `notifs[1]`/`notifs[3]` preservadas não lidas) e
+    `ReminderController` (`5/5`, incl. `POST` spoof `403`, `PUT`/
+    `PATCH toggle`/`DELETE` `404` e preservação de campos), além de
+    alternância multi-academia `X-Academy-Id` (`422` sem header),
+    separação de `PLATFORM_ADMIN` (`403`, `ADR-0001`) e uso de `Clock`
+    UTC injetado. Code review (`0 Blocker / 1 High / 2 Medium / 2 Low`)
+    aplicado. Validado: suíte completa `11/11` em `task-6678`
+    (`AcademyIsolationPolicyTest` `8/8`,
+    `CrossAcademyDataIsolationIntegrationTest` `1/1`,
+    `ProfessionalAcademyIsolationIntegrationTest` `1/1`,
+    `StudentDataIsolationIntegrationTest` `1/1`) e reteste pós-revisão
+    `CrossAcademyDataIsolationIntegrationTest` `1/1` (`task-6697`,
+    `BUILD SUCCESS`).)*
 -   [ ] SAAS-04 (P2) Criar administração global da plataforma.
 -   [ ] SAAS-05 (P2) Criar planos e limites.
 -   [ ] SAAS-06 (P2) Integrar gateway de pagamento e assinaturas.
@@ -1286,11 +1544,107 @@ uma vez.
 
 ## 14. Segurança e privacidade (SEG)
 
--   [ ] SEG-01 (P0) Validar permissões no backend, nunca somente no
-    frontend.
--   [ ] SEG-02 (P0) Validar propriedade de cada recurso acessado.
--   [ ] SEG-03 (P0) Validar entradas e limitar dados recebidos.
--   [ ] SEG-04 (P0) Não expor segredos no repositório.
+-   [x] SEG-01 (P0) Validar permissões no backend, nunca somente no
+    frontend. *(Concluído em 2026-12-24 — auditoria de `SecurityConfig`
+    (`@EnableMethodSecurity`, `SessionCreationPolicy.STATELESS`,
+    `permitAll` mínimo, `anyRequest().authenticated()` *fail-closed* e
+    `/actuator/**` + `/api/v1/admin/**` restritos a `PLATFORM_ADMIN`) e
+    `SecurityAuthorizationService` confirmou zero bypass de papel,
+    academia ou usuário inativo. Corrigido bug real detectado pelo teste:
+    adicionado `management.health.mail.enabled: ${MAIL_ENABLED:false}`
+    em `application.yml` evitando `503 {"status":"DOWN"}` em
+    `/actuator/health` quando `MAIL_ENABLED=false` (`NOT-03`). Criado
+    `BackendPermissionEnforcementIntegrationTest` validando com JWTs
+    reais `401` (anônimo e usuário desativado pós-login), `403` entre
+    `STUDENT`, `PROFESSIONAL` e `PLATFORM_ADMIN` (incluindo mutações
+    `POST`/`PUT`/`PATCH`/`DELETE`, rotas `TRE`/`EVO`/`AVA`/`NOT`/`REM`,
+    `/api/v1/admin/**` aninhadas e `/actuator/env` `404`), `400` para
+    `X-Academy-Id` malformado e controles positivos `200`, em conjunto
+    com `AcademyScopingArchitectureTest` (`SAAS-02`). Code review (`0
+    Blocker / 0 High / 2 Medium / 5 Low`) aplicado na matriz de testes.
+    Validado: `AcademyScopingArchitectureTest` `2/2` (`task-6721`) e
+    `BackendPermissionEnforcementIntegrationTest` `1/1` (`task-6731`,
+    `BUILD SUCCESS`).)*
+-   [x] SEG-02 (P0) Validar propriedade de cada recurso acessado.
+    *(Concluído em 2026-12-24 — auditoria de todos os controllers com
+    `@PathVariable` e services (`WorkoutDay`, `PrescribedExercise`,
+    `WorkoutSession`, `ExecutedExercise`, `ExecutedSet`, `Assessment`,
+    `Notification`, `Reminder`, `Student`, `WorkoutProgress`,
+    `WorkoutSessionHistory`) confirmou validação completa de
+    propriedade e cadeia pai-filho com `404` anti-enumeração (zero
+    alteração de produção). Criado `ResourceOwnershipIntegrationTest`
+    cobrindo BOLA/IDOR horizontal intra-academia (`Aluno A` × `Aluno B`)
+    e *parent-child tampering* pelo profissional: `TRE` (`dayB`,
+    `planA + dayB`, `planA/dayA + prescExB`), `EVO` (`sessionB`,
+    `POST /sessions/{sessionB}/exercises`, `sessionA + exB`,
+    `sessionA/exB/sets`, `sessionA/exA/setB`), `AVA` (`compareOwn` e
+    profissional com `baseId=assessmentB`), `NOT` (listagens,
+    `unread-count`, `read`, `read-all`) e `REM` (listagem, `PUT`,
+    `PATCH toggle`, `DELETE`), com asserções completas de preservação
+    de estado (`sessionB`, `exB`, `setB`, `notifB`, `reminderB`). Code
+    review (`0` falhas em produção; todos os achados `High`/`Medium`/
+    `Low` da suíte aplicados). Validado:
+    `ResourceOwnershipIntegrationTest` `1/1` (`task-6787`,
+    `BUILD SUCCESS`).)*
+-   [x] SEG-03 (P0) Validar entradas e limitar dados recebidos.
+    *(Concluído em 2026-12-24 — auditoria de `@Valid` em todos os
+    `@RequestBody` dos controllers (`>= 44` parâmetros cobertos), adição
+    de limites `@Size` nos DTOs sem teto (`LoginRequest`,
+    `ChangePasswordRequest`, `ConfirmPasswordResetRequest`,
+    `ActivateAccessRequest`, mantendo a regra de `72` bytes UTF-8 de
+    `PasswordPolicy` em `422` com `@Size(max = 256)` apenas como guarda
+    anti-DoS, além de `ReorderWorkoutDaysRequest` `max = 100` e
+    `ReorderPrescribedExercisesRequest` `max = 200`), configuração
+    explícita de limites HTTP/multipart em `application.yml`
+    (`spring.servlet.multipart.enabled: false`, `max-file-size`/`max-request-size: 1MB`,
+    `server.max-http-request-header-size: 8KB`,
+    `server.tomcat.max-http-form-post-size: 1MB`,
+    `server.tomcat.max-swallow-size: 2MB` e
+    `fitmanager.http.max-request-body-bytes: ${HTTP_MAX_REQUEST_BODY_BYTES:1048576}`),
+    filtro `RequestSizeLimitFilter` (`@Order(Ordered.HIGHEST_PRECEDENCE + 1)`,
+    retornando `413 Payload Too Large` em `ProblemDetail` para
+    `Content-Length` excedente e streams *chunked* via
+    `BoundedInputStream`) e testes `InputValidationLimitsTest` +
+    `RequestSizeLimitFilterTest` (`@Tag("unit")`). Code review
+    (`0 Blocker / 2 High / 4 Medium / 5 Low`) aplicado, preservando o
+    contrato existente de criação de dias/exercícios. Validado:
+    `InputValidationLimitsTest` `2/2`, `RequestSizeLimitFilterTest`
+    `1/1` (`task-6859`, `BUILD SUCCESS` após registro do
+    `JavaTimeModule` via `findAndRegisterModules()`),
+    `AuthControllerTest` `8/8`, `PasswordManagementControllerTest`
+    `3/3`, `WorkoutDayControllerTest` `2/2` e
+    `PrescribedExerciseControllerTest` `4/4` (`20/20` no total).)*
+-   [x] SEG-04 (P0) Não expor segredos no repositório. *(Concluído em
+    2026-12-24 — auditoria completa do working tree e do histórico Git
+    confirmou zero segredos reais e nenhum arquivo sensível rastreado
+    (apenas `.env.example`, `frontend/.env.example`, 4 fixtures
+    negativas de URL com userinfo e o mock `'jwt-dual'` em
+    `App.test.tsx`). Hardening aplicado: `.gitignore` e
+    `backend/.dockerignore` ampliados com `id_rsa`, `id_ed25519`,
+    `credentials.json`, `service-account*.json`,
+    `application-local.{yml,yaml,properties}`,
+    `application-secrets.{yml,yaml,properties}`,
+    `secret.{yml,yaml}` e `secrets.{yml,yaml}`;
+    `frontend/.dockerignore` ampliado com chaves, certificados,
+    keystores, SSH keys e JSONs de credenciais; defaults locais
+    mantidos apenas em `application-dev.yml` com `application.yml` base
+    estritamente *fail-closed*; adicionada guarda
+    `NoSecretsInRepositoryTest` (`@Tag("unit")`, com SnakeYAML
+    validando caminhos exatos em `application.yml`,
+    `Files.walkFileTree` + `SKIP_SUBTREE`, leitura UTF-8 resiliente e
+    checagem de `import.meta.env` público em `frontend/src/`,
+    `vite.config.ts` e `index.html`) e novo job leve `secrets` em
+    `.github/workflows/ci.yml` (`actions/checkout@v4` com
+    `fetch-depth: 0`, sem actions de terceiros,
+    `-c core.quotepath=false`, `-m` em `git log --all`, delimitador
+    `__COMMIT__\t%h`, zero vazamento de conteúdo em stdout/stderr).
+    Code review (`0 Blocker / 1 High / 5 Medium / 4 Low`) aplicado
+    (`High #1`, `Medium #2–#6` e `Low #7–#9`; `Low #10` mantido para
+    não acoplar Maven ao job leve `secrets`). Validado:
+    `NoSecretsInRepositoryTest` `3/3` (`task-6942`, `BUILD SUCCESS`),
+    `git check-ignore` em todos os padrões novos e scan POSIX ERE
+    (`git log --all -m -G` `exit 0` e `git grep -E -l -e` `exit 1`,
+    zero matches).)*
 -   [x] SEG-05 (P0) Configurar CORS para origens necessárias. *(Concluído em
     2026-12-21 — adicionada configuração *fail-closed* de CORS em
     `CorsProperties` (`fitmanager.cors.allowed-origins` /
@@ -1307,22 +1661,262 @@ uma vez.
     mensagens de erro. Validado: `7/7` (`CorsPropertiesTest`,
     `CorsIntegrationTest`, `CorsFailClosedIntegrationTest` e
     `AuthorizationIntegrationTest`, `BUILD SUCCESS`).)*
--   [ ] SEG-06 (P0) Evitar dados pessoais/sensíveis em logs.
--   [ ] SEG-07 (P1) Definir política de privacidade e tratamento de
-    dados.
--   [ ] SEG-08 (P1) Definir retenção, correção e exclusão de dados.
--   [ ] SEG-09 (P1) Planejar backups e restauração.
--   [ ] SEG-10 (P1) Auditar alterações relevantes em fichas e
-    permissões.
+-   [x] SEG-06 (P0) Evitar dados pessoais/sensíveis em logs. *(Concluído
+    em 2026-12-24 — hardening completo sobre a infraestrutura `INF-11`:
+    `SensitiveDataMasker` ampliado para mascarar variantes
+    camelCase/snake_case/kebab-case (`currentPassword`, `newPassword`,
+    `passwordHash`, `rawToken`, `activationToken`, `resetToken`,
+    `tokenHash`), campos de contato/observações (`phone`/`telefone`/
+    `celular` com prefixos, `address` pessoal/`endereco`/`endereço`,
+    `observations`/`observacao`/`observacoes`), JWTs crus sem `Bearer `
+    (`[REDACTED_JWT]`, ≥ `6` chars por bloco), aspas escapadas `\"` em
+    JSON, `EMAIL_PATTERN` limitado para evitar backtracking quadrático,
+    sanitização recursiva de `Collection` em `sanitizeValue`,
+    normalização NFD de acentos em `isSensitiveKey` e preservação de
+    chaves diagnósticas (`ipAddress`/`remoteAddress`/`macAddress`/
+    `serverAddress`/`localAddress`). Adicionado `toString()` mascarado
+    em todos os `22` `record`s de produção com PII/segredos (`academy`,
+    `dashboard`, `execution`, `identity` e `notification`, incluindo
+    `LoginResult`, `AccessProvisioningService$IssuedToken`,
+    `WorkoutPlanReviewAlertResponse`, `WorkoutPlanReviewProjection`,
+    `DashboardRecentActivityItemResponse`,
+    `DashboardRecentActivityRowProjection`, `UpdateProfessionalRequest`
+    e `UpdateProfessionalCommand`). Criada guarda arquitetural
+    `LoggingPrivacyArchitectureTest` (`@Tag("unit")`, detectando
+    `toString()` sintético de `record` via bytecode ASM
+    `ObjectMethods.bootstrap`, casando campos compostos com
+    `isSensitiveKey` + `studentName`/`professionalName`, bloqueando
+    `System.{out,err}.{print,format,write,append,::}` /
+    `printStackTrace()` no backend e `console?.{log,debug,info,warn,error,trace,table,dir,group}`
+    no frontend não-teste). Code review (`0 Blocker / 3 High / 5
+    Medium / 4 Low`) aplicado (`Medium #4` mantido com delimitador
+    seguro JSON/aspado para não engolir campos estruturados em linhas
+    não-estruturadas). Validado: `FitManagerStructuredLogFormatterTest`
+    `3/3`, `LoggingPrivacyArchitectureTest` `3/3`,
+    `NoSecretsInRepositoryTest` `3/3` (`9/9`, `task-7079`,
+    `BUILD SUCCESS`); `LoggingProfileIntegrationTest` `4/4` e
+    `RequestLoggingFilterIntegrationTest` `4/4` (`task-7037`).)*
+-   [x] SEG-07 (P1) Definir política de privacidade e tratamento de
+    dados. *(Concluído em 2026-12-24 — criado
+    `docs/PRIVACIDADE_E_DADOS.md` com enquadramento técnico-operacional
+    pré-produção alinhado à LGPD (aviso explícito de revisão jurídica
+    antes de produção e placeholders **A definir** para Controlador,
+    Operador, Encarregado/DPO e prazos de retenção em `SEG-08`).
+    Inventaria fielmente as `19` tabelas reais do PostgreSQL
+    (`V1`–`V20`), categorias pessoais e sensíveis (`assessments` e
+    `students.observations`), colunas de texto livre/autoria
+    (`workout_plans.notes`/`created_by_user_id`, `workout_days.notes`/
+    `division_code`), matriz de acesso por papel (`Aluno`,
+    `Profissional` e `Administrador da Plataforma`, separando
+    `Academias`, `users`/`Profissionais`, `administrative_audit_events`
+    e `Exercícios Personalizados`), fluxos externos reais (SMTP
+    opcional `NOT-03` com mensagem completa e link condicionado a
+    `APP_PUBLIC_URL`, embeds YouTube/Vimeo sob demanda e
+    `sessionStorage` sem cookies/analytics) e controles `AUT`/`SAAS`/
+    `SEG-01`..`SEG-06`, além dos pontos pendentes (`SEG-08`, `SEG-09`,
+    `SEG-10`, `DEP-04`). Code review factual (`0 Blocker / 1 High / 4
+    Medium / 4 Low`) aplicado integralmente (corrigida rota
+    `/api/v1/students/me/assessments`, SMTP, separação da matriz de
+    acesso, colunas de `V3`/`V5`/`V12`/`V14`/`V15`/`V18`/`V19`,
+    prefixos `/api/v1`, qualificação `@Immutable` e link em
+    `README.md`).)*
+-   [x] SEG-08 (P1) Definir retenção, correção e exclusão de dados.
+    *(Concluído em 2026-12-24 — criado
+    `docs/RETENCAO_CORRECAO_EXCLUSAO.md` complementar a
+    `docs/PRIVACIDADE_E_DADOS.md` (também atualizado com links e status)
+    e `README.md`, sem código destrutivo automático nem migrations.
+    Cobre as `19` tabelas reais (`V1`–`V20`) com prazos de negócio/
+    saúde explicitamente **A definir com jurídico** e diretrizes
+    técnicas apenas para tokens efêmeros expirados
+    (`RevokedAccessTokenRepository.deleteExpired`, `activation_tokens`,
+    `password_reset_tokens`), mapeia os fluxos reais de correção vs
+    lacunas (`users.email` imutável, sem autoedição/exportação/
+    anonimização via API) e traz runbook SQL manual em transação
+    (`ROLLBACK` por padrão) respeitando `ON DELETE RESTRICT`, FK
+    composta `V20`, `uq_users_email_lower`, `chk_users_active_password`,
+    `chk_assessments_timestamps` (`GREATEST`), guarda
+    `platform_admin = FALSE`, `experience_level = NULL` e limpeza de
+    `observations`/`notes`. Code review factual (`0 Blocker / 2 High /
+    4 Medium / 6 Low`) aplicado integralmente.)*
+-   [x] SEG-09 (P1) Planejar backups e restauração. *(Concluído em
+    2026-12-24 — criado `docs/BACKUPS_E_RESTAURACAO.md` cobrindo
+    PostgreSQL 16 (`postgres:16-alpine`, `fitmanager-postgres`,
+    `postgres_data`, `${POSTGRES_PORT:-5435}:5432`) + Flyway `V1`–`V20`
+    (`validate-on-migrate: true`, `baseline-on-migrate: false`,
+    `ddl-auto: validate`, `19` tabelas + `flyway_schema_history` =
+    `20`), metas de RPO/RTO/frequência/retenção/criptografia como **A
+    definir em `DEP-03`** (com referências para MVP SaaS sem provedor
+    cloud fixo), runbook manual `pg_dump`/`pg_restore` seguro em Bash e
+    PowerShell 5.1 (`docker cp`, `umask 077`, checksum `SHA-256` sem
+    BOM, criação/remoção de `fitmanager_restore_test`, rollback de
+    versão do backend em falha de migration e sem expor senhas),
+    checklist pós-restore com reaplicação de anonimizações de `SEG-08`
+    e rotação de segredos (`JWT_SECRET`, `DB_PASSWORD`, `MAIL_PASSWORD`)
+    antes da subida controlada com `MAIL_ENABLED=false` /
+    `REMINDERS_ENABLED=false`. Atualizados `PRIVACIDADE_E_DADOS.md`,
+    `RETENCAO_CORRECAO_EXCLUSAO.md` e `README.md`. Code review factual
+    (`0 Blocker / 2 High / 4 Medium / 9 Low`) aplicado integralmente.)*
+-   [x] SEG-10 (P1) Auditar alterações relevantes em fichas e
+    permissões. *(Concluído em 2026-12-24 — fechando **SEG 10/10**!
+    Migration Flyway imutável
+    `V21__extend_audit_events_for_workout_plans_and_users.sql` estendendo
+    `administrative_audit_events` (`academy_id` nullable exclusivamente
+    para `target_type = 'USER'`, novos `target_type` `WORKOUT_PLAN` e
+    `USER`, novas ações `WORKOUT_PLAN_CREATED`, `WORKOUT_PLAN_UPDATED`,
+    `WORKOUT_PLAN_RELEASED`, `WORKOUT_PLAN_ARCHIVED`,
+    `WORKOUT_PLAN_DUPLICATED`, `USER_DEACTIVATED` e `USER_REACTIVATED`,
+    constraints `chk_administrative_audit_events_academy_scope` e
+    `chk_administrative_audit_events_target_action_pair` e índices
+    globais). Validação estrita de `(targetType, action, origin)` em
+    `AdministrativeAuditEvent.record(...)`, lock pessimista
+    `findByIdForUpdate` em `UserRepository`/`AdminUserService` evitando
+    eventos duplicados sob concorrência, registro transacional
+    (`Propagation.MANDATORY`, sem PII nem `notes`) em
+    `WorkoutPlanService` (incluindo `ARCHIVED` automático em `release`
+    e idempotência em `archive`) e `AdminUserService` (idempotente em
+    `deactivate`/`reactivate`), e endpoint global
+    `GET /api/v1/admin/audit-events` (`AdminAuditController`,
+    `@RequirePlatformAdmin`, filtros opcionais `academyId`, `targetType`,
+    `action`, paginação `1..100` com overflow guard). Atualizados
+    `AdminAcademyAuditController` (`MAX_PAGE_SIZE` e Javadoc),
+    `AcademyScopingArchitectureTest` e `AcademyScopingIntegrationTest`.
+    Code review (`0 Blocker / 0 High / 3 Medium / 5 Low`) aplicado.
+    Validado: `44/44` (`task-7329`, `BUILD SUCCESS`) —
+    `AdminAuditControllerTest` `1/1`, `AdministrativeAuditServiceTest`
+    `5/5`, `SecurityAuditIntegrationTest` `1/1`, `AdminUserServiceTest`
+    `3/3`, `AdminUserControllerTest` `2/2`, `WorkoutPlanServiceTest`
+    `14/14`, `WorkoutPlanControllerTest` `9/9`,
+    `AcademyScopingArchitectureTest` `2/2`,
+    `AcademyScopingIntegrationTest` `1/1`,
+    `LoggingPrivacyArchitectureTest` `3/3` e
+    `NoSecretsInRepositoryTest` `3/3`.)*
 
 ## 15. Experiência e interface (UX)
 
--   [ ] UX-01 (P0) Criar identidade visual simples e consistente.
--   [ ] UX-02 (P0) Criar layouts separados por perfil.
--   [ ] UX-03 (P0) Criar navegação clara.
--   [ ] UX-04 (P0) Criar formulários com validação e mensagens úteis.
--   [ ] UX-05 (P0) Implementar estados de carregamento, erro e vazio.
--   [ ] UX-06 (P0) Garantir responsividade.
+-   [x] UX-01 (P0) Criar identidade visual simples e consistente.
+    *(Concluído em 2026-12-24 — paleta **Slate + Emerald**
+    (`#047857` / `emerald-700`, hover `#065f46` / `emerald-800`,
+    contraste WCAG AA/AAA verificado: `5.48:1`, `7.68:1`, `7.29:1`),
+    tokens semânticos Tailwind v4 (`@theme`) em `frontend/src/index.css`,
+    `frontend/public/favicon.svg`, `theme-color` em
+    `frontend/index.html`, componente `BrandLogo` (SVG decorativo
+    `aria-hidden` idêntico ao favicon), primitives reutilizáveis
+    `Button`/`buttonClasses` (com anel `focus-visible` sólido WCAG
+    1.4.11 e `min-h-11` mobile-first) e `Badge` em
+    `frontend/src/components/ui/`, aplicados em `LoginPage`,
+    `AccessDeniedPage`, `RoleWorkspacePage` (badge único em `Perfil`),
+    `SessionLoadingScreen` e `StudentBottomNav`, além do guia
+    `docs/IDENTIDADE_VISUAL.md`. Code review (`0 Blocker / 0 High /
+    3 Medium / 5 Low`) aplicado. Validado: `typecheck` OK, suíte
+    completa pré-fix `20/21` arquivos (`132/134`), pós-fix `4/4`
+    arquivos / `40/40` testes (`App.test.tsx` `29/29`,
+    `StudentBottomNav.test.tsx` `5/5`, `ui.test.tsx` `4/4`,
+    `BrandLogo.test.tsx` `2/2`) e `build` OK (`405ms`, `task-7402`).)*
+-   [x] UX-02 (P0) Criar layouts separados por perfil. *(Concluído em
+    2026-12-24 — criados 3 layouts dedicados em
+    `frontend/src/components/layouts/` conectados por rotas aninhadas
+    `<Outlet />` em `App.tsx`: `AdminLayout` (`data-layout="admin"`,
+    cabeçalho escuro `bg-ink` com `BrandLogo inverse`, borda
+    `border-white/50`, estritamente global sem seletor de academia nem
+    dados privados per `ADR-0001`), `ProfessionalLayout`
+    (`data-layout="professional"`, destaque `emerald`, barra lateral e
+    seletor multi-academia responsivo com `focus-visible` sólido) e
+    `StudentLayout` (`data-layout="student"`, wrapper mobile-first leve
+    sem duplicar cabeçalhos/`StudentBottomNav` existentes nas 9 páginas
+    `/aluno/**`). Criadas `AdminWorkspacePage` e
+    `ProfessionalWorkspacePage` e removido o arquivo órfão
+    `RoleWorkspacePage.tsx`. Code review (`0 Blocker / 0 High /
+    4 Medium / 5 Low`) aplicado (`sr-only` em placeholders estáticos,
+    WCAG 1.4.11, truncamento/`min-w-0` em strings longas, remoção de
+    `RoleWorkspacePage.tsx` e cobertura extra em `layouts.test.tsx`).
+    Validado: `typecheck` OK, `3/3` arquivos / `35/35` testes
+    (`layouts.test.tsx` `4/4`, `App.test.tsx` `29/29`,
+    `BrandLogo.test.tsx` `2/2`) e `build` OK (`615ms`, `task-7456`).)*
+-   [x] UX-03 (P0) Criar navegação clara. *(Concluído em 2026-12-24 —
+    criada fonte única `frontend/src/student/navigation.ts`
+    (`STUDENT_NAV_ITEMS` e `STUDENT_MOBILE_NAV_ITEMS`, reusando
+    `STUDENT_SESSION_BASE` de `authorization.ts`), barra desktop
+    persistente `StudentDesktopNav` (`hidden sm:block`, 7 links reais
+    no `StudentLayout` com `scroll-px-2`, `min-h-11 md:min-h-9` e
+    `focus-visible` sólido WCAG 1.4.11), `StudentBottomNav` refatorada
+    para consumir a mesma definição (`grid-flow-col auto-cols-fr`,
+    switch exaustivo `MobileStudentNavKey`, `min-w-0`/`max-w-full`,
+    `font-medium`/`font-semibold` exclusivos), realce de `Ficha` em
+    `/aluno/ficha/treinos/*` e `Histórico` em `/aluno/sessoes/*`, e
+    componente acessível `Breadcrumbs` (`src/components/ui/Breadcrumbs.tsx`).
+    Consolidação do `<header>`/`StudentBottomNav` no `StudentLayout` e
+    adoção de `Breadcrumbs` nas subpáginas ficam registradas como
+    follow-up em `UX-06`/`UX-07`. Code review (`2 Blocker / 1 High /
+    5 Medium / 4 Low`) aplicado nos pontos do escopo. Validado:
+    `typecheck` OK, `5/5` arquivos / `42/42` testes (`App.test.tsx`
+    `29/29`, `StudentBottomNav.test.tsx` `5/5`, `layouts.test.tsx`
+    `4/4`, `StudentDesktopNav.test.tsx` `2/2`, `Breadcrumbs.test.tsx`
+    `2/2`) e `build` OK (`588ms`, `task-7518`).)*
+-   [x] UX-04 (P0) Criar formulários com validação e mensagens úteis.
+    *(Concluído em 2026-12-24 — tipado `errors?: ProblemDetailFieldError[]`
+    em `ProblemDetail` (`frontend/src/auth/types.ts`, alinhado ao
+    `GlobalExceptionHandler` RFC 9457), criados helpers em
+    `frontend/src/components/ui/formValidation.ts` (`extractFieldErrors`
+    com `Object.create(null)`/`Object.hasOwn`, `isValidEmail` até `254`
+    chars e `buildDescribedBy`), primitives `FormField`/`inputClasses`
+    (borda `border-ink-subtle` `4.76:1`, `focus-visible` sólido WCAG
+    1.4.11, `forced-colors`, `disabled:cursor-not-allowed`, `hint`
+    persistente junto do erro, trim de strings em branco e
+    `announceError`) e `FormAlert` (`<div>` com `role="alert"`/
+    `role="status"`). Aplicado em `LoginPage.tsx` (validação individual
+    e limite `254` chars, separação de erros conhecidos vs globais em
+    `400 ProblemDetail.errors[]`, foco no primeiro campo inválido via
+    `pendingFocusRef` + `useEffect` após reabilitar inputs, limpeza ao
+    digitar e `aria-describedby` sem redundância). Atualizado
+    `docs/IDENTIDADE_VISUAL.md` (`--color-ink-subtle` em controles de
+    formulário). Code review (`0 Blocker / 2 High / 4 Medium / 6 Low`)
+    aplicado integralmente. Validado: `typecheck` OK, `App.test.tsx`
+    `29/29` e `forms.test.tsx` `4/4` (`task-7577`), `LoginPage.test.tsx`
+    `3/3` e `build` OK (`529ms`, `task-7582`).)*
+-   [x] UX-05 (P0) Implementar estados de carregamento, erro e vazio.
+    *(Concluído em 2026-12-24 — criados primitives reutilizáveis em
+    `frontend/src/components/ui/` alinhados aos tokens `@theme` de
+    `UX-01`: `LoadingState` (`card`/`compact`, `role="status"`,
+    `aria-live="polite"`, spinner `aria-hidden` com
+    `motion-reduce:animate-none`), `ErrorState` (`card`/`compact`,
+    `role="alert"`, `title`/`onRetry`/`retryLabel`/`retryAriaLabel`
+    opcionais, botão `min-h-11` mobile-first, borda sólida
+    `border-danger` WCAG 1.4.11 e `focus-visible:ring-danger` sólido) e
+    `EmptyState` (`card`/`compact`, `title`/`description`/`icon`/`action`
+    opcionais e `headingLevel` `'h2' | 'h3'`, borda
+    `border-border-strong`). Aplicados em `SessionLoadingScreen`,
+    `StudentHomePage` (removido `SectionError`, migrados loading inicial,
+    erro por seção com `retryAriaLabel` contextual, `"Atualizando..."`
+    com `text-ink-subtle` e 2 estados vazios) e
+    `StudentWorkoutPlanPage` (loading, erro com retry e estados vazios
+    de ficha e de divisões). Code review (`1 High / 3 Medium / 4 Low`)
+    aplicado e coberto por `states.test.tsx` e
+    `SessionLoadingScreen.test.tsx`. Validado: `typecheck` OK, `5/5`
+    arquivos / `49/49` testes (`StudentWorkoutPlanPage.test.tsx` `5/5`,
+    `App.test.tsx` `29/29`, `StudentHomePage.test.tsx` `6/6`,
+    `states.test.tsx` `8/8`, `SessionLoadingScreen.test.tsx` `1/1`) e
+    `npm run build` OK (`598ms`).)*
+-   [x] UX-06 (P0) Garantir responsividade. *(Concluído em 2026-12-24 —
+    consolidado `StudentBottomNav` dentro de `StudentLayout` (follow-up
+    de `UX-03`, removendo a montagem duplicada nas 9 páginas
+    `Student*Page.tsx` e mantendo
+    `pb-[calc(5.5rem+env(safe-area-inset-bottom))]` em todas), aplicado
+    `overflow-x-clip` no wrapper raiz dos 3 layouts (`AdminLayout`,
+    `ProfessionalLayout`, `StudentLayout`) sem afetar
+    `position: fixed`/`sticky`, ajustado seletor multi-academia em
+    `ProfessionalLayout` (empilhado no mobile e `sm:max-w-64`),
+    aplicado `p-6 sm:p-8` nos cards de `LoginPage` e `AccessDeniedPage`,
+    trocado `h-11` fixo por `min-h-11 min-w-0 px-0.5 py-1` nas células
+    do calendário de `StudentFrequencyPage` e adicionado
+    `max-w-full overflow-hidden` ao `<svg>` de `AssessmentTrendChart`.
+    Code review (`0 Blocker / 0 High / 1 Medium / 5 Low`) aplicado e
+    coberto por `frontend/src/components/layouts/responsiveness.test.tsx`.
+    Validado: `typecheck` OK, `4/4` arquivos / `19/19` testes pós-review
+    (`responsiveness.test.tsx` `5/5`, `layouts.test.tsx` `4/4`,
+    `StudentFrequencyPage.test.tsx` `5/5`,
+    `StudentAssessmentsPage.test.tsx` `5/5`) + `App.test.tsx` `29/29`,
+    `LoginPage.test.tsx` `3/3` e `StudentBottomNav.test.tsx` `5/5` na
+    execução anterior, e `npm run build` OK (`531ms`).)*
 -   [ ] UX-07 (P1) Melhorar acessibilidade e navegação por teclado.
 
 ## 16. Testes e qualidade (QUA)

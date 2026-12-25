@@ -1,20 +1,24 @@
 package com.fitmanager.audit;
 
 import com.fitmanager.common.exception.BadRequestException;
+import jakarta.persistence.criteria.Predicate;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Registra ações administrativas na mesma transação do caso de uso que as executou: se o registro
- * falhar, a ação é revertida.
+ * Registra ações administrativas, alterações relevantes em fichas e mudanças em contas/permissões na
+ * mesma transação do caso de uso que as executou: se o registro falhar, a ação é revertida.
  */
 @Service
 public class AdministrativeAuditService {
@@ -55,9 +59,72 @@ public class AdministrativeAuditService {
         record(actorUserId, origin, academyId, action, AuditTargetType.MEMBERSHIP, membershipId);
     }
 
+    /** Registra alterações relevantes no ciclo de vida de uma Ficha de Treino (SEG-10). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordWorkoutPlanAction(
+            UUID actorUserId,
+            UUID academyId,
+            UUID workoutPlanId,
+            AdministrativeAction action) {
+        record(
+                actorUserId,
+                AuditOrigin.ACADEMY_SCOPE,
+                academyId,
+                action,
+                AuditTargetType.WORKOUT_PLAN,
+                workoutPlanId);
+    }
+
+    /** Registra desativação ou reativação global de conta de usuário (SEG-10). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordUserAccountAction(
+            UUID actorUserId, UUID targetUserId, AdministrativeAction action) {
+        record(
+                actorUserId,
+                AuditOrigin.PLATFORM_ADMIN,
+                null,
+                action,
+                AuditTargetType.USER,
+                targetUserId);
+    }
+
     @Transactional(readOnly = true)
     public AdministrativeAuditEventPageResponse listByAcademy(UUID academyId, int page, int size) {
         Objects.requireNonNull(academyId, "academyId não pode ser nulo.");
+        validatePagination(page, size);
+        Page<AdministrativeAuditEvent> result =
+                repository.findByAcademyId(academyId, PageRequest.of(page, size, NEWEST_FIRST));
+        return toPageResponse(result);
+    }
+
+    @Transactional(readOnly = true)
+    public AdministrativeAuditEventPageResponse search(
+            UUID academyId,
+            AuditTargetType targetType,
+            AdministrativeAction action,
+            int page,
+            int size) {
+        validatePagination(page, size);
+        Specification<AdministrativeAuditEvent> spec =
+                (root, query, cb) -> {
+                    List<Predicate> predicates = new ArrayList<>();
+                    if (academyId != null) {
+                        predicates.add(cb.equal(root.get("academyId"), academyId));
+                    }
+                    if (targetType != null) {
+                        predicates.add(cb.equal(root.get("targetType"), targetType));
+                    }
+                    if (action != null) {
+                        predicates.add(cb.equal(root.get("action"), action));
+                    }
+                    return cb.and(predicates.toArray(Predicate[]::new));
+                };
+        Page<AdministrativeAuditEvent> result =
+                repository.findAll(spec, PageRequest.of(page, size, NEWEST_FIRST));
+        return toPageResponse(result);
+    }
+
+    private static void validatePagination(int page, int size) {
         if (page < 0) {
             throw new BadRequestException("A página deve ser maior ou igual a zero.");
         }
@@ -65,8 +132,13 @@ public class AdministrativeAuditService {
             throw new BadRequestException(
                     "O tamanho da página deve estar entre 1 e " + MAX_PAGE_SIZE + ".");
         }
-        Page<AdministrativeAuditEvent> result =
-                repository.findByAcademyId(academyId, PageRequest.of(page, size, NEWEST_FIRST));
+        if ((long) page * size > Integer.MAX_VALUE) {
+            throw new BadRequestException("Deslocamento da paginação excede o limite suportado.");
+        }
+    }
+
+    private static AdministrativeAuditEventPageResponse toPageResponse(
+            Page<AdministrativeAuditEvent> result) {
         return new AdministrativeAuditEventPageResponse(
                 result.getContent().stream().map(AdministrativeAuditEventResponse::from).toList(),
                 result.getNumber(),

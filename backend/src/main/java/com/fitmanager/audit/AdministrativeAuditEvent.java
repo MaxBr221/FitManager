@@ -12,8 +12,9 @@ import java.util.UUID;
 import org.hibernate.annotations.Immutable;
 
 /**
- * Registro append-only de uma ação administrativa: guarda apenas identificadores e enums, sem dados
- * pessoais (ADR-0001 §4).
+ * Registro append-only de auditoria para ações administrativas, alterações relevantes em fichas e
+ * mudanças em contas/permissões: guarda apenas identificadores e enums, sem dados pessoais
+ * (ADR-0001 §4, SEG-10).
  */
 @Entity
 @Immutable
@@ -34,7 +35,7 @@ public class AdministrativeAuditEvent {
     @Column(name = "origin", nullable = false, updatable = false, length = 32)
     private AuditOrigin origin;
 
-    @Column(name = "academy_id", nullable = false, updatable = false)
+    @Column(name = "academy_id", nullable = true, updatable = false)
     private UUID academyId;
 
     @Enumerated(EnumType.STRING)
@@ -77,15 +78,82 @@ public class AdministrativeAuditEvent {
             AuditTargetType targetType,
             UUID targetId,
             Instant occurredAt) {
+        Objects.requireNonNull(origin, "origin não pode ser nulo.");
+        Objects.requireNonNull(action, "action não pode ser nulo.");
+        Objects.requireNonNull(targetType, "targetType não pode ser nulo.");
+        if (targetType == AuditTargetType.USER && academyId != null) {
+            throw new IllegalArgumentException(
+                    "Eventos de auditoria de USER não devem possuir academyId.");
+        }
+        if (targetType != AuditTargetType.USER && academyId == null) {
+            throw new IllegalArgumentException(
+                    "academyId é obrigatório para eventos de auditoria do tipo " + targetType + ".");
+        }
+        validateActionAndOrigin(targetType, action, origin);
         return new AdministrativeAuditEvent(
                 UUID.randomUUID(),
                 Objects.requireNonNull(occurredAt, "occurredAt não pode ser nulo."),
                 Objects.requireNonNull(actorUserId, "actorUserId não pode ser nulo."),
-                Objects.requireNonNull(origin, "origin não pode ser nulo."),
-                Objects.requireNonNull(academyId, "academyId não pode ser nulo."),
-                Objects.requireNonNull(action, "action não pode ser nulo."),
-                Objects.requireNonNull(targetType, "targetType não pode ser nulo."),
+                origin,
+                academyId,
+                action,
+                targetType,
                 Objects.requireNonNull(targetId, "targetId não pode ser nulo."));
+    }
+
+    private static void validateActionAndOrigin(
+            AuditTargetType targetType, AdministrativeAction action, AuditOrigin origin) {
+        boolean valid =
+                switch (targetType) {
+                    case ACADEMY ->
+                            origin == AuditOrigin.PLATFORM_ADMIN
+                                    && switch (action) {
+                                        case ACADEMY_CREATED,
+                                                ACADEMY_UPDATED,
+                                                ACADEMY_DEACTIVATED,
+                                                ACADEMY_REACTIVATED ->
+                                                true;
+                                        default -> false;
+                                    };
+                    case MEMBERSHIP ->
+                            switch (action) {
+                                case PROFESSIONAL_LINKED,
+                                        STUDENT_LINKED,
+                                        PROFESSIONAL_UPDATED,
+                                        PROFESSIONAL_INVITE_REISSUED,
+                                        PROFESSIONAL_DEACTIVATED,
+                                        PROFESSIONAL_REACTIVATED,
+                                        STUDENT_DEACTIVATED,
+                                        STUDENT_REACTIVATED ->
+                                        true;
+                                default -> false;
+                            };
+                    case WORKOUT_PLAN ->
+                            origin == AuditOrigin.ACADEMY_SCOPE
+                                    && switch (action) {
+                                        case WORKOUT_PLAN_CREATED,
+                                                WORKOUT_PLAN_UPDATED,
+                                                WORKOUT_PLAN_RELEASED,
+                                                WORKOUT_PLAN_ARCHIVED,
+                                                WORKOUT_PLAN_DUPLICATED ->
+                                                true;
+                                        default -> false;
+                                    };
+                    case USER ->
+                            origin == AuditOrigin.PLATFORM_ADMIN
+                                    && (action == AdministrativeAction.USER_DEACTIVATED
+                                            || action == AdministrativeAction.USER_REACTIVATED);
+                };
+        if (!valid) {
+            throw new IllegalArgumentException(
+                    "Combinação inválida de auditoria: targetType="
+                            + targetType
+                            + ", action="
+                            + action
+                            + ", origin="
+                            + origin
+                            + ".");
+        }
     }
 
     public UUID getId() {

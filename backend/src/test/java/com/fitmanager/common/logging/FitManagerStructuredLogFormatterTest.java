@@ -137,4 +137,118 @@ class FitManagerStructuredLogFormatterTest {
                 .doesNotContain("raw-exc-jwt")
                 .doesNotContain("eyJhbGciOiJIUzI1NiJ9");
     }
+
+    @Test
+    void masksCamelCaseSecretsRawJwtAndPiiFieldsAndBlocksPiiMdcKeys() throws Exception {
+        FitManagerStructuredLogFormatter formatter =
+                new FitManagerStructuredLogFormatter(
+                        new MockEnvironment()
+                                .withProperty("spring.application.name", "fitmanager-backend"));
+
+        String rawJwt =
+                "eyJhbGciOiJIUzI1NiJ9"
+                        + ".eyJzdWIiOiIxMjM0NTY3ODkwIn0"
+                        + ".SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
+        LoggingEvent event =
+                createEvent(
+                        Level.WARN,
+                        "Troca currentPassword=OldPass!1 newPassword=NewPass!2 passwordHash=$2b$10$hashvalue "
+                                + "rawToken=rt-999 activationToken=at-888 resetToken=rst-777 tokenHash=th-666 "
+                                + "phone=\"+55 11 99999-8888\" telefone=11988887777 address=\"Rua A, 123\" "
+                                + "observations=\"Lesao lombar\" raw="
+                                + rawJwt,
+                        null,
+                        Map.of(
+                                "requestId", "req-99",
+                                "email", "privado@fit.com",
+                                "phone", "+55 11 99999-0000",
+                                "address", "Av. Paulista, 1000",
+                                "observations", "Dor no ombro"));
+        event.addKeyValuePair(new KeyValuePair("userEmail", "outro@fit.com"));
+        event.addKeyValuePair(new KeyValuePair("contactPhone", "11977776666"));
+
+        String jsonOutput = formatter.format(event);
+        JsonNode root = objectMapper.readTree(jsonOutput);
+
+        assertThat(root.has("email")).isFalse();
+        assertThat(root.has("phone")).isFalse();
+        assertThat(root.has("address")).isFalse();
+        assertThat(root.has("observations")).isFalse();
+        assertThat(root.has("userEmail")).isFalse();
+        assertThat(root.has("contactPhone")).isFalse();
+
+        String maskedMessage = root.path("message").asText();
+        assertThat(maskedMessage)
+                .doesNotContain("OldPass!1")
+                .doesNotContain("NewPass!2")
+                .doesNotContain("$2b$10$hashvalue")
+                .doesNotContain("rt-999")
+                .doesNotContain("at-888")
+                .doesNotContain("rst-777")
+                .doesNotContain("th-666")
+                .doesNotContain("99999-8888")
+                .doesNotContain("11988887777")
+                .doesNotContain("Rua A, 123")
+                .doesNotContain("Lesao lombar")
+                .doesNotContain("eyJhbGciOiJIUzI1NiJ9")
+                .contains("currentPassword=[REDACTED]")
+                .contains("newPassword=[REDACTED]")
+                .contains("passwordHash=[REDACTED]")
+                .contains("rawToken=[REDACTED]")
+                .contains("activationToken=[REDACTED]")
+                .contains("resetToken=[REDACTED]")
+                .contains("tokenHash=[REDACTED]")
+                .contains("phone=[REDACTED]")
+                .contains("telefone=[REDACTED]")
+                .contains("address=[REDACTED]")
+                .contains("observations=[REDACTED]");
+    }
+
+    @Test
+    void masksSnakeKebabVariantsEscapedJsonAndPreservesDiagnosticIpAddress() throws Exception {
+        FitManagerStructuredLogFormatter formatter =
+                new FitManagerStructuredLogFormatter(
+                        new MockEnvironment()
+                                .withProperty("spring.application.name", "fitmanager-backend"));
+
+        LoggingEvent event =
+                createEvent(
+                        Level.INFO,
+                        "current_password=Cp1 current-password=Cp2 password_hash=$2b$10$abc "
+                                + "raw_token=Rt1 activation_token=At1 reset_token=Rst1 token_hash=Th1 "
+                                + "celular=11966665555 endereco=\"Rua B, 45\" observacao=\"Joelho\" "
+                                + "observacoes=\"Ombro\" userPhone=11955554444 "
+                                + "{\"observations\":\"Relatou \\\"dor\\\" lombar\"}",
+                        null,
+                        Map.of(
+                                "requestId", "req-100",
+                                "ipAddress", "203.0.113.10",
+                                "observacoes", "Texto sensivel",
+                                "endereço", "Av. Brasil, 500"));
+
+        String jsonOutput = formatter.format(event);
+        JsonNode root = objectMapper.readTree(jsonOutput);
+
+        assertThat(root.path("ipAddress").asText()).isEqualTo("203.0.113.10");
+        assertThat(root.has("observacoes")).isFalse();
+        assertThat(root.has("endereço")).isFalse();
+
+        String maskedMessage = root.path("message").asText();
+        assertThat(maskedMessage)
+                .doesNotContain("Cp1")
+                .doesNotContain("Cp2")
+                .doesNotContain("$2b$10$abc")
+                .doesNotContain("Rt1")
+                .doesNotContain("At1")
+                .doesNotContain("Rst1")
+                .doesNotContain("Th1")
+                .doesNotContain("11966665555")
+                .doesNotContain("Rua B, 45")
+                .doesNotContain("Joelho")
+                .doesNotContain("Ombro")
+                .doesNotContain("11955554444")
+                .doesNotContain("Relatou")
+                .doesNotContain("lombar")
+                .contains("\"observations\":\"[REDACTED]\"");
+    }
 }

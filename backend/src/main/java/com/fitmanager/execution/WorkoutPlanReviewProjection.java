@@ -15,4 +15,16 @@ public record WorkoutPlanReviewProjection(
         LocalDate endsOn,
         Instant releasedAt,
         long completedSessionsCount,
-        Instant lastSessionStartedAt) {}
+        Instant lastSessionStartedAt) {
+
+    @Override
+    public String toString() {
+        return "WorkoutPlanReviewProjection[workoutPlanId="
+                + workoutPlanId
+                + ", studentId="
+                + studentId
+                + ", completedSessionsCount="
+                + completedSessionsCount
+                + "]";
+    }
+}

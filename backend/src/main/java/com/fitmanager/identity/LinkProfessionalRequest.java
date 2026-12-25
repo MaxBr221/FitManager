@@ -30,4 +30,9 @@ public record LinkProfessionalRequest(
     public ProvisionAcademyAccessCommand toCommand() {
         return new ProvisionAcademyAccessCommand(name, email, MembershipRole.PROFESSIONAL);
     }
+
+    @Override
+    public String toString() {
+        return "LinkProfessionalRequest[redacted]";
+    }
 }

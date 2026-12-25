@@ -84,13 +84,20 @@ describe('StudentBottomNav', () => {
     );
   });
 
-  it('keeps touch targets at least 44px tall and leaves no tab active on session detail route', () => {
+  it('keeps touch targets at least 44px tall and marks Histórico active on session detail route', () => {
     renderAt('/aluno/sessoes/ses-1');
 
+    expect(screen.getByRole('link', { name: 'Histórico' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    for (const label of ['Início', 'Ficha', 'Frequência']) {
+      expect(screen.getByRole('link', { name: label })).not.toHaveAttribute(
+        'aria-current',
+      );
+    }
     for (const label of ['Início', 'Ficha', 'Histórico', 'Frequência']) {
-      const link = screen.getByRole('link', { name: label });
-      expect(link).not.toHaveAttribute('aria-current');
-      expect(link).toHaveClass('min-h-14');
+      expect(screen.getByRole('link', { name: label })).toHaveClass('min-h-14');
     }
   });
 });

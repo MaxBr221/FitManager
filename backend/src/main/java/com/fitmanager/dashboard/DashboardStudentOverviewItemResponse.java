@@ -21,4 +21,19 @@ public record DashboardStudentOverviewItemResponse(
         Objects.requireNonNull(email, "email não pode ser nulo.");
         Objects.requireNonNull(userStatus, "userStatus não pode ser nulo.");
     }
+
+    @Override
+    public String toString() {
+        return "DashboardStudentOverviewItemResponse[studentId="
+                + studentId
+                + ", active="
+                + active
+                + ", userStatus="
+                + userStatus
+                + ", draftPlansCount="
+                + draftPlansCount
+                + ", archivedPlansCount="
+                + archivedPlansCount
+                + "]";
+    }
 }

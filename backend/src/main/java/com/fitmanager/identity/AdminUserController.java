@@ -185,6 +185,7 @@ public class AdminUserController {
             @PathVariable UUID userId) {
         AuthenticatedUser principal =
                 SecurityAuthorizationService.requireAuthenticatedPrincipal(authenticatedUser);
-        return adminUserService.reactivate(principal.isPlatformAdmin(), userId);
+        return adminUserService.reactivate(
+                principal.isPlatformAdmin(), principal.getUserId(), userId);
     }
 }

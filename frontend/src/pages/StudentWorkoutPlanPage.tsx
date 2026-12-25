@@ -8,7 +8,10 @@ import {
   ROUTES,
 } from '../auth/authorization.ts';
 import { StartSessionAlert } from '../components/StartSessionAlert.tsx';
-import { StudentBottomNav } from '../components/StudentBottomNav.tsx';
+import { buttonClasses } from '../components/ui/Button.tsx';
+import { EmptyState } from '../components/ui/EmptyState.tsx';
+import { ErrorState } from '../components/ui/ErrorState.tsx';
+import { LoadingState } from '../components/ui/LoadingState.tsx';
 import {
   fetchCurrentWorkoutPlan,
   fetchCurrentWorkoutPlanDays,
@@ -207,46 +210,26 @@ export function StudentWorkoutPlanPage() {
         )}
 
         {isLoading && !currentView && (
-          <div
-            role="status"
-            className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600 shadow-sm"
-          >
-            Carregando sua ficha de treino...
-          </div>
+          <LoadingState message="Carregando sua ficha de treino..." />
         )}
 
         {currentView?.error && (
-          <div
-            role="alert"
-            className="flex flex-col items-start gap-2 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <span>{currentView.error}</span>
-            <button
-              type="button"
-              onClick={handleRetry}
-              className="min-h-11 shrink-0 rounded-lg border border-red-300 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100 focus:ring-2 focus:ring-red-400/40 focus:outline-none sm:min-h-0 sm:px-3 sm:py-1.5"
-            >
-              Tentar novamente
-            </button>
-          </div>
+          <ErrorState message={currentView.error} onRetry={handleRetry} />
         )}
 
         {currentView && !currentView.error && !plan && (
-          <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center shadow-sm">
-            <h2 className="text-lg font-semibold text-slate-900">
-              Nenhuma ficha liberada vigente
-            </h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Assim que seu profissional liberar uma ficha de treino para você,
-              as divisões disponíveis aparecerão aqui.
-            </p>
-            <Link
-              to={ROUTES.student}
-              className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 sm:min-h-0"
-            >
-              Voltar ao painel
-            </Link>
-          </section>
+          <EmptyState
+            title="Nenhuma ficha liberada vigente"
+            description="Assim que seu profissional liberar uma ficha de treino para você, as divisões disponíveis aparecerão aqui."
+            action={
+              <Link
+                to={ROUTES.student}
+                className={buttonClasses('primary', 'md')}
+              >
+                Voltar ao painel
+              </Link>
+            }
+          />
         )}
 
         {currentView && !currentView.error && plan && (
@@ -287,9 +270,10 @@ export function StudentWorkoutPlanPage() {
               </h2>
 
               {days.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-600">
-                  Nenhuma divisão disponível nesta ficha no momento.
-                </div>
+                <EmptyState
+                  variant="compact"
+                  description="Nenhuma divisão disponível nesta ficha no momento."
+                />
               ) : (
                 <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {days.map((day) => (
@@ -345,8 +329,6 @@ export function StudentWorkoutPlanPage() {
           </>
         )}
       </main>
-
-      <StudentBottomNav />
     </div>
   );
 }

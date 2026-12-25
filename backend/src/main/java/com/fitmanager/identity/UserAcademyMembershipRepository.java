@@ -18,6 +18,16 @@ public interface UserAcademyMembershipRepository extends JpaRepository<UserAcade
 
     boolean existsByUserIdAndAcademyIdAndActiveTrue(UUID userId, UUID academyId);
 
+    @Query(
+            "SELECT COUNT(m) > 0 FROM UserAcademyMembership m"
+                    + " WHERE m.user.id = :userId"
+                    + " AND m.academy.id = :academyId"
+                    + " AND m.active = TRUE"
+                    + " AND m.user.status = com.fitmanager.identity.UserStatus.ACTIVE"
+                    + " AND m.academy.active = TRUE")
+    boolean existsEligibleActiveMember(
+            @Param("userId") UUID userId, @Param("academyId") UUID academyId);
+
     boolean existsByUserIdAndAcademyIdNot(UUID userId, UUID academyId);
 
     @Query(

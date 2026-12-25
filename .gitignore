@@ -9,6 +9,20 @@
 *.p12
 *.jks
 *.keystore
+id_rsa
+id_ed25519
+credentials.json
+service-account*.json
+application-local.yml
+application-local.yaml
+application-local.properties
+application-secrets.yml
+application-secrets.yaml
+application-secrets.properties
+secret.yml
+secret.yaml
+secrets.yml
+secrets.yaml
 
 # Logs
 logs/

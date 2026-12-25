@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from './App.tsx';
@@ -648,45 +648,308 @@ describe('App protected routing and authentication', () => {
     });
 
     const { user } = renderAt(['/aluno']);
+    const mobileNav = () =>
+      screen.getByRole('navigation', { name: /navegação da área do aluno/i });
     const nav = await screen.findByRole('navigation', {
       name: /navegação da área do aluno/i,
     });
     expect(nav).toHaveClass('sm:hidden');
+    expect(
+      screen.getByRole('navigation', { name: /menu da área do aluno/i }),
+    ).toHaveClass('hidden', 'sm:block');
 
-    await user.click(screen.getByRole('link', { name: 'Ficha' }));
+    await user.click(within(mobileNav()).getByRole('link', { name: 'Ficha' }));
     expect(
       await screen.findByRole('heading', { name: /ficha atual e treinos/i }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ficha' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    expect(
+      within(mobileNav()).getByRole('link', { name: 'Ficha' }),
+    ).toHaveAttribute('aria-current', 'page');
 
-    await user.click(screen.getByRole('link', { name: 'Histórico' }));
+    await user.click(
+      within(mobileNav()).getByRole('link', { name: 'Histórico' }),
+    );
     expect(
       await screen.findByRole('heading', { name: /histórico de treinos/i }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Histórico' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    expect(
+      within(mobileNav()).getByRole('link', { name: 'Histórico' }),
+    ).toHaveAttribute('aria-current', 'page');
 
-    await user.click(screen.getByRole('link', { name: 'Frequência' }));
+    await user.click(
+      within(mobileNav()).getByRole('link', { name: 'Frequência' }),
+    );
     expect(
       await screen.findByRole('heading', { name: /calendário e frequência/i }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Frequência' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    expect(
+      within(mobileNav()).getByRole('link', { name: 'Frequência' }),
+    ).toHaveAttribute('aria-current', 'page');
 
-    await user.click(screen.getByRole('link', { name: 'Início' }));
+    await user.click(within(mobileNav()).getByRole('link', { name: 'Início' }));
     expect(
       await screen.findByRole('heading', { name: /olá, ana/i }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Início' })).toHaveAttribute(
-      'aria-current',
-      'page',
+    expect(
+      within(mobileNav()).getByRole('link', { name: 'Início' }),
+    ).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('navigates from /aluno to /aluno/avaliacoes and blocks professional role', async () => {
+    setAccessToken('student-jwt');
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(studentUser), { status: 200 }),
+        );
+      }
+      if (url.includes('/assessments/comparison')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              baseAssessmentId: null,
+              baseAssessedOn: null,
+              targetAssessmentId: null,
+              targetAssessedOn: null,
+              totalAssessments: 0,
+              weightKg: null,
+              heightCm: null,
+              bodyFatPercent: null,
+              measurements: {
+                neckCm: null,
+                chestCm: null,
+                waistCm: null,
+                abdomenCm: null,
+                hipCm: null,
+                rightArmCm: null,
+                leftArmCm: null,
+                rightThighCm: null,
+                leftThighCm: null,
+                rightCalfCm: null,
+                leftCalfCm: null,
+              },
+              series: [],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      if (url.includes('/students/me/assessments')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              items: [],
+              page: 0,
+              size: 10,
+              totalElements: 0,
+              totalPages: 0,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(
+        mockStudentDashboardResponse(input, 'Ana Aluna') ??
+          new Response(null, { status: 404 }),
+      );
+    });
+
+    const { user } = renderAt(['/aluno']);
+    await user.click(
+      await screen.findByRole('link', { name: /ver avaliações físicas/i }),
     );
+    expect(
+      await screen.findByRole('heading', { name: /avaliações físicas/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('redirects professional to /acesso-negado when accessing /aluno/avaliacoes', async () => {
+    setAccessToken('pro-jwt');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(proMultiUser), { status: 200 }),
+    );
+
+    renderAt(['/aluno/avaliacoes']);
+
+    expect(
+      await screen.findByRole('heading', { name: /acesso negado/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('navigates from /aluno to /aluno/notificacoes and blocks professional role', async () => {
+    setAccessToken('student-jwt');
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(studentUser), { status: 200 }),
+        );
+      }
+      if (url.endsWith('/notifications/unread-count')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ unreadCount: 2 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.includes('/api/v1/notifications?')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              items: [],
+              page: 0,
+              size: 10,
+              totalElements: 0,
+              totalPages: 0,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(
+        mockStudentDashboardResponse(input, 'Ana Aluna') ??
+          new Response(null, { status: 404 }),
+      );
+    });
+
+    const { user } = renderAt(['/aluno']);
+    const notifLink = await screen.findByRole('link', {
+      name: /notificações \(2 não lidas\)/i,
+    });
+    expect(notifLink).toHaveTextContent('2');
+    await user.click(notifLink);
+    expect(
+      await screen.findByRole('heading', { name: /notificações/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('degrades unread badge gracefully on non-401 failure and redirects on 401', async () => {
+    setAccessToken('student-jwt');
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(studentUser), { status: 200 }),
+        );
+      }
+      if (url.endsWith('/notifications/unread-count')) {
+        return Promise.resolve(new Response(null, { status: 500 }));
+      }
+      return Promise.resolve(
+        mockStudentDashboardResponse(input, 'Ana Aluna') ??
+          new Response(null, { status: 404 }),
+      );
+    });
+
+    const firstRender = renderAt(['/aluno']);
+    const header = await screen.findByRole('banner');
+    const notifLink = await within(header).findByRole('link', {
+      name: 'Notificações',
+    });
+    expect(notifLink).not.toHaveTextContent(/\d/);
+    firstRender.unmount();
+
+    window.sessionStorage.clear();
+    setAccessToken('expired-jwt');
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(studentUser), { status: 200 }),
+        );
+      }
+      if (url.endsWith('/notifications/unread-count')) {
+        return Promise.resolve(new Response(null, { status: 401 }));
+      }
+      return Promise.resolve(
+        mockStudentDashboardResponse(input, 'Ana Aluna') ??
+          new Response(null, { status: 404 }),
+      );
+    });
+
+    renderAt(['/aluno']);
+    expect(
+      await screen.findByRole('heading', { name: 'FitManager' }),
+    ).toBeInTheDocument();
+  });
+
+  it('redirects professional to /acesso-negado when accessing /aluno/notificacoes', async () => {
+    setAccessToken('pro-jwt');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(proMultiUser), { status: 200 }),
+    );
+
+    renderAt(['/aluno/notificacoes']);
+
+    expect(
+      await screen.findByRole('heading', { name: /acesso negado/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('navigates from /aluno/notificacoes to /aluno/lembretes and blocks professional', async () => {
+    setAccessToken('student-jwt');
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(studentUser), { status: 200 }),
+        );
+      }
+      if (url.endsWith('/notifications/unread-count')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ unreadCount: 0 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.includes('/api/v1/notifications?')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              items: [],
+              page: 0,
+              size: 10,
+              totalElements: 0,
+              totalPages: 0,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      if (url.endsWith('/api/v1/reminders')) {
+        return Promise.resolve(
+          new Response(JSON.stringify([]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(new Response(null, { status: 404 }));
+    });
+
+    const { user } = renderAt(['/aluno/notificacoes']);
+    const remindersLink = await screen.findByRole('link', {
+      name: /configurar lembretes/i,
+    });
+    await user.click(remindersLink);
+    expect(
+      await screen.findByRole('heading', { name: 'Lembretes' }),
+    ).toBeInTheDocument();
+  });
+
+  it('redirects professional to /acesso-negado when accessing /aluno/lembretes', async () => {
+    setAccessToken('pro-jwt');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(proMultiUser), { status: 200 }),
+    );
+
+    renderAt(['/aluno/lembretes']);
+
+    expect(
+      await screen.findByRole('heading', { name: /acesso negado/i }),
+    ).toBeInTheDocument();
   });
 });

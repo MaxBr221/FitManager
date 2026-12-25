@@ -145,6 +145,82 @@ class AdministrativeAuditServiceTest {
                                 service.listByAcademy(
                                         academyId, 0, AdministrativeAuditService.MAX_PAGE_SIZE + 1))
                 .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.search(null, null, null, Integer.MAX_VALUE, 20))
+                .isInstanceOf(BadRequestException.class);
         verifyNoInteractions(repository);
+    }
+
+    @Test
+    void recordsWorkoutPlanAndUserActionsRejectsInvalidPairingsAndSearchesGlobally() {
+        when(repository.saveAndFlush(any(AdministrativeAuditEvent.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        UUID actorId = UUID.randomUUID();
+        UUID academyId = UUID.randomUUID();
+        UUID planId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+
+        service.recordWorkoutPlanAction(
+                actorId, academyId, planId, AdministrativeAction.WORKOUT_PLAN_RELEASED);
+        service.recordUserAccountAction(actorId, userId, AdministrativeAction.USER_DEACTIVATED);
+
+        ArgumentCaptor<AdministrativeAuditEvent> captor =
+                ArgumentCaptor.forClass(AdministrativeAuditEvent.class);
+        verify(repository, times(2)).saveAndFlush(captor.capture());
+
+        AdministrativeAuditEvent planEvent = captor.getAllValues().get(0);
+        assertThat(planEvent.getOrigin()).isEqualTo(AuditOrigin.ACADEMY_SCOPE);
+        assertThat(planEvent.getAcademyId()).isEqualTo(academyId);
+        assertThat(planEvent.getTargetType()).isEqualTo(AuditTargetType.WORKOUT_PLAN);
+        assertThat(planEvent.getTargetId()).isEqualTo(planId);
+
+        AdministrativeAuditEvent userEvent = captor.getAllValues().get(1);
+        assertThat(userEvent.getOrigin()).isEqualTo(AuditOrigin.PLATFORM_ADMIN);
+        assertThat(userEvent.getAcademyId()).isNull();
+        assertThat(userEvent.getTargetType()).isEqualTo(AuditTargetType.USER);
+        assertThat(userEvent.getTargetId()).isEqualTo(userId);
+
+        assertThatThrownBy(
+                        () ->
+                                AdministrativeAuditEvent.record(
+                                        actorId,
+                                        AuditOrigin.ACADEMY_SCOPE,
+                                        null,
+                                        AdministrativeAction.USER_DEACTIVATED,
+                                        AuditTargetType.USER,
+                                        userId,
+                                        FIXED_NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(
+                        () ->
+                                AdministrativeAuditEvent.record(
+                                        actorId,
+                                        AuditOrigin.PLATFORM_ADMIN,
+                                        academyId,
+                                        AdministrativeAction.WORKOUT_PLAN_CREATED,
+                                        AuditTargetType.WORKOUT_PLAN,
+                                        planId,
+                                        FIXED_NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(
+                        () ->
+                                AdministrativeAuditEvent.record(
+                                        actorId,
+                                        AuditOrigin.ACADEMY_SCOPE,
+                                        academyId,
+                                        AdministrativeAction.USER_DEACTIVATED,
+                                        AuditTargetType.WORKOUT_PLAN,
+                                        planId,
+                                        FIXED_NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        when(repository.findAll(
+                        any(org.springframework.data.jpa.domain.Specification.class),
+                        any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(userEvent)));
+        AdministrativeAuditEventPageResponse result =
+                service.search(
+                        null, AuditTargetType.USER, AdministrativeAction.USER_DEACTIVATED, 0, 20);
+        assertThat(result.totalElements()).isEqualTo(1);
+        assertThat(result.items().getFirst().academyId()).isNull();
     }
 }

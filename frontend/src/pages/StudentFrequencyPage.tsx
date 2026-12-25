@@ -7,7 +7,6 @@ import {
   getMembershipsForRole,
   ROUTES,
 } from '../auth/authorization.ts';
-import { StudentBottomNav } from '../components/StudentBottomNav.tsx';
 import {
   fetchWorkoutFrequency,
   fetchWorkoutSessionHistory,
@@ -481,7 +480,7 @@ export function StudentFrequencyPage() {
                     return (
                       <div
                         key={cell.key}
-                        className="flex h-11 flex-col items-center justify-center rounded-lg border border-slate-100 bg-slate-50 text-xs text-slate-500"
+                        className="flex min-h-11 min-w-0 flex-col items-center justify-center rounded-lg border border-slate-100 bg-slate-50 px-0.5 py-1 text-xs text-slate-500"
                       >
                         {cell.dayNumber}
                       </div>
@@ -498,7 +497,7 @@ export function StudentFrequencyPage() {
                       to={target}
                       aria-label={ariaLabel}
                       title={ariaLabel}
-                      className="flex h-11 flex-col items-center justify-center rounded-lg border border-emerald-300 bg-emerald-50 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 focus:ring-2 focus:ring-emerald-600/30 focus:outline-none"
+                      className="flex min-h-11 min-w-0 flex-col items-center justify-center rounded-lg border border-emerald-300 bg-emerald-50 px-0.5 py-1 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 focus:ring-2 focus:ring-emerald-600/30 focus:outline-none"
                     >
                       <span>{cell.dayNumber}</span>
                       {count > 1 && (
@@ -577,8 +576,6 @@ export function StudentFrequencyPage() {
           </>
         )}
       </main>
-
-      <StudentBottomNav />
     </div>
   );
 }

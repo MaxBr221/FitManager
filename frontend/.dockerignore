@@ -5,5 +5,14 @@ coverage/
 .git/
 .env
 .env.*
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+id_rsa
+id_ed25519
+credentials.json
+service-account*.json
 *.log
 *.tsbuildinfo

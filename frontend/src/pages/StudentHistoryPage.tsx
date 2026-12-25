@@ -7,7 +7,6 @@ import {
   getMembershipsForRole,
   ROUTES,
 } from '../auth/authorization.ts';
-import { StudentBottomNav } from '../components/StudentBottomNav.tsx';
 import { fetchWorkoutSessionHistory } from '../student/api.ts';
 import {
   formatDateTime,
@@ -460,8 +459,6 @@ export function StudentHistoryPage() {
           </section>
         )}
       </main>
-
-      <StudentBottomNav />
     </div>
   );
 }

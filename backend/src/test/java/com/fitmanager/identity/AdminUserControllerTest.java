@@ -121,7 +121,7 @@ class AdminUserControllerTest {
                 .thenReturn(new AdminUserPageResponse(List.of(inactive), 0, 10, 1, 1));
         when(adminUserService.getById(true, targetId)).thenReturn(inactive);
         when(adminUserService.deactivate(true, admin.getId(), targetId)).thenReturn(inactive);
-        when(adminUserService.reactivate(true, targetId)).thenReturn(active);
+        when(adminUserService.reactivate(true, admin.getId(), targetId)).thenReturn(active);
 
         MvcResult listResult =
                 mockMvc.perform(
@@ -179,7 +179,7 @@ class AdminUserControllerTest {
         verify(adminUserService).list(true, UserStatus.INACTIVE, 0, 10);
         verify(adminUserService).getById(true, targetId);
         verify(adminUserService).deactivate(true, admin.getId(), targetId);
-        verify(adminUserService).reactivate(true, targetId);
+        verify(adminUserService).reactivate(true, admin.getId(), targetId);
     }
 
     private static Authentication adminAuth(User admin) {

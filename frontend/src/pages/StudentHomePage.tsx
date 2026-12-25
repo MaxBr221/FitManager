@@ -8,8 +8,13 @@ import {
   ROUTES,
 } from '../auth/authorization.ts';
 import { StartSessionAlert } from '../components/StartSessionAlert.tsx';
-import { StudentBottomNav } from '../components/StudentBottomNav.tsx';
-import { fetchStudentDashboardData } from '../student/api.ts';
+import { EmptyState } from '../components/ui/EmptyState.tsx';
+import { ErrorState } from '../components/ui/ErrorState.tsx';
+import { LoadingState } from '../components/ui/LoadingState.tsx';
+import {
+  fetchStudentDashboardData,
+  fetchUnreadNotificationsCount,
+} from '../student/api.ts';
 import {
   formatDateTime,
   formatExperienceLevel,
@@ -21,24 +26,6 @@ import {
 } from '../student/format.ts';
 import type { StudentDashboardData } from '../student/types.ts';
 import { useStartWorkoutSession } from '../student/useStartWorkoutSession.ts';
-
-function SectionError({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <div
-      role="alert"
-      className="flex flex-col items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between"
-    >
-      <span>{message}</span>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="min-h-11 shrink-0 rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 focus:ring-2 focus:ring-red-400/40 focus:outline-none sm:min-h-0 sm:px-2.5 sm:py-1"
-      >
-        Tentar novamente
-      </button>
-    </div>
-  );
-}
 
 /** Painel inicial responsivo da Área do Aluno (ALP-01). */
 export function StudentHomePage() {
@@ -67,6 +54,7 @@ export function StudentHomePage() {
   } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
+  const [unreadNotifications, setUnreadNotifications] = useState<number>(0);
   const startSession = useStartWorkoutSession(activeAcademyId);
 
   useEffect(() => {
@@ -106,6 +94,41 @@ export function StudentHomePage() {
           return;
         }
         setIsLoading(false);
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [accessToken, activeAcademyId, reloadKey, clearSession, navigate]);
+
+  useEffect(() => {
+    if (!accessToken || !activeAcademyId) {
+      setUnreadNotifications(0);
+      return;
+    }
+
+    const controller = new AbortController();
+    fetchUnreadNotificationsCount({
+      accessToken,
+      academyId: activeAcademyId,
+      signal: controller.signal,
+    })
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setUnreadNotifications(result.unreadCount);
+        }
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted || isAbortError(error)) {
+          return;
+        }
+        if (error instanceof ApiError && error.status === 401) {
+          clearSession();
+          navigate(ROUTES.login, { replace: true });
+          return;
+        }
+        // Best-effort: badge de notificações não deve bloquear o painel inicial.
+        setUnreadNotifications(0);
       });
 
     return () => {
@@ -184,6 +207,25 @@ export function StudentHomePage() {
               </div>
             )}
 
+            <Link
+              to={ROUTES.studentNotifications}
+              aria-label={
+                unreadNotifications > 0
+                  ? `Notificações (${unreadNotifications} ${
+                      unreadNotifications === 1 ? 'não lida' : 'não lidas'
+                    })`
+                  : 'Notificações'
+              }
+              className="inline-flex min-h-11 items-center gap-2 self-start rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:ring-2 focus:ring-slate-900/30 focus:outline-none sm:min-h-0 sm:self-auto sm:py-1.5"
+            >
+              <span>Notificações</span>
+              {unreadNotifications > 0 && (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-slate-900 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                  {unreadNotifications > 99 ? '99+' : unreadNotifications}
+                </span>
+              )}
+            </Link>
+
             <button
               type="button"
               onClick={handleLogout}
@@ -207,18 +249,15 @@ export function StudentHomePage() {
         )}
 
         {isLoading && !dashboard && (
-          <div
-            role="status"
-            className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600 shadow-sm"
-          >
-            Carregando seu painel de treinos...
-          </div>
+          <LoadingState message="Carregando seu painel de treinos..." />
         )}
 
         {dashboard?.activeSession.error && (
-          <SectionError
+          <ErrorState
+            variant="compact"
             message={dashboard.activeSession.error}
             onRetry={handleRetry}
+            retryAriaLabel="Tentar novamente carregar treino em andamento"
           />
         )}
 
@@ -268,7 +307,7 @@ export function StudentHomePage() {
                 </h2>
                 <div className="flex items-center gap-3">
                   {isLoading && (
-                    <span role="status" className="text-xs text-slate-500">
+                    <span role="status" className="text-xs text-ink-subtle">
                       Atualizando...
                     </span>
                   )}
@@ -282,9 +321,11 @@ export function StudentHomePage() {
               </div>
 
               {dashboard.frequency.error ? (
-                <SectionError
+                <ErrorState
+                  variant="compact"
                   message={dashboard.frequency.error}
                   onRetry={handleRetry}
+                  retryAriaLabel="Tentar novamente carregar frequência"
                 />
               ) : (
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
@@ -350,9 +391,11 @@ export function StudentHomePage() {
 
                 <div className="mt-4">
                   {dashboard.currentPlan.error ? (
-                    <SectionError
+                    <ErrorState
+                      variant="compact"
                       message={dashboard.currentPlan.error}
                       onRetry={handleRetry}
+                      retryAriaLabel="Tentar novamente carregar ficha atual"
                     />
                   ) : currentPlan ? (
                     <div className="space-y-3">
@@ -387,10 +430,10 @@ export function StudentHomePage() {
                       </Link>
                     </div>
                   ) : (
-                    <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-slate-600">
-                      Nenhuma ficha liberada vigente no momento. Quando seu
-                      profissional liberar seu treino, ele aparecerá aqui.
-                    </div>
+                    <EmptyState
+                      variant="compact"
+                      description="Nenhuma ficha liberada vigente no momento. Quando seu profissional liberar seu treino, ele aparecerá aqui."
+                    />
                   )}
                 </div>
               </section>
@@ -408,9 +451,11 @@ export function StudentHomePage() {
 
                 <div className="mt-4">
                   {dashboard.profile.error ? (
-                    <SectionError
+                    <ErrorState
+                      variant="compact"
                       message={dashboard.profile.error}
                       onRetry={handleRetry}
+                      retryAriaLabel="Tentar novamente carregar meu perfil"
                     />
                   ) : (
                     <dl className="space-y-3 text-sm">
@@ -435,6 +480,14 @@ export function StudentHomePage() {
                         <dd className="mt-0.5 text-slate-900">
                           {profile?.availability ?? 'Não informada'}
                         </dd>
+                      </div>
+                      <div className="border-t border-slate-100 pt-2">
+                        <Link
+                          to={ROUTES.studentAssessments}
+                          className="inline-flex min-h-11 items-center text-xs font-semibold text-slate-900 underline decoration-slate-300 underline-offset-4 transition hover:decoration-slate-900 sm:min-h-0"
+                        >
+                          Ver avaliações físicas →
+                        </Link>
                       </div>
                     </dl>
                   )}
@@ -463,15 +516,17 @@ export function StudentHomePage() {
 
               <div className="mt-4">
                 {dashboard.recentSessions.error ? (
-                  <SectionError
+                  <ErrorState
+                    variant="compact"
                     message={dashboard.recentSessions.error}
                     onRetry={handleRetry}
+                    retryAriaLabel="Tentar novamente carregar atividade recente"
                   />
                 ) : recentSessions.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-slate-600">
-                    Nenhuma sessão registrada ainda. Assim que você iniciar seu
-                    primeiro treino, seu histórico aparecerá aqui.
-                  </div>
+                  <EmptyState
+                    variant="compact"
+                    description="Nenhuma sessão registrada ainda. Assim que você iniciar seu primeiro treino, seu histórico aparecerá aqui."
+                  />
                 ) : (
                   <ul className="divide-y divide-slate-100">
                     {recentSessions.map((session) => {
@@ -597,8 +652,6 @@ export function StudentHomePage() {
           </>
         )}
       </main>
-
-      <StudentBottomNav />
     </div>
   );
 }

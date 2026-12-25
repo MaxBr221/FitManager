@@ -1,9 +1,13 @@
 package com.fitmanager.common.logging;
 
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -14,27 +18,39 @@ public final class SensitiveDataMasker {
 
     private static final String REDACTED = "[REDACTED]";
     private static final String REDACTED_CPF = "[REDACTED_CPF]";
+    private static final String REDACTED_JWT = "[REDACTED_JWT]";
 
     // Ordenado do padrão mais específico para o mais genérico para evitar redação parcial
-    // (ex.: jwt_secret= antes de jwt=).
+    // (ex.: jwt_secret= antes de jwt= e currentPassword= antes de password=).
     private static final String SENSITIVE_FIELD_NAMES =
-            "password|passwd|pwd|senha|client[_-]?secret|private[_-]?key|jwt[_-]?secret|"
-                    + "access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|"
-                    + "set[_-]?cookie|authorization|credentials?|secret|token|jwt|cookie";
+            "current[_-]?password|new[_-]?password|password[_-]?hash|password|passwd|pwd|senha|"
+                    + "client[_-]?secret|private[_-]?key|jwt[_-]?secret|"
+                    + "access[_-]?token|refresh[_-]?token|id[_-]?token|"
+                    + "raw[_-]?token|activation[_-]?token|reset[_-]?token|token[_-]?hash|"
+                    + "api[_-]?key|set[_-]?cookie|authorization|credentials?|secret|token|jwt|cookie|"
+                    + "[a-z0-9_-]*(?:phone|telefone|celular)|"
+                    + "from[_-]?address|postal[_-]?address|street[_-]?address|home[_-]?address|"
+                    + "address|endere[cç]o|observations?|observa[cç](?:[aã]o|[oõ]es)";
 
     private static final Pattern BEARER_OR_BASIC_PATTERN =
             Pattern.compile("(?i)\\b(Bearer|Basic)\\s+[A-Za-z0-9._~+/=-]+");
 
+    private static final Pattern RAW_JWT_PATTERN =
+            Pattern.compile(
+                    "eyJ[A-Za-z0-9_-]{6,}\\.eyJ[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]{6,}");
+
     private static final Pattern JSON_KEY_VALUE_PATTERN =
             Pattern.compile(
-                    "(?i)\"(" + SENSITIVE_FIELD_NAMES + ")\"\\s*:\\s*(\"[^\"]*\"|[^\\s,}\\]]+)");
+                    "(?i)\"("
+                            + SENSITIVE_FIELD_NAMES
+                            + ")\"\\s*:\\s*(\"(?:\\\\.|[^\"\\\\])*\"|[^\\s,}\\]]+)");
 
     private static final Pattern KEY_VALUE_PATTERN =
             Pattern.compile(
                     "(?i)\\b("
                             + SENSITIVE_FIELD_NAMES
                             + ")\\b(\\s*[:=]\\s*)(?!Bearer\\b|Basic\\b)"
-                            + "(\"[^\"]*\"|'[^']*'|[^\\s,;&)}\\]]+)");
+                            + "(\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|[^\\s,;&)}\\]]+)");
 
     private static final Pattern JSON_CPF_PATTERN =
             Pattern.compile("(?i)\"(cpf)\"\\s*:\\s*\"?\\d{11}\"?");
@@ -47,7 +63,13 @@ public final class SensitiveDataMasker {
             Pattern.compile("\\b\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}\\b");
 
     private static final Pattern EMAIL_PATTERN =
-            Pattern.compile("([A-Za-z0-9._%+-]+)@([A-Za-z0-9.-]+\\.[A-Za-z]{2,})");
+            Pattern.compile(
+                    "\\b([A-Za-z0-9._%+-]{1,64})@([A-Za-z0-9.-]{1,253}\\.[A-Za-z]{2,63})\\b");
+
+    private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{M}+");
+
+    private static final Set<String> NON_PII_ADDRESS_KEYS =
+            Set.of("ipaddress", "remoteaddress", "macaddress", "serveraddress", "localaddress");
 
     private static final List<String> SENSITIVE_KEY_TOKENS =
             List.of(
@@ -63,13 +85,21 @@ public final class SensitiveDataMasker {
                     "cookie",
                     "cpf",
                     "credential",
-                    "privatekey");
+                    "privatekey",
+                    "email",
+                    "phone",
+                    "telefone",
+                    "celular",
+                    "endereco",
+                    "observation",
+                    "observacao",
+                    "observacoes");
 
     private SensitiveDataMasker() {}
 
     /**
-     * Mascara tokens, credenciais, CPF e e-mails em texto livre, mantendo o valor {@code null}
-     * inalterado.
+     * Mascara tokens, JWTs crus, credenciais, CPF, dados de contato/observações e e-mails em texto
+     * livre, mantendo o valor {@code null} inalterado.
      */
     public static String mask(String input) {
         if (input == null || input.isEmpty()) {
@@ -77,6 +107,7 @@ public final class SensitiveDataMasker {
         }
 
         String sanitized = BEARER_OR_BASIC_PATTERN.matcher(input).replaceAll("$1 " + REDACTED);
+        sanitized = RAW_JWT_PATTERN.matcher(sanitized).replaceAll(REDACTED_JWT);
         sanitized =
                 JSON_KEY_VALUE_PATTERN
                         .matcher(sanitized)
@@ -107,6 +138,13 @@ public final class SensitiveDataMasker {
             }
             return sanitizedMap;
         }
+        if (value instanceof Collection<?> collection) {
+            List<Object> sanitizedList = new ArrayList<>(collection.size());
+            for (Object item : collection) {
+                sanitizedList.add(sanitizeValue(item));
+            }
+            return sanitizedList;
+        }
         return mask(value.toString());
     }
 
@@ -118,8 +156,15 @@ public final class SensitiveDataMasker {
         if (key == null || key.isBlank()) {
             return false;
         }
-        String normalized = key.toLowerCase(Locale.ROOT).replace("_", "").replace("-", "");
-        return SENSITIVE_KEY_TOKENS.stream().anyMatch(normalized::contains);
+        String withoutMarks =
+                COMBINING_MARKS
+                        .matcher(Normalizer.normalize(key, Normalizer.Form.NFD))
+                        .replaceAll("");
+        String normalized = withoutMarks.toLowerCase(Locale.ROOT).replace("_", "").replace("-", "");
+        if (SENSITIVE_KEY_TOKENS.stream().anyMatch(normalized::contains)) {
+            return true;
+        }
+        return normalized.contains("address") && !NON_PII_ADDRESS_KEYS.contains(normalized);
     }
 
     private static String maskEmails(String text) {

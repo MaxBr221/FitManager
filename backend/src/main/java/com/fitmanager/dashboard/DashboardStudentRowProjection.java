@@ -16,4 +16,18 @@ public record DashboardStudentRowProjection(
         String releasedPlanTitle,
         LocalDate releasedPlanStartsOn,
         LocalDate releasedPlanEndsOn,
-        Instant releasedPlanReleasedAt) {}
+        Instant releasedPlanReleasedAt) {
+
+    @Override
+    public String toString() {
+        return "DashboardStudentRowProjection[studentId="
+                + studentId
+                + ", active="
+                + active
+                + ", userStatus="
+                + userStatus
+                + ", releasedPlanId="
+                + releasedPlanId
+                + "]";
+    }
+}

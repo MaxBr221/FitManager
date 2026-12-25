@@ -197,10 +197,15 @@ public class WorkoutPlanController {
     })
     public ResponseEntity<WorkoutPlanResponse> update(
             @Parameter(hidden = true) AcademyScope academyScope,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser,
             @PathVariable UUID workoutPlanId,
             @Valid @RequestBody SaveWorkoutPlanRequest request) {
         return ResponseEntity.ok(
-                workoutPlanService.update(academyScope, workoutPlanId, request.toCommand()));
+                workoutPlanService.update(
+                        academyScope,
+                        actorId(authenticatedUser),
+                        workoutPlanId,
+                        request.toCommand()));
     }
 
     @PatchMapping("/workout-plans/{workoutPlanId}/release")
@@ -249,8 +254,11 @@ public class WorkoutPlanController {
     })
     public ResponseEntity<WorkoutPlanResponse> release(
             @Parameter(hidden = true) AcademyScope academyScope,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser,
             @PathVariable UUID workoutPlanId) {
-        return ResponseEntity.ok(workoutPlanService.release(academyScope, workoutPlanId));
+        return ResponseEntity.ok(
+                workoutPlanService.release(
+                        academyScope, actorId(authenticatedUser), workoutPlanId));
     }
 
     @PatchMapping("/workout-plans/{workoutPlanId}/archive")
@@ -300,8 +308,11 @@ public class WorkoutPlanController {
     })
     public ResponseEntity<WorkoutPlanResponse> archive(
             @Parameter(hidden = true) AcademyScope academyScope,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser,
             @PathVariable UUID workoutPlanId) {
-        return ResponseEntity.ok(workoutPlanService.archive(academyScope, workoutPlanId));
+        return ResponseEntity.ok(
+                workoutPlanService.archive(
+                        academyScope, actorId(authenticatedUser), workoutPlanId));
     }
 
     @PostMapping("/workout-plans/{workoutPlanId}/duplicate")

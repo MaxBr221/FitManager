@@ -21,6 +21,11 @@ export interface LoginResponse {
   user: AuthenticatedUser;
 }
 
+export interface ProblemDetailFieldError {
+  field: string;
+  message: string;
+}
+
 export interface ProblemDetail {
   type?: string;
   title?: string;
@@ -28,6 +33,7 @@ export interface ProblemDetail {
   detail?: string;
   instance?: string;
   timestamp?: string;
+  errors?: ProblemDetailFieldError[];
 }
 
 export type RouteRequirement =

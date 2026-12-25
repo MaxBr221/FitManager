@@ -9,4 +9,16 @@ public record InactiveStudentProjection(
         String name,
         String email,
         Instant registeredAt,
-        Instant lastSessionStartedAt) {}
+        Instant lastSessionStartedAt) {
+
+    @Override
+    public String toString() {
+        return "InactiveStudentProjection[studentId="
+                + studentId
+                + ", registeredAt="
+                + registeredAt
+                + ", lastSessionStartedAt="
+                + lastSessionStartedAt
+                + "]";
+    }
+}

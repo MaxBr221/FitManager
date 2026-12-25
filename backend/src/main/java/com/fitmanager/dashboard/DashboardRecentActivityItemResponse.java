@@ -27,4 +27,19 @@ public record DashboardRecentActivityItemResponse(
         Objects.requireNonNull(startedAt, "startedAt não pode ser nulo.");
         Objects.requireNonNull(summary, "summary não pode ser nulo.");
     }
+
+    @Override
+    public String toString() {
+        return "DashboardRecentActivityItemResponse[sessionId="
+                + sessionId
+                + ", studentId="
+                + studentId
+                + ", workoutPlanId="
+                + workoutPlanId
+                + ", status="
+                + status
+                + ", startedAt="
+                + startedAt
+                + "]";
+    }
 }

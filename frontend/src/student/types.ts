@@ -255,3 +255,131 @@ export interface StudentDashboardData {
   frequency: DashboardSectionResult<WorkoutFrequencyResponse>;
   recentSessions: DashboardSectionResult<WorkoutSessionHistoryPageResponse>;
 }
+
+export interface BodyMeasurementsResponse {
+  neckCm: number | null;
+  chestCm: number | null;
+  waistCm: number | null;
+  abdomenCm: number | null;
+  hipCm: number | null;
+  rightArmCm: number | null;
+  leftArmCm: number | null;
+  rightThighCm: number | null;
+  leftThighCm: number | null;
+  rightCalfCm: number | null;
+  leftCalfCm: number | null;
+}
+
+export interface StudentAssessmentResponse {
+  id: string;
+  assessedOn: string;
+  weightKg: number | null;
+  heightCm: number | null;
+  bodyFatPercent: number | null;
+  measurements: BodyMeasurementsResponse;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentAssessmentPageResponse {
+  items: StudentAssessmentResponse[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface MetricDeltaResponse {
+  from: number | null;
+  to: number | null;
+  delta: number | null;
+  percentChange: number | null;
+}
+
+export interface BodyMeasurementsDeltaResponse {
+  neckCm: MetricDeltaResponse | null;
+  chestCm: MetricDeltaResponse | null;
+  waistCm: MetricDeltaResponse | null;
+  abdomenCm: MetricDeltaResponse | null;
+  hipCm: MetricDeltaResponse | null;
+  rightArmCm: MetricDeltaResponse | null;
+  leftArmCm: MetricDeltaResponse | null;
+  rightThighCm: MetricDeltaResponse | null;
+  leftThighCm: MetricDeltaResponse | null;
+  rightCalfCm: MetricDeltaResponse | null;
+  leftCalfCm: MetricDeltaResponse | null;
+}
+
+export interface AssessmentComparisonResponse {
+  baseAssessmentId: string | null;
+  baseAssessedOn: string | null;
+  targetAssessmentId: string | null;
+  targetAssessedOn: string | null;
+  totalAssessments: number;
+  weightKg: MetricDeltaResponse | null;
+  heightCm: MetricDeltaResponse | null;
+  bodyFatPercent: MetricDeltaResponse | null;
+  measurements: BodyMeasurementsDeltaResponse;
+  series: StudentAssessmentResponse[];
+}
+
+export type NotificationType =
+  | 'WORKOUT_PLAN_RELEASED'
+  | 'WORKOUT_PLAN_UPDATED'
+  | 'REMINDER';
+
+export type DayOfWeek =
+  | 'MONDAY'
+  | 'TUESDAY'
+  | 'WEDNESDAY'
+  | 'THURSDAY'
+  | 'FRIDAY'
+  | 'SATURDAY'
+  | 'SUNDAY';
+
+export interface ReminderResponse {
+  id: string;
+  title: string;
+  message: string;
+  daysOfWeek: DayOfWeek[];
+  timeOfDay: string;
+  timezone: string;
+  enabled: boolean;
+  sendEmail: boolean;
+  nextTriggerAt: string | null;
+  lastTriggeredAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SaveReminderPayload {
+  title: string;
+  message: string;
+  daysOfWeek: DayOfWeek[];
+  timeOfDay: string;
+  timezone: string;
+  sendEmail: boolean;
+}
+
+export interface NotificationResponse {
+  id: string;
+  type: NotificationType;
+  referenceType: string | null;
+  referenceId: string | null;
+  title: string;
+  message: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface NotificationPageResponse {
+  items: NotificationResponse[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface UnreadNotificationsCountResponse {
+  unreadCount: number;
+}

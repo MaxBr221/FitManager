@@ -19,4 +19,9 @@ public record UpdateProfessionalRequest(
     public UpdateProfessionalCommand toCommand() {
         return new UpdateProfessionalCommand(name);
     }
+
+    @Override
+    public String toString() {
+        return "UpdateProfessionalRequest[redacted]";
+    }
 }

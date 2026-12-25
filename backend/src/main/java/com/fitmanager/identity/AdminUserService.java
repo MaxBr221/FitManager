@@ -1,5 +1,7 @@
 package com.fitmanager.identity;
 
+import com.fitmanager.audit.AdministrativeAction;
+import com.fitmanager.audit.AdministrativeAuditService;
 import com.fitmanager.common.exception.BadRequestException;
 import com.fitmanager.common.exception.BusinessRuleException;
 import com.fitmanager.common.exception.ForbiddenException;
@@ -28,11 +30,16 @@ public class AdminUserService {
     static final String USER_NOT_FOUND_MESSAGE = "Usuário não encontrado.";
 
     private final UserRepository userRepository;
+    private final AdministrativeAuditService auditService;
     private final Clock clock;
 
-    public AdminUserService(UserRepository userRepository, Clock clock) {
+    public AdminUserService(
+            UserRepository userRepository,
+            AdministrativeAuditService auditService,
+            Clock clock) {
         this.userRepository =
                 Objects.requireNonNull(userRepository, "userRepository não pode ser nulo.");
+        this.auditService = Objects.requireNonNull(auditService, "auditService não pode ser nulo.");
         this.clock = Objects.requireNonNull(clock, "clock não pode ser nulo.");
     }
 
@@ -71,7 +78,7 @@ public class AdminUserService {
             throw new BusinessRuleException(
                     "Administrador da plataforma não pode desativar a própria conta.");
         }
-        User user = findUser(targetUserId);
+        User user = findUserForUpdate(targetUserId);
         if (user.getStatus() == UserStatus.PENDING_ACTIVATION) {
             throw new BusinessRuleException(
                     "Conta pendente de ativação não pode ser desativada antes de concluir o"
@@ -81,23 +88,39 @@ public class AdminUserService {
             return AdminUserResponse.from(user);
         }
         user.deactivate(Instant.now(clock));
-        return AdminUserResponse.from(userRepository.saveAndFlush(user));
+        User saved = userRepository.saveAndFlush(user);
+        auditService.recordUserAccountAction(
+                actorUserId, saved.getId(), AdministrativeAction.USER_DEACTIVATED);
+        return AdminUserResponse.from(saved);
     }
 
-    public AdminUserResponse reactivate(boolean platformAdmin, UUID targetUserId) {
+    public AdminUserResponse reactivate(
+            boolean platformAdmin, UUID actorUserId, UUID targetUserId) {
         requirePlatformAdmin(platformAdmin);
-        User user = findUser(targetUserId);
+        Objects.requireNonNull(actorUserId, "actorUserId não pode ser nulo.");
+        Objects.requireNonNull(targetUserId, "targetUserId não pode ser nulo.");
+        User user = findUserForUpdate(targetUserId);
         if (user.getStatus() == UserStatus.ACTIVE) {
             return AdminUserResponse.from(user);
         }
         user.reactivate(Instant.now(clock));
-        return AdminUserResponse.from(userRepository.saveAndFlush(user));
+        User saved = userRepository.saveAndFlush(user);
+        auditService.recordUserAccountAction(
+                actorUserId, saved.getId(), AdministrativeAction.USER_REACTIVATED);
+        return AdminUserResponse.from(saved);
     }
 
     private User findUser(UUID userId) {
         Objects.requireNonNull(userId, "userId não pode ser nulo.");
         return userRepository
                 .findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException(USER_NOT_FOUND_MESSAGE));
+    }
+
+    private User findUserForUpdate(UUID userId) {
+        Objects.requireNonNull(userId, "userId não pode ser nulo.");
+        return userRepository
+                .findByIdForUpdate(userId)
                 .orElseThrow(() -> new ResourceNotFoundException(USER_NOT_FOUND_MESSAGE));
     }
 

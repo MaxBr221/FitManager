@@ -61,23 +61,23 @@ final class WorkoutAccessSupport {
             UUID academyId) {
         WorkoutPlan workoutPlan =
                 findPlanInAcademyForUpdate(workoutPlanRepository, workoutPlanId, academyId);
-        return requireEditablePlanAndStudent(
+        requireEditablePlanAndStudent(
                 workoutPlan, studentRepository, membershipRepository, academyId);
+        return workoutPlan;
     }
 
-    static WorkoutPlan requireEditablePlanAndStudent(
+    static Student requireEditablePlanAndStudent(
             WorkoutPlan workoutPlan,
             StudentRepository studentRepository,
             UserAcademyMembershipRepository membershipRepository,
             UUID academyId) {
         workoutPlan.ensureEditable();
-        validateEligibleStudentMembership(
+        return validateEligibleStudentMembership(
                 studentRepository,
                 membershipRepository,
                 academyId,
                 workoutPlan.getStudentId(),
                 StudentPlanAction.UPDATE);
-        return workoutPlan;
     }
 
     static WorkoutPlan findPlanInAcademy(
@@ -152,7 +152,7 @@ final class WorkoutAccessSupport {
         return student;
     }
 
-    static void validateEligibleStudentMembership(
+    static Student validateEligibleStudentMembership(
             StudentRepository studentRepository,
             UserAcademyMembershipRepository membershipRepository,
             UUID academyId,
@@ -160,15 +160,16 @@ final class WorkoutAccessSupport {
             StudentPlanAction action) {
         Student student = findStudentInAcademy(studentRepository, studentId, academyId);
         validateStudentMembership(membershipRepository, student, academyId, action, true);
+        return student;
     }
 
-    static void lockAndValidateEligibleStudentMembership(
+    static Student lockAndValidateEligibleStudentMembership(
             StudentRepository studentRepository,
             UserAcademyMembershipRepository membershipRepository,
             UUID academyId,
             UUID studentId,
             StudentPlanAction action) {
-        lockAndValidateStudentMembership(
+        return lockAndValidateStudentMembership(
                 studentRepository, membershipRepository, academyId, studentId, action, true);
     }
 
@@ -182,7 +183,7 @@ final class WorkoutAccessSupport {
                 studentRepository, membershipRepository, academyId, studentId, action, false);
     }
 
-    private static void lockAndValidateStudentMembership(
+    private static Student lockAndValidateStudentMembership(
             StudentRepository studentRepository,
             UserAcademyMembershipRepository membershipRepository,
             UUID academyId,
@@ -196,6 +197,7 @@ final class WorkoutAccessSupport {
                                 () -> new ResourceNotFoundException(STUDENT_NOT_FOUND_MESSAGE));
         validateStudentMembership(
                 membershipRepository, student, academyId, action, requireActiveStudent);
+        return student;
     }
 
     private static void validateStudentMembership(

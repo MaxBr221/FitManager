@@ -1,6 +1,8 @@
 package com.fitmanager.workout;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -503,9 +505,9 @@ class WorkoutPlanControllerTest {
                         createdAt,
                         updatedAt);
 
-        when(workoutPlanService.update(alphaScope, planId, updateCommand))
+        when(workoutPlanService.update(eq(alphaScope), any(UUID.class), eq(planId), eq(updateCommand)))
                 .thenReturn(updatedResponse);
-        when(workoutPlanService.update(alphaScope, planId, clearCommand))
+        when(workoutPlanService.update(eq(alphaScope), any(UUID.class), eq(planId), eq(clearCommand)))
                 .thenReturn(clearedResponse);
 
         String requestBody =
@@ -591,7 +593,7 @@ class WorkoutPlanControllerTest {
         UUID unknownId = UUID.fromString("30000000-0000-4000-8000-000000000030");
         doThrow(new ResourceNotFoundException("Ficha de treino não encontrada."))
                 .when(workoutPlanService)
-                .update(alphaScope, unknownId, updateCommand);
+                .update(eq(alphaScope), any(UUID.class), eq(unknownId), eq(updateCommand));
         mockMvc.perform(
                         put("/api/v1/workout-plans/{workoutPlanId}", unknownId)
                                 .with(authentication(alphaProf.auth()))
@@ -603,7 +605,7 @@ class WorkoutPlanControllerTest {
 
         doThrow(new BusinessRuleException("Ficha de treino arquivada não pode ser alterada."))
                 .when(workoutPlanService)
-                .update(alphaScope, planId, updateCommand);
+                .update(eq(alphaScope), any(UUID.class), eq(planId), eq(updateCommand));
         mockMvc.perform(
                         put("/api/v1/workout-plans/{workoutPlanId}", planId)
                                 .with(authentication(alphaProf.auth()))
@@ -674,7 +676,8 @@ class WorkoutPlanControllerTest {
                         null,
                         now.minusSeconds(300),
                         now);
-        when(workoutPlanService.release(alphaScope, planId)).thenReturn(released);
+        when(workoutPlanService.release(eq(alphaScope), any(UUID.class), eq(planId)))
+                .thenReturn(released);
 
         MvcResult success =
                 mockMvc.perform(
@@ -694,7 +697,7 @@ class WorkoutPlanControllerTest {
         UUID unknownId = UUID.fromString("30000000-0000-4000-8000-000000000030");
         doThrow(new ResourceNotFoundException("Ficha de treino não encontrada."))
                 .when(workoutPlanService)
-                .release(alphaScope, unknownId);
+                .release(eq(alphaScope), any(UUID.class), eq(unknownId));
         mockMvc.perform(patch(releasePath, unknownId).with(authentication(alphaProf.auth())))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Ficha de treino não encontrada."));
@@ -704,7 +707,7 @@ class WorkoutPlanControllerTest {
                                 "Ficha de treino deve possuir ao menos uma divisão de treino para"
                                         + " ser liberada."))
                 .when(workoutPlanService)
-                .release(alphaScope, planId);
+                .release(eq(alphaScope), any(UUID.class), eq(planId));
         mockMvc.perform(patch(releasePath, planId).with(authentication(alphaProf.auth())))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(
@@ -774,7 +777,8 @@ class WorkoutPlanControllerTest {
                         now,
                         now.minusSeconds(900),
                         now);
-        when(workoutPlanService.archive(alphaScope, planId)).thenReturn(archived);
+        when(workoutPlanService.archive(eq(alphaScope), any(UUID.class), eq(planId)))
+                .thenReturn(archived);
 
         MvcResult success =
                 mockMvc.perform(
@@ -794,7 +798,7 @@ class WorkoutPlanControllerTest {
         UUID unknownId = UUID.fromString("30000000-0000-4000-8000-000000000030");
         doThrow(new ResourceNotFoundException("Ficha de treino não encontrada."))
                 .when(workoutPlanService)
-                .archive(alphaScope, unknownId);
+                .archive(eq(alphaScope), any(UUID.class), eq(unknownId));
         mockMvc.perform(patch(archivePath, unknownId).with(authentication(alphaProf.auth())))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -802,7 +806,7 @@ class WorkoutPlanControllerTest {
 
         doThrow(new BusinessRuleException("Academia desativada não permite arquivar fichas de treino."))
                 .when(workoutPlanService)
-                .archive(alphaScope, planId);
+                .archive(eq(alphaScope), any(UUID.class), eq(planId));
         mockMvc.perform(patch(archivePath, planId).with(authentication(alphaProf.auth())))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))

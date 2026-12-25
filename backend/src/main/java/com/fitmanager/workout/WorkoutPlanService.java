@@ -1,9 +1,12 @@
 package com.fitmanager.workout;
 
+import com.fitmanager.audit.AdministrativeAction;
+import com.fitmanager.audit.AdministrativeAuditService;
 import com.fitmanager.common.exception.BusinessRuleException;
 import com.fitmanager.common.exception.ResourceNotFoundException;
 import com.fitmanager.common.tenancy.AcademyScope;
 import com.fitmanager.identity.UserAcademyMembershipRepository;
+import com.fitmanager.notification.NotificationService;
 import com.fitmanager.student.Student;
 import com.fitmanager.student.StudentRepository;
 import java.time.Clock;
@@ -37,6 +40,8 @@ public class WorkoutPlanService {
     private final PrescribedExerciseRepository prescribedExerciseRepository;
     private final StudentRepository studentRepository;
     private final UserAcademyMembershipRepository membershipRepository;
+    private final NotificationService notificationService;
+    private final AdministrativeAuditService auditService;
     private final Clock clock;
 
     public WorkoutPlanService(
@@ -45,6 +50,8 @@ public class WorkoutPlanService {
             PrescribedExerciseRepository prescribedExerciseRepository,
             StudentRepository studentRepository,
             UserAcademyMembershipRepository membershipRepository,
+            NotificationService notificationService,
+            AdministrativeAuditService auditService,
             Clock clock) {
         this.workoutPlanRepository =
                 Objects.requireNonNull(
@@ -61,6 +68,10 @@ public class WorkoutPlanService {
         this.membershipRepository =
                 Objects.requireNonNull(
                         membershipRepository, "membershipRepository não pode ser nulo.");
+        this.notificationService =
+                Objects.requireNonNull(
+                        notificationService, "notificationService não pode ser nulo.");
+        this.auditService = Objects.requireNonNull(auditService, "auditService não pode ser nulo.");
         this.clock = Objects.requireNonNull(clock, "clock não pode ser nulo.");
     }
 
@@ -94,42 +105,70 @@ public class WorkoutPlanService {
                         command.endsOn(),
                         Instant.now(clock));
 
-        return WorkoutPlanResponse.from(workoutPlanRepository.saveAndFlush(workoutPlan));
+        WorkoutPlan saved = workoutPlanRepository.saveAndFlush(workoutPlan);
+        auditService.recordWorkoutPlanAction(
+                actorUserId,
+                scope.academyId(),
+                saved.getId(),
+                AdministrativeAction.WORKOUT_PLAN_CREATED);
+        return WorkoutPlanResponse.from(saved);
     }
 
     public WorkoutPlanResponse update(
-            AcademyScope scope, UUID workoutPlanId, SaveWorkoutPlanCommand command) {
+            AcademyScope scope,
+            UUID actorUserId,
+            UUID workoutPlanId,
+            SaveWorkoutPlanCommand command) {
         WorkoutAccessSupport.requireProfessionalScope(scope);
+        Objects.requireNonNull(actorUserId, "actorUserId não pode ser nulo.");
         Objects.requireNonNull(workoutPlanId, "workoutPlanId não pode ser nulo.");
         Objects.requireNonNull(command, "command não pode ser nulo.");
 
         WorkoutPlan workoutPlan =
                 WorkoutAccessSupport.findPlanInAcademy(
                         workoutPlanRepository, workoutPlanId, scope.academyId());
-        WorkoutAccessSupport.requireEditablePlanAndStudent(
-                workoutPlan, studentRepository, membershipRepository, scope.academyId());
+        Student student =
+                WorkoutAccessSupport.requireEditablePlanAndStudent(
+                        workoutPlan, studentRepository, membershipRepository, scope.academyId());
 
+        Instant now = Instant.now(clock);
         workoutPlan.updateDetails(
                 command.title(),
                 command.goal(),
                 command.notes(),
                 command.startsOn(),
                 command.endsOn(),
-                Instant.now(clock));
-        return WorkoutPlanResponse.from(workoutPlanRepository.saveAndFlush(workoutPlan));
+                now);
+        WorkoutPlan saved = workoutPlanRepository.saveAndFlush(workoutPlan);
+        if (saved.isReleased()) {
+            notificationService.notifyWorkoutPlanUpdated(
+                    scope.academyId(),
+                    student.getUserId(),
+                    saved.getId(),
+                    saved.getTitle(),
+                    now);
+        }
+        auditService.recordWorkoutPlanAction(
+                actorUserId,
+                scope.academyId(),
+                saved.getId(),
+                AdministrativeAction.WORKOUT_PLAN_UPDATED);
+        return WorkoutPlanResponse.from(saved);
     }
 
-    public WorkoutPlanResponse release(AcademyScope scope, UUID workoutPlanId) {
+    public WorkoutPlanResponse release(AcademyScope scope, UUID actorUserId, UUID workoutPlanId) {
         WorkoutAccessSupport.requireProfessionalScope(scope);
+        Objects.requireNonNull(actorUserId, "actorUserId não pode ser nulo.");
         Objects.requireNonNull(workoutPlanId, "workoutPlanId não pode ser nulo.");
 
         UUID studentId = findStudentIdInAcademy(scope.academyId(), workoutPlanId);
-        WorkoutAccessSupport.lockAndValidateEligibleStudentMembership(
-                studentRepository,
-                membershipRepository,
-                scope.academyId(),
-                studentId,
-                WorkoutAccessSupport.StudentPlanAction.RELEASE);
+        Student student =
+                WorkoutAccessSupport.lockAndValidateEligibleStudentMembership(
+                        studentRepository,
+                        membershipRepository,
+                        scope.academyId(),
+                        studentId,
+                        WorkoutAccessSupport.StudentPlanAction.RELEASE);
 
         WorkoutPlan targetPlan =
                 WorkoutAccessSupport.findPlanInAcademyForUpdate(
@@ -166,14 +205,32 @@ public class WorkoutPlanService {
                         previous -> {
                             previous.archive(now);
                             workoutPlanRepository.saveAndFlush(previous);
+                            auditService.recordWorkoutPlanAction(
+                                    actorUserId,
+                                    scope.academyId(),
+                                    previous.getId(),
+                                    AdministrativeAction.WORKOUT_PLAN_ARCHIVED);
                         });
 
         targetPlan.release(now);
-        return WorkoutPlanResponse.from(workoutPlanRepository.saveAndFlush(targetPlan));
+        WorkoutPlan savedPlan = workoutPlanRepository.saveAndFlush(targetPlan);
+        notificationService.notifyWorkoutPlanReleased(
+                scope.academyId(),
+                student.getUserId(),
+                savedPlan.getId(),
+                savedPlan.getTitle(),
+                now);
+        auditService.recordWorkoutPlanAction(
+                actorUserId,
+                scope.academyId(),
+                savedPlan.getId(),
+                AdministrativeAction.WORKOUT_PLAN_RELEASED);
+        return WorkoutPlanResponse.from(savedPlan);
     }
 
-    public WorkoutPlanResponse archive(AcademyScope scope, UUID workoutPlanId) {
+    public WorkoutPlanResponse archive(AcademyScope scope, UUID actorUserId, UUID workoutPlanId) {
         WorkoutAccessSupport.requireProfessionalScope(scope);
+        Objects.requireNonNull(actorUserId, "actorUserId não pode ser nulo.");
         Objects.requireNonNull(workoutPlanId, "workoutPlanId não pode ser nulo.");
 
         UUID studentId = findStudentIdInAcademy(scope.academyId(), workoutPlanId);
@@ -192,7 +249,13 @@ public class WorkoutPlanService {
         }
 
         targetPlan.archive(Instant.now(clock));
-        return WorkoutPlanResponse.from(workoutPlanRepository.saveAndFlush(targetPlan));
+        WorkoutPlan saved = workoutPlanRepository.saveAndFlush(targetPlan);
+        auditService.recordWorkoutPlanAction(
+                actorUserId,
+                scope.academyId(),
+                saved.getId(),
+                AdministrativeAction.WORKOUT_PLAN_ARCHIVED);
+        return WorkoutPlanResponse.from(saved);
     }
 
     public WorkoutPlanResponse duplicate(
@@ -236,6 +299,11 @@ public class WorkoutPlanService {
         WorkoutPlan savedPlan = workoutPlanRepository.saveAndFlush(duplicatedPlan);
         copyDaysAndPrescribedExercises(
                 scope.academyId(), sourcePlan.getId(), savedPlan.getId(), now);
+        auditService.recordWorkoutPlanAction(
+                actorUserId,
+                scope.academyId(),
+                savedPlan.getId(),
+                AdministrativeAction.WORKOUT_PLAN_DUPLICATED);
         return WorkoutPlanResponse.from(savedPlan);
     }
 

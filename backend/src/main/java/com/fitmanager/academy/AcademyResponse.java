@@ -25,4 +25,17 @@ public record AcademyResponse(
                 academy.getCreatedAt(),
                 academy.getUpdatedAt());
     }
+
+    @Override
+    public String toString() {
+        return "AcademyResponse[id="
+                + id
+                + ", active="
+                + active
+                + ", createdAt="
+                + createdAt
+                + ", updatedAt="
+                + updatedAt
+                + "]";
+    }
 }

@@ -38,4 +38,9 @@ public record SaveAcademyRequest(
     public SaveAcademyCommand toCommand() {
         return new SaveAcademyCommand(name, email, phone, address);
     }
+
+    @Override
+    public String toString() {
+        return "SaveAcademyRequest[redacted]";
+    }
 }

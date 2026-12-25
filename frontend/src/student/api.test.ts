@@ -4,20 +4,31 @@ import {
   addExecutedSet,
   cancelWorkoutSession,
   completeWorkoutSession,
+  createReminder,
   deleteExecutedSet,
+  deleteReminder,
   fetchActiveWorkoutSession,
   fetchCurrentWorkoutPlan,
   fetchCurrentWorkoutPlanDayExercises,
   fetchCurrentWorkoutPlanDays,
+  fetchNotifications,
+  fetchOwnAssessmentComparison,
+  fetchOwnAssessments,
   fetchRecentWorkoutSessions,
+  fetchReminders,
   fetchStudentDashboardData,
   fetchStudentProfile,
+  fetchUnreadNotificationsCount,
   fetchWorkoutFrequency,
   fetchWorkoutSessionById,
   fetchWorkoutSessionHistory,
+  markAllNotificationsAsRead,
+  markNotificationAsRead,
   startWorkoutSession,
+  toggleReminder,
   updateExecutedExercise,
   updateExecutedSet,
+  updateReminder,
 } from './api.ts';
 import type {
   StudentSelfResponse,
@@ -675,5 +686,244 @@ describe('student API client', () => {
         signal: controller.signal,
       }),
     ).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('fetches own assessments page and comparison with optional baseId/targetId', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [],
+          page: 1,
+          size: 5,
+          totalElements: 0,
+          totalPages: 0,
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          baseAssessmentId: 'ava-1',
+          baseAssessedOn: '2026-11-01',
+          targetAssessmentId: 'ava-2',
+          targetAssessedOn: '2026-12-01',
+          totalAssessments: 2,
+          weightKg: null,
+          heightCm: null,
+          bodyFatPercent: null,
+          measurements: {
+            neckCm: null,
+            chestCm: null,
+            waistCm: null,
+            abdomenCm: null,
+            hipCm: null,
+            rightArmCm: null,
+            leftArmCm: null,
+            rightThighCm: null,
+            leftThighCm: null,
+            rightCalfCm: null,
+            leftCalfCm: null,
+          },
+          series: [],
+        }),
+      );
+
+    const ctx = { accessToken: 'jwt-1', academyId: 'acad-1' };
+    await fetchOwnAssessments(ctx, { page: 1, size: 5 });
+    await fetchOwnAssessmentComparison(ctx, {
+      baseId: 'ava-1',
+      targetId: 'ava-2',
+    });
+
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      1,
+      'http://localhost:8080/api/v1/students/me/assessments?page=1&size=5',
+      expect.any(Object),
+    );
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      2,
+      'http://localhost:8080/api/v1/students/me/assessments/comparison?baseId=ava-1&targetId=ava-2',
+      expect.any(Object),
+    );
+  });
+
+  it('fetches notifications, unread count, marks single and all as read, and propagates ApiError', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [],
+          page: 0,
+          size: 10,
+          totalElements: 0,
+          totalPages: 0,
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [],
+          page: 1,
+          size: 20,
+          totalElements: 0,
+          totalPages: 0,
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ unreadCount: 3 }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          id: 'n-1',
+          type: 'WORKOUT_PLAN_RELEASED',
+          referenceType: 'WORKOUT_PLAN',
+          referenceId: 'plan-1',
+          title: 'Nova',
+          message: 'Msg',
+          readAt: '2026-12-24T16:00:00Z',
+          createdAt: '2026-12-24T15:00:00Z',
+        }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: 401 }), { status: 401 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: 404 }), { status: 404 }),
+      );
+
+    const ctx = { accessToken: 'jwt-1', academyId: 'acad-1' };
+    await fetchNotifications(ctx, { unreadOnly: true, page: 0, size: 10 });
+    await fetchNotifications(ctx, { unreadOnly: false, page: 1, size: 20 });
+    expect((await fetchUnreadNotificationsCount(ctx)).unreadCount).toBe(3);
+    await markNotificationAsRead(ctx, 'n-1');
+    await markAllNotificationsAsRead(ctx);
+    await expect(fetchUnreadNotificationsCount(ctx)).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 401,
+    });
+    await expect(markNotificationAsRead(ctx, 'missing')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 404,
+    });
+
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      1,
+      'http://localhost:8080/api/v1/notifications?unreadOnly=true&page=0&size=10',
+      expect.any(Object),
+    );
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      2,
+      'http://localhost:8080/api/v1/notifications?page=1&size=20',
+      expect.any(Object),
+    );
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      3,
+      'http://localhost:8080/api/v1/notifications/unread-count',
+      expect.any(Object),
+    );
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      4,
+      'http://localhost:8080/api/v1/notifications/n-1/read',
+      expect.objectContaining({ method: 'PATCH' }),
+    );
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      5,
+      'http://localhost:8080/api/v1/notifications/read-all',
+      expect.objectContaining({ method: 'PATCH' }),
+    );
+  });
+
+  it('lists, creates, updates, toggles and deletes reminders and propagates errors', async () => {
+    const sample = {
+      id: 'r-1',
+      title: 'Treino',
+      message: 'Hora de treinar',
+      daysOfWeek: ['MONDAY', 'WEDNESDAY'],
+      timeOfDay: '07:30',
+      timezone: 'America/Sao_Paulo',
+      enabled: true,
+      sendEmail: true,
+      nextTriggerAt: '2026-12-28T10:30:00Z',
+      lastTriggeredAt: null,
+      createdAt: '2026-12-24T12:00:00Z',
+      updatedAt: '2026-12-24T12:00:00Z',
+    };
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse([sample]))
+      .mockResolvedValueOnce(jsonResponse(sample, 201))
+      .mockResolvedValueOnce(jsonResponse(sample))
+      .mockResolvedValueOnce(jsonResponse({ ...sample, enabled: false }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(jsonResponse({ unexpected: true }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: 401 }), { status: 401 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: 422, detail: 'Limite.' }), {
+          status: 422,
+        }),
+      );
+
+    const ctx = { accessToken: 'jwt-1', academyId: 'acad-1' };
+    const payload = {
+      title: 'Treino',
+      message: 'Hora de treinar',
+      daysOfWeek: ['MONDAY', 'WEDNESDAY'] as const,
+      timeOfDay: '07:30',
+      timezone: 'America/Sao_Paulo',
+      sendEmail: true,
+    };
+
+    expect(await fetchReminders(ctx)).toEqual([sample]);
+    await createReminder(ctx, { ...payload, daysOfWeek: [...payload.daysOfWeek] });
+    await updateReminder(ctx, 'r-1', {
+      ...payload,
+      daysOfWeek: [...payload.daysOfWeek],
+    });
+    expect((await toggleReminder(ctx, 'r-1', false)).enabled).toBe(false);
+    await deleteReminder(ctx, 'r-1');
+    await expect(fetchReminders(ctx)).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 500,
+    });
+    await expect(fetchReminders(ctx)).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 401,
+    });
+    await expect(
+      createReminder(ctx, { ...payload, daysOfWeek: [...payload.daysOfWeek] }),
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 422,
+    });
+
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      1,
+      'http://localhost:8080/api/v1/reminders',
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: 'Bearer jwt-1',
+          'X-Academy-Id': 'acad-1',
+        }),
+      }),
+    );
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      2,
+      'http://localhost:8080/api/v1/reminders',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      3,
+      'http://localhost:8080/api/v1/reminders/r-1',
+      expect.objectContaining({ method: 'PUT' }),
+    );
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      4,
+      'http://localhost:8080/api/v1/reminders/r-1/toggle',
+      expect.objectContaining({ method: 'PATCH' }),
+    );
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      5,
+      'http://localhost:8080/api/v1/reminders/r-1',
+      expect.objectContaining({ method: 'DELETE' }),
+    );
   });
 });

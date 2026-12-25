@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fitmanager.academy.Academy;
+import com.fitmanager.common.exception.BadRequestException;
 import com.fitmanager.common.exception.BusinessRuleException;
 import com.fitmanager.common.exception.ForbiddenException;
 import com.fitmanager.common.exception.ResourceNotFoundException;
@@ -25,9 +26,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -358,5 +362,298 @@ class AssessmentServiceTest {
                 .doesNotContain("Nota sensível")
                 .doesNotContain(authorUser.getId().toString());
         assertThat(response.measurements().toString()).doesNotContain("84.00");
+
+        BodyMeasurementsRequest measurementsReq =
+                new BodyMeasurementsRequest(
+                        null, null, new BigDecimal("82.50"), null, null, null, null, null, null,
+                        null, null);
+        UpdateAssessmentObservationsRequest obsReq =
+                new UpdateAssessmentObservationsRequest("Lesão prévia no ombro");
+        CreateAssessmentRequest fullCreateReq =
+                new CreateAssessmentRequest(
+                        LocalDate.of(2026, 12, 23),
+                        null,
+                        null,
+                        null,
+                        measurementsReq,
+                        "Lesão prévia no ombro");
+
+        assertThat(measurementsReq.toString()).doesNotContain("82.50");
+        assertThat(obsReq.toString()).doesNotContain("Lesão").doesNotContain("ombro");
+        assertThat(fullCreateReq.toString()).doesNotContain("82.50").doesNotContain("ombro");
+        assertThat(fullCreateReq.toCommand().toString())
+                .doesNotContain("82.50")
+                .doesNotContain("ombro");
+    }
+
+    @Test
+    void createUpdateAndClearMeasurementsAndObservationsEnforceEligibilityAndValidation() {
+        when(studentRepository.findByIdAndAcademyId(student.getId(), academy.getId()))
+                .thenReturn(Optional.of(student));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        student.getMembershipId(), academy.getId(), MembershipRole.STUDENT))
+                .thenReturn(Optional.of(studentMembership));
+
+        BodyMeasurements initial =
+                BodyMeasurements.builder()
+                        .waistCm(new BigDecimal("84.0"))
+                        .rightArmCm(new BigDecimal("35.5"))
+                        .build();
+
+        AssessmentResponse created =
+                assessmentService.create(
+                        professionalScope,
+                        authorUser.getId(),
+                        student.getId(),
+                        new CreateAssessmentCommand(
+                                LocalDate.of(2026, 12, 23),
+                                null,
+                                null,
+                                null,
+                                initial,
+                                "  Nota inicial.\nLinha 2.  "));
+
+        assertThat(created.measurements().waistCm()).isEqualByComparingTo("84.00");
+        assertThat(created.measurements().rightArmCm()).isEqualByComparingTo("35.50");
+        assertThat(created.observations()).isEqualTo("Nota inicial.\nLinha 2.");
+
+        Assessment persisted =
+                Assessment.create(
+                        academy.getId(),
+                        student.getId(),
+                        authorUser.getId(),
+                        LocalDate.of(2026, 12, 23),
+                        null,
+                        null,
+                        null,
+                        initial,
+                        created.observations(),
+                        FIXED_NOW);
+        when(assessmentRepository.findByIdAndAcademyIdForUpdate(
+                        persisted.getId(), academy.getId()))
+                .thenReturn(Optional.of(persisted));
+
+        BodyMeasurements replaced =
+                BodyMeasurements.builder().chestCm(new BigDecimal("101.2")).build();
+        AssessmentResponse afterMeasurements =
+                assessmentService.updateMeasurements(
+                        professionalScope, persisted.getId(), replaced);
+        assertThat(afterMeasurements.measurements().chestCm()).isEqualByComparingTo("101.20");
+        assertThat(afterMeasurements.measurements().waistCm()).isNull();
+        assertThat(afterMeasurements.measurements().rightArmCm()).isNull();
+
+        AssessmentResponse afterObs =
+                assessmentService.updateObservations(
+                        professionalScope, persisted.getId(), "   ");
+        assertThat(afterObs.observations()).isNull();
+
+        assertThatThrownBy(
+                        () ->
+                                assessmentService.updateObservations(
+                                        professionalScope, persisted.getId(), "Texto\u0000ruim"))
+                .isInstanceOf(BusinessRuleException.class);
+
+        studentMembership.deactivate(FIXED_NOW);
+        assertThatThrownBy(
+                        () ->
+                                assessmentService.updateMeasurements(
+                                        professionalScope,
+                                        persisted.getId(),
+                                        BodyMeasurements.empty()))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(
+                        () ->
+                                assessmentService.updateObservations(
+                                        professionalScope, persisted.getId(), "Nova"))
+                .isInstanceOf(BusinessRuleException.class);
+    }
+
+    @Test
+    void historyQueryValidatesPaginationOverflowAndDateRange() {
+        AssessmentHistoryQuery defaults = AssessmentHistoryQuery.of(null, null, null, null);
+        assertThat(defaults.page()).isZero();
+        assertThat(defaults.size()).isEqualTo(AssessmentHistoryQuery.DEFAULT_SIZE);
+
+        assertThatThrownBy(() -> AssessmentHistoryQuery.of(null, null, -1, 10))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> AssessmentHistoryQuery.of(null, null, 0, 0))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> AssessmentHistoryQuery.of(null, null, 0, 101))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> AssessmentHistoryQuery.of(null, null, Integer.MAX_VALUE, 2))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(
+                        () ->
+                                AssessmentHistoryQuery.of(
+                                        LocalDate.of(2026, 12, 24),
+                                        LocalDate.of(2026, 12, 23),
+                                        0,
+                                        10))
+                .isInstanceOf(BusinessRuleException.class);
+    }
+
+    @Test
+    void listsHistoryForProfessionalIncludingInactiveAndOwnHistoryWithoutObservations() {
+        Assessment assessment =
+                Assessment.create(
+                        academy.getId(),
+                        student.getId(),
+                        authorUser.getId(),
+                        LocalDate.of(2026, 12, 23),
+                        new BigDecimal("77.50"),
+                        new BigDecimal("176.00"),
+                        new BigDecimal("15.00"),
+                        BodyMeasurements.builder().waistCm(new BigDecimal("82.00")).build(),
+                        "Nota privada do profissional",
+                        FIXED_NOW);
+        AssessmentHistoryQuery query = AssessmentHistoryQuery.of(null, null, 0, 10);
+
+        when(studentRepository.findByIdAndAcademyId(student.getId(), academy.getId()))
+                .thenReturn(Optional.of(student));
+        when(assessmentRepository.findPageByStudentAndAcademy(
+                        student.getId(), academy.getId(), query))
+                .thenReturn(new PageImpl<>(List.of(assessment), PageRequest.of(0, 10), 1));
+
+        studentMembership.deactivate(FIXED_NOW);
+        AssessmentPageResponse proPage =
+                assessmentService.listByStudent(professionalScope, student.getId(), query);
+        assertThat(proPage.totalElements()).isEqualTo(1);
+        assertThat(proPage.items().getFirst().observations())
+                .isEqualTo("Nota privada do profissional");
+
+        // Visão do próprio aluno exige vínculo ativo e omite observações/autor
+        AcademyScope studentScope =
+                new AcademyScope(academy.getId(), Set.of(MembershipRole.STUDENT));
+        when(studentRepository.findByUserIdAndAcademyId(studentUser.getId(), academy.getId()))
+                .thenReturn(Optional.of(student));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        student.getMembershipId(), academy.getId(), MembershipRole.STUDENT))
+                .thenReturn(Optional.of(studentMembership));
+
+        assertThatThrownBy(() -> assessmentService.listOwn(studentScope, studentUser.getId(), query))
+                .isInstanceOf(BusinessRuleException.class);
+
+        studentMembership.reactivate(FIXED_NOW);
+        StudentAssessmentPageResponse ownPage =
+                assessmentService.listOwn(studentScope, studentUser.getId(), query);
+        assertThat(ownPage.totalElements()).isEqualTo(1);
+        StudentAssessmentResponse ownItem = ownPage.items().getFirst();
+        assertThat(ownItem.weightKg()).isEqualByComparingTo("77.50");
+        assertThat(ownItem.toString())
+                .doesNotContain("77.50")
+                .doesNotContain("176.00")
+                .doesNotContain("15.00");
+
+        assertThatThrownBy(
+                        () ->
+                                assessmentService.listByStudent(
+                                        studentScope, student.getId(), query))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(
+                        () ->
+                                assessmentService.listOwn(
+                                        professionalScope, authorUser.getId(), query))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    void comparesAssessmentsWithDefaultRangeAndExplicitIdsAndValidatesPairs() {
+        Assessment a1 =
+                Assessment.create(
+                        academy.getId(),
+                        student.getId(),
+                        authorUser.getId(),
+                        LocalDate.of(2026, 11, 1),
+                        new BigDecimal("82.00"),
+                        new BigDecimal("176.00"),
+                        null,
+                        BodyMeasurements.empty(),
+                        null,
+                        FIXED_NOW);
+        Assessment a2 =
+                Assessment.create(
+                        academy.getId(),
+                        student.getId(),
+                        authorUser.getId(),
+                        LocalDate.of(2026, 12, 1),
+                        new BigDecimal("78.00"),
+                        new BigDecimal("176.00"),
+                        null,
+                        BodyMeasurements.empty(),
+                        null,
+                        UPDATED_NOW);
+
+        when(studentRepository.findByIdAndAcademyId(student.getId(), academy.getId()))
+                .thenReturn(Optional.of(student));
+        when(assessmentRepository.findRecentChronologicalByStudentAndAcademy(
+                        student.getId(),
+                        academy.getId(),
+                        null,
+                        null,
+                        AssessmentService.MAX_COMPARISON_SERIES_POINTS))
+                .thenReturn(List.of(a1, a2));
+
+        AssessmentComparisonResponse auto =
+                assessmentService.compareByStudent(
+                        professionalScope, student.getId(), null, null, null, null);
+        assertThat(auto.baseAssessmentId()).isEqualTo(a1.getId());
+        assertThat(auto.targetAssessmentId()).isEqualTo(a2.getId());
+        assertThat(auto.weightKg().delta()).isEqualByComparingTo("-4.00");
+
+        // Apenas um identificador informado -> 422
+        assertThatThrownBy(
+                        () ->
+                                assessmentService.compareByStudent(
+                                        professionalScope,
+                                        student.getId(),
+                                        null,
+                                        null,
+                                        a1.getId(),
+                                        null))
+                .isInstanceOf(BusinessRuleException.class);
+
+        // Datas invertidas -> 422
+        assertThatThrownBy(
+                        () ->
+                                assessmentService.compareByStudent(
+                                        professionalScope,
+                                        student.getId(),
+                                        LocalDate.of(2026, 12, 10),
+                                        LocalDate.of(2026, 12, 1),
+                                        null,
+                                        null))
+                .isInstanceOf(BusinessRuleException.class);
+
+        // ID estrangeiro -> 404
+        UUID foreignId = UUID.randomUUID();
+        when(assessmentRepository.findByIdAndStudentIdAndAcademyId(
+                        a1.getId(), student.getId(), academy.getId()))
+                .thenReturn(Optional.of(a1));
+        when(assessmentRepository.findByIdAndStudentIdAndAcademyId(
+                        foreignId, student.getId(), academy.getId()))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(
+                        () ->
+                                assessmentService.compareByStudent(
+                                        professionalScope,
+                                        student.getId(),
+                                        null,
+                                        null,
+                                        a1.getId(),
+                                        foreignId))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        // Autoatendimento do aluno
+        AcademyScope studentScope =
+                new AcademyScope(academy.getId(), Set.of(MembershipRole.STUDENT));
+        when(studentRepository.findByUserIdAndAcademyId(studentUser.getId(), academy.getId()))
+                .thenReturn(Optional.of(student));
+        when(membershipRepository.findWithUserAndAcademyByIdAndAcademyIdAndRole(
+                        student.getMembershipId(), academy.getId(), MembershipRole.STUDENT))
+                .thenReturn(Optional.of(studentMembership));
+        AssessmentComparisonResponse own =
+                assessmentService.compareOwn(
+                        studentScope, studentUser.getId(), null, null, null, null);
+        assertThat(own.totalAssessments()).isEqualTo(2);
     }
 }

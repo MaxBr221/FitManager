@@ -1,7 +1,9 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.tsx';
 import { getDefaultRouteForUser, ROUTES } from '../auth/authorization.ts';
+import { BrandLogo } from '../components/BrandLogo.tsx';
 import { SessionLoadingScreen } from '../components/SessionLoadingScreen.tsx';
+import { Button, buttonClasses } from '../components/ui/Button.tsx';
 
 export function AccessDeniedPage() {
   const { status, user, logout } = useAuth();
@@ -20,40 +22,31 @@ export function AccessDeniedPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 text-slate-900">
-      <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+    <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12 text-ink">
+      <section className="w-full max-w-md rounded-2xl border border-border-default bg-surface p-6 shadow-sm sm:p-8">
+        <BrandLogo size="sm" showWordmark className="mb-5" />
+        <h1 className="text-2xl font-bold tracking-tight text-ink">
           Acesso negado
         </h1>
-        <p className="mt-3 text-sm text-slate-600">
+        <p className="mt-3 text-sm text-ink-muted">
           Seu perfil atual não possui permissão para acessar esta área.
         </p>
 
         <div className="mt-6 flex flex-wrap gap-3">
           {!user && (
-            <Link
-              to={ROUTES.login}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 focus:ring-2 focus:ring-slate-900/30 focus:outline-none"
-            >
+            <Link to={ROUTES.login} className={buttonClasses('primary', 'md')}>
               Ir para login
             </Link>
           )}
           {hasDifferentHome && (
-            <Link
-              to={homeRoute}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 focus:ring-2 focus:ring-slate-900/30 focus:outline-none"
-            >
+            <Link to={homeRoute} className={buttonClasses('primary', 'md')}>
               Ir para minha área
             </Link>
           )}
           {user && (
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 focus:ring-2 focus:ring-slate-900/30 focus:outline-none"
-            >
+            <Button variant="secondary" onClick={handleLogout}>
               Sair
-            </button>
+            </Button>
           )}
         </div>
       </section>

@@ -11,4 +11,9 @@ public record ProvisionAcademyAccessCommand(String name, String email, Membershi
         email = User.normalizeEmail(email);
         Objects.requireNonNull(role, "role não pode ser nulo.");
     }
+
+    @Override
+    public String toString() {
+        return "ProvisionAcademyAccessCommand[role=" + role + "]";
+    }
 }

@@ -32,4 +32,17 @@ public record WorkoutPlanReviewAlertResponse(
         Objects.requireNonNull(primaryReason, "primaryReason não pode ser nulo.");
         reasons = List.copyOf(Objects.requireNonNull(reasons, "reasons não pode ser nulo."));
     }
+
+    @Override
+    public String toString() {
+        return "WorkoutPlanReviewAlertResponse[workoutPlanId="
+                + workoutPlanId
+                + ", studentId="
+                + studentId
+                + ", primaryReason="
+                + primaryReason
+                + ", completedSessionsCount="
+                + completedSessionsCount
+                + "]";
+    }
 }

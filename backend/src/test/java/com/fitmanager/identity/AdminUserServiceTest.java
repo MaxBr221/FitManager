@@ -9,6 +9,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.fitmanager.audit.AdministrativeAction;
+import com.fitmanager.audit.AdministrativeAuditService;
 import com.fitmanager.common.exception.BadRequestException;
 import com.fitmanager.common.exception.BusinessRuleException;
 import com.fitmanager.common.exception.ForbiddenException;
@@ -33,12 +35,14 @@ class AdminUserServiceTest {
     private static final Clock FIXED_CLOCK = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
 
     private UserRepository userRepository;
+    private AdministrativeAuditService auditService;
     private AdminUserService service;
 
     @BeforeEach
     void setUp() {
         userRepository = mock(UserRepository.class);
-        service = new AdminUserService(userRepository, FIXED_CLOCK);
+        auditService = mock(AdministrativeAuditService.class);
+        service = new AdminUserService(userRepository, auditService, FIXED_CLOCK);
     }
 
     @Test
@@ -49,7 +53,7 @@ class AdminUserServiceTest {
                 .isInstanceOf(ForbiddenException.class);
         assertThatThrownBy(() -> service.deactivate(false, UUID.randomUUID(), UUID.randomUUID()))
                 .isInstanceOf(ForbiddenException.class);
-        assertThatThrownBy(() -> service.reactivate(false, UUID.randomUUID()))
+        assertThatThrownBy(() -> service.reactivate(false, UUID.randomUUID(), UUID.randomUUID()))
                 .isInstanceOf(ForbiddenException.class);
         verifyNoInteractions(userRepository);
 
@@ -87,11 +91,12 @@ class AdminUserServiceTest {
         assertThat(service.getById(true, active.getId()).id()).isEqualTo(active.getId());
         UUID missingId = UUID.randomUUID();
         when(userRepository.findById(missingId)).thenReturn(Optional.empty());
+        when(userRepository.findByIdForUpdate(missingId)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.getById(true, missingId))
                 .isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> service.deactivate(true, UUID.randomUUID(), missingId))
                 .isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> service.reactivate(true, missingId))
+        assertThatThrownBy(() -> service.reactivate(true, UUID.randomUUID(), missingId))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
@@ -101,43 +106,58 @@ class AdminUserServiceTest {
         User target =
                 User.createActive(
                         "Bruno", "bruno@fit.com", TestPasswordHashes.VALID_BCRYPT_HASH, false);
-        when(userRepository.findById(target.getId())).thenReturn(Optional.of(target));
+        when(userRepository.findByIdForUpdate(target.getId())).thenReturn(Optional.of(target));
         when(userRepository.saveAndFlush(target)).thenReturn(target);
 
         assertThatThrownBy(() -> service.deactivate(true, adminId, adminId))
                 .isInstanceOf(BusinessRuleException.class);
 
         User pending = User.createPendingActivation("Clara", "clara@fit.com", false, FIXED_NOW);
-        when(userRepository.findById(pending.getId())).thenReturn(Optional.of(pending));
+        when(userRepository.findByIdForUpdate(pending.getId())).thenReturn(Optional.of(pending));
         assertThatThrownBy(() -> service.deactivate(true, adminId, pending.getId()))
                 .isInstanceOf(BusinessRuleException.class);
-        assertThatThrownBy(() -> service.reactivate(true, pending.getId()))
+        assertThatThrownBy(() -> service.reactivate(true, adminId, pending.getId()))
                 .isInstanceOf(BusinessRuleException.class);
 
         AdminUserResponse deactivated = service.deactivate(true, adminId, target.getId());
         assertThat(deactivated.status()).isEqualTo(UserStatus.INACTIVE);
         assertThat(deactivated.updatedAt()).isEqualTo(FIXED_NOW);
+        verify(auditService)
+                .recordUserAccountAction(
+                        adminId, target.getId(), AdministrativeAction.USER_DEACTIVATED);
 
-        // Idempotente: já INACTIVE não sobrescreve updatedAt nem persiste de novo
+        // Idempotente: já INACTIVE não sobrescreve updatedAt nem persiste/audita de novo
         Instant later = FIXED_NOW.plusSeconds(60);
         AdminUserService laterService =
-                new AdminUserService(userRepository, Clock.fixed(later, ZoneOffset.UTC));
+                new AdminUserService(
+                        userRepository, auditService, Clock.fixed(later, ZoneOffset.UTC));
         AdminUserResponse deactivatedAgain =
                 laterService.deactivate(true, adminId, target.getId());
         assertThat(deactivatedAgain.status()).isEqualTo(UserStatus.INACTIVE);
         assertThat(deactivatedAgain.updatedAt()).isEqualTo(FIXED_NOW);
         verify(userRepository, times(1)).saveAndFlush(target);
 
-        AdminUserResponse reactivated = laterService.reactivate(true, target.getId());
+        AdminUserResponse reactivated = laterService.reactivate(true, adminId, target.getId());
         assertThat(reactivated.status()).isEqualTo(UserStatus.ACTIVE);
         assertThat(reactivated.updatedAt()).isEqualTo(later);
+        verify(auditService)
+                .recordUserAccountAction(
+                        adminId, target.getId(), AdministrativeAction.USER_REACTIVATED);
 
-        // Idempotente: já ACTIVE não sobrescreve updatedAt nem persiste de novo
+        // Idempotente: já ACTIVE não sobrescreve updatedAt nem persiste/audita de novo
         AdminUserService evenLater =
                 new AdminUserService(
-                        userRepository, Clock.fixed(later.plusSeconds(60), ZoneOffset.UTC));
-        AdminUserResponse reactivatedAgain = evenLater.reactivate(true, target.getId());
+                        userRepository,
+                        auditService,
+                        Clock.fixed(later.plusSeconds(60), ZoneOffset.UTC));
+        AdminUserResponse reactivatedAgain = evenLater.reactivate(true, adminId, target.getId());
         assertThat(reactivatedAgain.updatedAt()).isEqualTo(later);
         verify(userRepository, times(2)).saveAndFlush(target);
+        verify(auditService, times(1))
+                .recordUserAccountAction(
+                        adminId, target.getId(), AdministrativeAction.USER_DEACTIVATED);
+        verify(auditService, times(1))
+                .recordUserAccountAction(
+                        adminId, target.getId(), AdministrativeAction.USER_REACTIVATED);
     }
 }
