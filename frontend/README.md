@@ -43,6 +43,7 @@ Dentro de `frontend/`:
 - **Checagem de tipos TypeScript:** `npm run typecheck`
 - **Testes automatizados (Vitest + Testing Library):** `npm test` (modo observação: `npm run test:watch`)
 - **Cobertura de testes (`coverage/`):** `npm run test:coverage` (usa `src/test/setup.ts` com `cleanup()` e stub `matchMedia`, além do helper `renderWithUser` em `src/test/render.tsx`)
+- **Testes end-to-end (Playwright / Chromium):** `npm run test:e2e` (executa `pretest:e2e` com `npm run build` e roda `e2e/app.e2e.spec.ts` contra `vite preview` em `http://127.0.0.1:4173` com API simulada via `page.route`; instale o navegador uma vez com `npx playwright install chromium`)
 - **Build de produção (`dist/`):** `npm run build`
 - **Pré-visualização do build de produção local:** `npm run preview`
 

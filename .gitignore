@@ -49,6 +49,8 @@ frontend/dist-ssr/
 # Cobertura e relatórios de testes
 coverage/
 jacoco/
+playwright-report/
+test-results/
 
 # IDEs e editores
 .idea/

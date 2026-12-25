@@ -22,7 +22,11 @@ export function AccessDeniedPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12 text-ink">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12 text-ink"
+    >
       <section className="w-full max-w-md rounded-2xl border border-border-default bg-surface p-6 shadow-sm sm:p-8">
         <BrandLogo size="sm" showWordmark className="mb-5" />
         <h1 className="text-2xl font-bold tracking-tight text-ink">

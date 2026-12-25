@@ -3,6 +3,7 @@ import { useAuth } from '../../auth/AuthContext.tsx';
 import { ROUTES } from '../../auth/authorization.ts';
 import { BrandLogo } from '../BrandLogo.tsx';
 import { Badge } from '../ui/Badge.tsx';
+import { SkipLink } from '../ui/SkipLink.tsx';
 
 const GLOBAL_SECTIONS = [
   { label: 'Visão geral', current: true },
@@ -29,6 +30,7 @@ export function AdminLayout() {
       data-layout="admin"
       className="flex min-h-screen flex-col overflow-x-clip bg-canvas text-ink"
     >
+      <SkipLink />
       <header className="border-b border-white/10 bg-ink text-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
@@ -81,7 +83,11 @@ export function AdminLayout() {
           </ul>
         </aside>
 
-        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 md:p-8">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="min-w-0 flex-1 px-4 py-6 sm:px-6 md:p-8"
+        >
           <Outlet />
         </main>
       </div>

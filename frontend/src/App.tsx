@@ -5,6 +5,7 @@ import { AdminLayout } from './components/layouts/AdminLayout.tsx';
 import { ProfessionalLayout } from './components/layouts/ProfessionalLayout.tsx';
 import { StudentLayout } from './components/layouts/StudentLayout.tsx';
 import { ProtectedRoute } from './components/ProtectedRoute.tsx';
+import { RouteTitleUpdater } from './components/RouteTitleUpdater.tsx';
 import { SessionLoadingScreen } from './components/SessionLoadingScreen.tsx';
 import { AccessDeniedPage } from './pages/AccessDeniedPage.tsx';
 import { AdminWorkspacePage } from './pages/AdminWorkspacePage.tsx';
@@ -36,78 +37,81 @@ function RootRedirect() {
 
 export function AppRoutes() {
   return (
-    <Routes>
-      <Route path={ROUTES.root} element={<RootRedirect />} />
-      <Route path={ROUTES.login} element={<LoginPage />} />
-      <Route path={ROUTES.accessDenied} element={<AccessDeniedPage />} />
+    <>
+      <RouteTitleUpdater />
+      <Routes>
+        <Route path={ROUTES.root} element={<RootRedirect />} />
+        <Route path={ROUTES.login} element={<LoginPage />} />
+        <Route path={ROUTES.accessDenied} element={<AccessDeniedPage />} />
 
-      <Route
-        element={
-          <ProtectedRoute requirement={{ kind: 'platformAdmin' }}>
-            <AdminLayout />
-          </ProtectedRoute>
-        }
-      >
-        <Route path={ROUTES.admin} element={<AdminWorkspacePage />} />
-      </Route>
+        <Route
+          element={
+            <ProtectedRoute requirement={{ kind: 'platformAdmin' }}>
+              <AdminLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route path={ROUTES.admin} element={<AdminWorkspacePage />} />
+        </Route>
 
-      <Route
-        element={
-          <ProtectedRoute requirement={{ kind: 'role', role: 'PROFESSIONAL' }}>
-            <ProfessionalLayout />
-          </ProtectedRoute>
-        }
-      >
         <Route
-          path={ROUTES.professional}
-          element={<ProfessionalWorkspacePage />}
-        />
-      </Route>
+          element={
+            <ProtectedRoute requirement={{ kind: 'role', role: 'PROFESSIONAL' }}>
+              <ProfessionalLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route
+            path={ROUTES.professional}
+            element={<ProfessionalWorkspacePage />}
+          />
+        </Route>
 
-      <Route
-        element={
-          <ProtectedRoute requirement={{ kind: 'role', role: 'STUDENT' }}>
-            <StudentLayout />
-          </ProtectedRoute>
-        }
-      >
-        <Route path={ROUTES.student} element={<StudentHomePage />} />
         <Route
-          path={ROUTES.studentWorkoutPlan}
-          element={<StudentWorkoutPlanPage />}
-        />
-        <Route
-          path={ROUTES.studentWorkoutDay}
-          element={<StudentWorkoutDayPage />}
-        />
-        <Route
-          path={ROUTES.studentSession}
-          element={<StudentSessionPage />}
-        />
-        <Route
-          path={ROUTES.studentHistory}
-          element={<StudentHistoryPage />}
-        />
-        <Route
-          path={ROUTES.studentFrequency}
-          element={<StudentFrequencyPage />}
-        />
-        <Route
-          path={ROUTES.studentAssessments}
-          element={<StudentAssessmentsPage />}
-        />
-        <Route
-          path={ROUTES.studentNotifications}
-          element={<StudentNotificationsPage />}
-        />
-        <Route
-          path={ROUTES.studentReminders}
-          element={<StudentRemindersPage />}
-        />
-      </Route>
+          element={
+            <ProtectedRoute requirement={{ kind: 'role', role: 'STUDENT' }}>
+              <StudentLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route path={ROUTES.student} element={<StudentHomePage />} />
+          <Route
+            path={ROUTES.studentWorkoutPlan}
+            element={<StudentWorkoutPlanPage />}
+          />
+          <Route
+            path={ROUTES.studentWorkoutDay}
+            element={<StudentWorkoutDayPage />}
+          />
+          <Route
+            path={ROUTES.studentSession}
+            element={<StudentSessionPage />}
+          />
+          <Route
+            path={ROUTES.studentHistory}
+            element={<StudentHistoryPage />}
+          />
+          <Route
+            path={ROUTES.studentFrequency}
+            element={<StudentFrequencyPage />}
+          />
+          <Route
+            path={ROUTES.studentAssessments}
+            element={<StudentAssessmentsPage />}
+          />
+          <Route
+            path={ROUTES.studentNotifications}
+            element={<StudentNotificationsPage />}
+          />
+          <Route
+            path={ROUTES.studentReminders}
+            element={<StudentRemindersPage />}
+          />
+        </Route>
 
-      <Route path="*" element={<Navigate to={ROUTES.root} replace />} />
-    </Routes>
+        <Route path="*" element={<Navigate to={ROUTES.root} replace />} />
+      </Routes>
+    </>
   );
 }
 

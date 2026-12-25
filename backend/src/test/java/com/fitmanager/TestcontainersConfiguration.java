@@ -2,8 +2,8 @@ package com.fitmanager;
 
 import java.time.Duration;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
@@ -16,6 +16,7 @@ public class TestcontainersConfiguration {
                     .withDatabaseName("fitmanager")
                     .withUsername("fitmanager")
                     .withPassword("fitmanager")
+                    .withCommand("postgres", "-c", "max_connections=300")
                     .waitingFor(
                             Wait.forLogMessage(
                                             ".*database system is ready to accept connections.*\\s",
@@ -26,9 +27,20 @@ public class TestcontainersConfiguration {
         POSTGRES.start();
     }
 
-    @Bean(destroyMethod = "")
-    @ServiceConnection
-    PostgreSQLContainer<?> postgresContainer() {
-        return POSTGRES;
+    /**
+     * Registra propriedades JDBC sem expor o {@link PostgreSQLContainer} como bean gerenciado,
+     * impedindo que contextos {@code @DirtiesContext} encerrem o container compartilhado no meio da
+     * suíte (o Ryuk da Testcontainers remove o container ao encerrar a JVM).
+     */
+    @Bean
+    DynamicPropertyRegistrar postgresPropertiesRegistrar() {
+        return registry -> {
+            if (!POSTGRES.isRunning()) {
+                POSTGRES.start();
+            }
+            registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+            registry.add("spring.datasource.username", POSTGRES::getUsername);
+            registry.add("spring.datasource.password", POSTGRES::getPassword);
+        };
     }
 }

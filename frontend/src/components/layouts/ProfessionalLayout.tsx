@@ -5,6 +5,7 @@ import { getMembershipsForRole, ROUTES } from '../../auth/authorization.ts';
 import { BrandLogo } from '../BrandLogo.tsx';
 import { Badge } from '../ui/Badge.tsx';
 import { Button } from '../ui/Button.tsx';
+import { SkipLink } from '../ui/SkipLink.tsx';
 
 const PROFESSIONAL_SECTIONS = [
   { label: 'Painel', current: true },
@@ -46,6 +47,7 @@ export function ProfessionalLayout() {
       data-layout="professional"
       className="flex min-h-screen flex-col overflow-x-clip bg-canvas text-ink"
     >
+      <SkipLink />
       <header className="border-b border-border-default bg-surface">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex min-w-0 items-center justify-between gap-3 sm:justify-start">
@@ -121,7 +123,11 @@ export function ProfessionalLayout() {
           </ul>
         </aside>
 
-        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 md:p-8">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="min-w-0 flex-1 px-4 py-6 sm:px-6 md:p-8"
+        >
           <Outlet />
         </main>
       </div>

@@ -1917,28 +1917,272 @@ uma vez.
     `StudentAssessmentsPage.test.tsx` `5/5`) + `App.test.tsx` `29/29`,
     `LoginPage.test.tsx` `3/3` e `StudentBottomNav.test.tsx` `5/5` na
     execução anterior, e `npm run build` OK (`531ms`).)*
--   [ ] UX-07 (P1) Melhorar acessibilidade e navegação por teclado.
+-   [x] UX-07 (P1) Melhorar acessibilidade e navegação por teclado.
+    *(Concluído em 2026-12-25 — criados `SkipLink`
+    (`frontend/src/components/ui/SkipLink.tsx`, 1º Tab stop em
+    `AdminLayout`, `ProfessionalLayout` e `StudentLayout`, `preventDefault()`
+    para não poluir o hash/histórico e `focus:outline-2
+    focus:outline-transparent` para `forced-colors`) e
+    `RouteTitleUpdater` (`frontend/src/components/RouteTitleUpdater.tsx`
+    em `App.tsx`, sincronizando `document.title` com normalização de
+    barra final e anúncio `aria-live="polite" aria-atomic="true"` sem
+    `role="status"` fantasma); adicionados `id="main-content"
+    tabIndex={-1}` nos 13 `<main>` (2 layouts, 9 `Student*Page.tsx`,
+    `LoginPage` e `AccessDeniedPage`); adicionados `:focus-visible`
+    global sólido (`var(--color-brand)`), `outline-offset: -2px` em
+    `main[tabindex="-1"]:focus-visible` (sem clipping por
+    `overflow-x-clip`) e `@media (prefers-reduced-motion: reduce)` com
+    duração/delay zerados em `frontend/src/index.css`; aprimorado
+    `ExerciseVideoEmbed` com fechamento por `Escape` (retornando foco ao
+    botão, com nota sobre limitação de `iframe` cross-origin),
+    `focus-visible` compatível com `forced-colors` e aviso
+    `(abre em nova aba)` em `sr-only`. Code review (`0 Blocker / 0 High
+    / 5 Medium / 6 Low`) aplicado nos pontos do escopo (56 anéis
+    translúcidos legados registrados como follow-up opcional). Validado:
+    `typecheck` OK, `accessibility.test.tsx` `7/7` e `App.test.tsx`
+    `29/29` (`36/36`), além de `StudentWorkoutDayPage.test.tsx` `8/8`,
+    `layouts.test.tsx` `4/4` e `responsiveness.test.tsx` `5/5`,
+    `npm run build` OK (`995ms`) e `CSS_RULES_VERIFIED=OK` — **UX 7/7
+    concluído!**)*
 
 ## 16. Testes e qualidade (QUA)
 
--   [ ] QUA-01 (P0) Testar regras de negócio dos services.
--   [ ] QUA-02 (P0) Testar autenticação e autorização.
--   [ ] QUA-03 (P0) Testar isolamento entre academias.
--   [ ] QUA-04 (P0) Testar acesso do aluno aos próprios dados.
--   [ ] QUA-05 (P0) Testar criação/liberação de fichas.
--   [ ] QUA-06 (P0) Testar registro de execução.
--   [ ] QUA-07 (P1) Testar integração com PostgreSQL.
--   [ ] QUA-08 (P1) Testar componentes e fluxos frontend.
--   [ ] QUA-09 (P2) Implementar testes end-to-end.
+-   [x] QUA-01 (P0) Testar regras de negócio dos services. *(Concluído em
+    2026-12-25 — auditados os `38` `@Service` do backend (`35` já
+    cobertos por `*Test.java` dedicado com `@Tag("unit")`) e criadas as
+    `3` suítes unitárias faltantes mais o helper package-private
+    `NoOpTransactionManager`: `AccessActivationServiceTest` (`6/6`:
+    ativação com trim/SHA-256/BCrypt/`markUsed`/revogação de tokens
+    abertos, política de senha, token nulo/em branco sem consulta ao
+    repositório, token inexistente com hash exato, expirado no limite
+    `expiresAt == now`/usado e usuário `ACTIVE`),
+    `NotificationEmailDispatcherTest` (`6/6`: desativação *fail-closed*
+    e `EmailSender` ausente, caminho feliz com `InOrder` comprovando
+    `renewLease` antes do SMTP e `ArgumentCaptor<EmailMessage>`, timeout
+    esgotado `PROCESSING_TIMEOUT_EXHAUSTED`, skips
+    `MISSING_NOTIFICATION`/`MISSING_USER`/`USER_INACTIVE`/
+    `MEMBERSHIP_INACTIVE`/`INVALID_RECIPIENT_EMAIL`, retry com backoff
+    exato para `EmailSendException`/`RuntimeException` ->
+    `SMTP_UNEXPECTED_ERROR` e *fencing* nos 3 pontos de perda de lease:
+    `prepareOrSkip`, `finishSent` e `finishFailure`) e
+    `ReminderDispatcherTest` (`4/4`: desativação *fail-closed*/fila
+    vazia, disparo avançando `nextTriggerAt` exato em
+    `America/Sao_Paulo`, lock vazio/auto-desativação para vínculo
+    inelegível e isolamento de falha por item sem *head-of-line
+    blocking*), atingindo **38/38** `@Service` com cobertura unitária
+    dedicada. Code review (`0 Blocker / 0 High / 6 Medium / 9 Low`)
+    aplicado nos pontos relevantes. Validado: suíte unitária completa
+    `.\mvnw.cmd -B test "-Dgroups=unit"` `393/393` (`0` falhas, `BUILD
+    SUCCESS`, `task-7924`) e reexecução pós-review dos 3 testes
+    `16/16` (`BUILD SUCCESS`, `task-7944`).)*
+-   [x] QUA-02 (P0) Testar autenticação e autorização. *(Concluído em
+    2026-12-25 — auditadas as `17` classes de `com.fitmanager.security`,
+    os testes de `com.fitmanager.identity` e as suítes
+    `frontend/src/auth/*.test.*`; criada a única cobertura unitária
+    faltante `AcademyScopeArgumentResolverTest` (`@Tag("unit")`, `3/3`:
+    `supportsParameter`, resolução delegada a
+    `SecurityAuthorizationService` via `AuthenticatedUser.from(...)`,
+    rejeições `UnauthorizedException` para autenticação
+    nula/não autenticada/principal inválido e limpeza em `@AfterEach`).
+    Code review (`0 Blocker / 0 High / 0 Medium / 6 Low`). Validado:
+    suíte backend transversal de autenticação e autorização (`24`
+    classes unitárias + integração PostgreSQL Testcontainers:
+    `AuthLoginIntegrationTest`, `AuthorizationIntegrationTest`,
+    `BackendPermissionEnforcementIntegrationTest`,
+    `AccessActivationIntegrationTest`,
+    `PasswordManagementIntegrationTest`,
+    `TokenRevocationIntegrationTest`, `AdminUserIntegrationTest`,
+    `CorsFailClosedIntegrationTest` + unitários/WebMvc) **70/70** (`0`
+    falhas, `BUILD SUCCESS`, `task-7994`) e suíte frontend
+    `src/auth/*.test.*` (`api.test.ts` `7/7`, `authorization.test.ts`
+    `4/4`, `storage.test.ts` `2/2`) **3/3 arquivos, 13/13 testes**
+    (`task-8000`).)*
+-   [x] QUA-03 (P0) Testar isolamento entre academias. *(Concluído em
+    2026-12-25 — revalidada sobre o estado atual do repositório (sem
+    duplicar testes já criados em `SAAS-01`..`SAAS-03`, `AUT-08` e
+    `SEG-02`) a suíte completa de isolamento entre academias (`7`
+    classes: unitários/guardas arquiteturais + integração PostgreSQL 16
+    Testcontainers): `AcademyIsolationPolicyTest` `8/8`,
+    `AcademyScopeResolverTest` `9/9`,
+    `AcademyScopingArchitectureTest` `2/2`,
+    `AcademyScopingIntegrationTest` `1/1`,
+    `CrossAcademyDataIsolationIntegrationTest` `1/1`,
+    `ProfessionalAcademyIsolationIntegrationTest` `1/1` e
+    `ResourceOwnershipIntegrationTest` `1/1` — **23/23 testes, 0
+    falhas, `BUILD SUCCESS`** (`task-8030`, `2m11s`).)*
+-   [x] QUA-04 (P0) Testar acesso do aluno aos próprios dados.
+    *(Concluído em 2026-12-25 — revalidada sobre o estado atual do
+    repositório (sem duplicar suítes de `AUT-07`, `SEG-02`, `ALP`,
+    `AVA` e `NOT`) a matriz completa de acesso próprio do aluno em
+    PostgreSQL 16 Testcontainers (`6` classes):
+    `AssessmentIntegrationTest` `1/1`, `NotificationIntegrationTest`
+    `2/2`, `ReminderIntegrationTest` `1/1`,
+    `ResourceOwnershipIntegrationTest` `1/1`,
+    `StudentDataIsolationIntegrationTest` `1/1` e
+    `StudentWorkoutPlanDaysIntegrationTest` `1/1` — **7/7 testes, 0
+    falhas, `BUILD SUCCESS`** (`task-8055`, `4m51s`).)*
+-   [x] QUA-05 (P0) Testar criação/liberação de fichas. *(Concluído em
+    2026-12-25 — revalidada sobre o estado atual do repositório (sem
+    duplicar testes já criados em `TRE-01`..`TRE-11` e `ALP-02`) a suíte
+    completa de `com.fitmanager.workout.*Test` (`22` classes: validação
+    de DTOs, entidades, services, controllers e integração PostgreSQL 16
+    Testcontainers, incl. `WorkoutSchemaAndRepositoryIntegrationTest`
+    `2/2`, `WorkoutPlanIntegrationTest` `6/6`,
+    `WorkoutDayIntegrationTest` `2/2`,
+    `PrescribedExerciseIntegrationTest` `4/4` e
+    `StudentWorkoutPlanDaysIntegrationTest` `1/1`) — **71/71 testes, 0
+    falhas, `BUILD SUCCESS`** (`task-8078`, `3m15s`).)*
+-   [x] QUA-06 (P0) Testar registro de execução. *(Concluído em
+    2026-12-25 — revalidada sobre o estado atual do repositório (sem
+    duplicar testes de `EVO-01`..`EVO-08`) a suíte completa de
+    `com.fitmanager.execution.*Test` (`34` classes: entidades, DTOs,
+    calculadores, avaliadores, services, controllers e `8` suítes de
+    integração PostgreSQL 16 Testcontainers:
+    `ExecutionLoggingIntegrationTest` `1/1`,
+    `ExecutionSchemaAndRepositoryIntegrationTest` `3/3`,
+    `InactiveStudentsIntegrationTest` `1/1`,
+    `PrescriptionExecutionSeparationIntegrationTest` `1/1`,
+    `WorkoutPlanReviewIntegrationTest` `1/1`,
+    `WorkoutProgressIntegrationTest` `1/1`,
+    `WorkoutSessionHistoryIntegrationTest` `1/1` e
+    `WorkoutSessionIntegrationTest` `3/3`) — **70/70 testes, 0 falhas,
+    `BUILD SUCCESS`** (`task-8101`, `3m18s`).)*
+-   [x] QUA-07 (P1) Testar integração com PostgreSQL. *(Concluído em
+    2026-12-25 — revalidada a suíte completa não-unitária com
+    Testcontainers PostgreSQL 16 (`postgres:16-alpine`) + Flyway `V1`–`V21`
+    (`.\mvnw.cmd -B test "-Dgroups=!unit"`). A execução descobriu e
+    permitiu corrigir **2 bugs reais** de ciclo de vida na
+    infraestrutura de testes em `TestcontainersConfiguration.java` (sem
+    alterar código de produção): (1) substituição do bean
+    `PostgreSQLContainer` por `DynamicPropertyRegistrar` (impedindo que
+    `OpenApiDevIntegrationTest` com `@DirtiesContext(AFTER_CLASS)`
+    encerrasse o container compartilhado no meio da suíte); e (2)
+    `.withCommand("postgres", "-c", "max_connections=300")` (evitando
+    `FATAL: sorry, too many clients already` com os múltiplos contextos
+    Spring em cache). Validado: **56 classes / 117/117 testes, 0
+    falhas, `BUILD SUCCESS`** (`task-8174`, `7m29s`), incl.
+    `FlywayMigrationTest` `2/2`, `PostgresConnectionTest` `2/2`,
+    `OpenApiDevIntegrationTest` `2/2`, `LoggingProfileIntegrationTest`
+    `4/4`, `CorsIntegrationTest` `3/3` e `StudentIntegrationTest`
+    `9/9`.)*
+-   [x] QUA-08 (P1) Testar componentes e fluxos frontend. *(Concluído em
+    2026-12-25 — executada a suíte completa de qualidade do frontend
+    espelhando o CI (`npm run typecheck`,
+    `npx vitest run --pool=threads --maxWorkers=2 --coverage` e
+    `npm run build`): **30/30 arquivos, 171/171 testes passaram**
+    (`task-8198`), cobertura V8 global de **86,64% statements / 83,39%
+    branches / 91,28% functions / 86,64% lines** (`src/components/ui`
+    `100%`, `src/components/layouts` `95,65%`, `src/auth` `94,11%`,
+    `src/config` `100%`) e build de produção aprovado (`496ms`).)*
+-   [x] QUA-09 (P2) Implementar testes end-to-end. *(Concluído em
+    2026-12-25 — configurado **Playwright** (`@playwright/test`) em
+    `frontend/` (`playwright.config.ts` com `vite preview` em
+    `http://127.0.0.1:4173 --strictPort`, `forbidOnly`, `retries`,
+    `trace: 'on-first-retry'`, scripts `pretest:e2e`/`test:e2e` em
+    `frontend/package.json` e `playwright-report/`/`test-results/` no
+    `.gitignore`) com Chromium real e API determinística via
+    `page.route` em `frontend/e2e/app.e2e.spec.ts`. Cobre login
+    (validação client-side, `400 ProblemDetail` com `errors[]` por campo
+    e `401 ProblemDetail`), `SkipLink` (1º Tab stop →
+    `main#main-content` sem mutar hash), `document.title` dinâmico,
+    proteção de `/admin` → `/acesso-negado`, fluxo completo de ficha →
+    divisão → início de sessão → série decimal brasileira `42,5 kg` →
+    finalização com confirmação inline, logout com `expect.poll` sem
+    corrida, viewport mobile `390×844` sem overflow horizontal em
+    `/login`, `/aluno`, `/aluno/ficha`, `/aluno/ficha/treinos/day-1`,
+    `/aluno/historico` e `/aluno/frequencia` com `StudentBottomNav`,
+    além de guarda contra `pageerror` e chamadas `/api/v1/**` não
+    mockadas. Code review (`0 Blocker / 2 High / 2 Medium / 4 Low`)
+    aplicado integralmente (incl. contrato fiel
+    `PrescribedExerciseResponse` com `origin: 'GLOBAL'`, checagem de
+    `Authorization` em `/auth/me` e doc em `frontend/README.md`).
+    Validado: `npm run test:e2e` (`pretest:e2e` build `695ms` +
+    Playwright `2/2` em `10.4s`, `task-8282`) — **QUA 9/9
+    concluído!**)*
 
 ## 17. Deploy e operação (DEP)
 
--   [ ] DEP-01 (P1) Definir ambiente de produção.
--   [ ] DEP-02 (P1) Publicar frontend e backend.
--   [ ] DEP-03 (P1) Configurar PostgreSQL de produção.
--   [ ] DEP-04 (P1) Configurar domínio e HTTPS.
--   [ ] DEP-05 (P1) Configurar monitoramento e logs.
--   [ ] DEP-06 (P1) Validar fluxo completo em produção.
+-   [x] DEP-01 (P1) Definir ambiente de produção. *(Concluído em
+    2026-12-25 — documentada a arquitetura de produção em
+    `docs/AMBIENTE_DE_PRODUCAO.md`: frontend SPA em hospedagem
+    estática/CDN com HTTPS (`dist/` ou `frontend/Dockerfile`), backend
+    Spring Boot em PaaS Docker (`backend/Dockerfile` não-root,
+    `/actuator/health`), banco **Aiven for PostgreSQL (plano Free)**
+    com TLS obrigatório (`sslmode=verify-full` + `sslrootcert`) e
+    cuidados de pool Hikari/DR (`SEG-09`), e SMTP transacional
+    gerenciado ativo no go-live (`MAIL_ENABLED=true`, STARTTLS
+    TLSv1.2/TLSv1.3, SPF/DKIM/DMARC). Inclui diagrama Mermaid, matriz
+    completa das `44` variáveis reais de `application.yml`/`env.ts`
+    (distinguindo obrigatórias no startup vs operacionais), checklists
+    de SMTP e postura de segurança/LGPD, com placeholders *A definir*
+    para `DEP-02`..`DEP-05`. Revisão factual (`0 Blocker / 0 High /
+    3 Medium / 3 Low`) aplicada integralmente.)*
+-   [x] DEP-02 (P1) Publicar frontend e backend. *(Concluído em
+    2026-12-25 no escopo de repositório — criados e validados os
+    manifestos e o runbook para **Render Free (Docker)** + **Vercel
+    Free (Vite)** + **Aiven PostgreSQL Free**: `render.yaml`
+    (`fitmanager-backend`, `rootDir: backend`, `dockerfilePath:
+    ./Dockerfile`, `healthCheckPath: /actuator/health`,
+    `autoDeployTrigger: commit`, `SERVER_PORT=10000`,
+    `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5` e `sync: false` em
+    todos os segredos/URLs), `frontend/vercel.json` (JSON válido com
+    rewrite SPA `/(.*) -> /index.html`, headers de segurança e cache
+    imutável em `/assets/(.*)`), `docs/DEPLOY.md` (passo a passo
+    completo incl. nota de permissão de `/etc/secrets/aiven-ca.pem`
+    para `USER fitmanager`, cold start Render Free e
+    `MailHealthIndicator`) e atualização de
+    `docs/AMBIENTE_DE_PRODUCAO.md`. Revisão factual (`0 Blocker /
+    0 High / 1 Medium / 4 Low`) aplicada. Validado:
+    `frontend/vercel.json` JSON OK e `NoSecretsInRepositoryTest` `3/3`
+    (`BUILD SUCCESS`, `task-8345`). **Nota:** a publicação live nas
+    contas externas Render/Vercel/Aiven depende da conexão do GitHub e
+    preenchimento dos segredos pelo usuário conforme `docs/DEPLOY.md`,
+    seguida da validação em `DEP-06`.)*
+-   [x] DEP-03 (P1) Configurar PostgreSQL de produção. *(Concluído em
+    2026-12-25 no escopo de repositório — criado
+    `docs/POSTGRESQL_PRODUCAO.md` para **Aiven for PostgreSQL (plano
+    Free)** (`PostgreSQL 16`, TLS `sslmode=verify-full` +
+    `sslrootcert=/etc/secrets/aiven-ca.pem`, nota de permissão para
+    `USER fitmanager`, pool Hikari `maximum-pool-size=5`, validação
+    Flyway `V1`–`V21` / `20` tabelas base, comandos seguros `pg_dump
+    -Fc --no-owner --no-acl` em Bash e PowerShell 5.1 com SHA-256 sem
+    BOM e gatilhos de upgrade), atualizado `docs/BACKUPS_E_RESTAURACAO.md`
+    corrigindo o drift `V1`–`V20` → `V1`–`V21` e formalizando **RPO ≤
+    24h**, **RTO 1h–4h**, retenção **7 diários + 4 semanais** e teste
+    mensal de restauração, e atualizado `docs/AMBIENTE_DE_PRODUCAO.md`.
+    **Nota:** o provisionamento real no console do Aiven e a carga de
+    `DB_*`/`aiven-ca.pem` no Render são etapas manuais documentadas em
+    `docs/POSTGRESQL_PRODUCAO.md` e `docs/DEPLOY.md`.)*
+-   [x] DEP-04 (P1) Configurar domínio e HTTPS. *(Concluído em
+    2026-12-25 no escopo de repositório — criado
+    `docs/DOMINIO_E_HTTPS.md` com estratégia em 2 fases: (1) go-live
+    imediato com domínios HTTPS gratuitos `*.vercel.app` (Vercel) e
+    `*.onrender.com` (Render), aviso sobre exigência de domínio
+    remetente verificado para SMTP `MAIL_ENABLED=true`; e (2) guia de
+    migração para domínio próprio (`app.<dominio>` / `api.<dominio>`,
+    registros `CNAME`/`SPF`/`DKIM`/`DMARC`, atualização simultânea de
+    `VITE_API_BASE_URL`, `CORS_ALLOWED_ORIGINS` e `APP_PUBLIC_URL`,
+    HSTS/headers de segurança e checklist de validação Bash/PowerShell
+    5.1). Atualizado `docs/AMBIENTE_DE_PRODUCAO.md`. **Nota:** registros
+    DNS e emissão de certificados ocorrem nos painéis externos ao
+    conectar os serviços.)*
+-   [x] DEP-05 (P1) Configurar monitoramento e logs. *(Concluído em
+    2026-12-25 no escopo de repositório — criado
+    `docs/MONITORAMENTO_E_LOGS.md` com estratégia a custo zero: logs
+    JSON nativos do **Render Free** (campos reais verificados em
+    `FitManagerStructuredLogFormatter` e `RequestLoggingFilter` com
+    `X-Request-Id` sanitizado, `/actuator/health` em `DEBUG` e
+    mascaramento `SEG-06`), logs de build/runtime da **Vercel Free**,
+    métricas do console **Aiven Free** e monitor gratuito de uptime
+    (UptimeRobot/Better Stack, timeout `60s`, trade-off de horas do
+    Render Free e risco do `MailHealthIndicator`). Inclui consultas SQL
+    sem PII para outbox de e-mail, conexões e checklist de ativação.
+    Atualizado `docs/AMBIENTE_DE_PRODUCAO.md`. **Nota:** ativação real
+    dos monitores ocorre após o deploy em `DEP-06`.)*
+-   [ ] DEP-06 (P1) Validar fluxo completo em produção. *(Roteiro pronto
+    em `docs/VALIDACAO_PRODUCAO.md` — mantido pendente até a publicação
+    live nas contas Render Free, Vercel Free, Aiven Free e SMTP e
+    execução do smoke test ponta a ponta.)*
 
 ## Ordem sugerida para o MVP
 

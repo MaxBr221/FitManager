@@ -1,8 +1,8 @@
 # FitManager | Plano de Backups e Restauração
 
 > [!IMPORTANT]
-> **Status do documento:** Plano técnico-operacional pré-produção complementar a [PRIVACIDADE_E_DADOS.md](PRIVACIDADE_E_DADOS.md) e [RETENCAO_CORRECAO_EXCLUSAO.md](RETENCAO_CORRECAO_EXCLUSAO.md).
-> **Sem provedor cloud fixo nem SLA contratual inventado:** RPO, RTO, frequência, criptografia gerenciada e retenção definitiva de cópias serão formalizados em `DEP-03` (PostgreSQL de produção).
+> **Status do documento:** Plano técnico-operacional complementar a [PRIVACIDADE_E_DADOS.md](PRIVACIDADE_E_DADOS.md), [RETENCAO_CORRECAO_EXCLUSAO.md](RETENCAO_CORRECAO_EXCLUSAO.md) e [POSTGRESQL_PRODUCAO.md](POSTGRESQL_PRODUCAO.md).
+> **Banco de produção (`DEP-03`):** **Aiven for PostgreSQL (plano Free)** — metas de RPO, RTO, frequência e retenção formalizadas na Seção 2. Criptografia gerenciada/destino de armazenamento externo final são provisionados na conta do operador.
 
 ---
 
@@ -11,7 +11,7 @@
 No MVP atual, **todo o estado persistente** do FitManager reside no **PostgreSQL 16** (`postgres:16-alpine` em desenvolvimento local via `docker-compose.yml`, container `fitmanager-postgres`, volume `postgres_data`, porta local padrão `5435` via `${POSTGRES_PORT:-5435}:5432`).
 
 - **Incluído no backup:**
-  - Todas as `19` tabelas de domínio e segurança (`V1`–`V20`).
+  - Todas as `19` tabelas de domínio e segurança (`V1`–`V21`).
   - Tabela de controle `flyway_schema_history` (essencial porque o backend opera com `validate-on-migrate: true`, `baseline-on-migrate: false` e `ddl-auto: validate`).
 - **Fora do banco (reproduzível via Git / cofre de segredos):**
   - Código-fonte, migrations Flyway e imagens Docker.
@@ -22,16 +22,16 @@ No MVP atual, **todo o estado persistente** do FitManager reside no **PostgreSQL
 
 ## 2. Estratégia e metas (RPO / RTO / retenção)
 
-| Parâmetro | Decisão para produção (`DEP-03`) | Referência recomendada para MVP SaaS |
+| Parâmetro | Decisão para produção (`DEP-03` — Aiven Free) | Referência / Observação |
 | :--- | :--- | :--- |
-| **Tipo de backup** | **A definir em `DEP-03`** | Backup lógico (`pg_dump -Fc`) + snapshot/PITR gerenciado (WAL) quando suportado pelo provedor. |
-| **Frequência** | **A definir em `DEP-03`** | Diário automatizado (mínimo) + backup manual obrigatório antes de migrations estruturais/deploys críticos. |
-| **RPO** *(perda máxima de dados)* | **A definir em `DEP-03`** | Até `24h` com dump diário (ou minutos com PITR/WAL contínuo). |
-| **RTO** *(tempo máximo de recuperação)* | **A definir em `DEP-03`** | `1h`–`4h` em ambiente restaurado e validado. |
-| **Retenção e rotação** | **A definir em `DEP-03`** *(alinhado a `SEG-08` e LGPD)* | Janela curta de diários + cópias semanais/mensais reduzidas; não reter backups além do necessário. |
-| **Criptografia** | **A definir em `DEP-03`** | Em trânsito (TLS) e em repouso (AES-256 / KMS), com chaves separadas do storage de backup. |
-| **Isolamento / Imutabilidade** | **A definir em `DEP-03`** | Conta/bucket separado do host principal (regra 3-2-1), acesso mínimo e proteção contra exclusão acidental (*versioning*/*object lock*). |
-| **Teste de restauração** | **A definir em `DEP-03`** | Teste prático em ambiente isolado ao menos mensalmente ou após mudanças relevantes de schema (ex.: `V20`). |
+| **Tipo de backup** | Backup lógico externo (`pg_dump -Fc --no-owner --no-acl`) + recursos nativos do console Aiven | Ver comandos seguros em [POSTGRESQL_PRODUCAO.md](POSTGRESQL_PRODUCAO.md). |
+| **Frequência** | **Diário** + backup manual obrigatório antes de migrations estruturais/deploys críticos | Automatizar agendamento externo no destino escolhido pelo operador. |
+| **RPO** *(perda máxima de dados)* | **Até `24h`** | Alinhado ao dump diário (upgrade de plano se exigir PITR/minutos). |
+| **RTO** *(tempo máximo de recuperação)* | **`1h`–`4h`** | Em banco restaurado e validado pela Seção 4. |
+| **Retenção e rotação** | **`7` diários + `4` semanais** *(alinhado a `SEG-08` e LGPD)* | Rotacionar automaticamente; não reter backups além do necessário. |
+| **Criptografia** | Em trânsito (`sslmode=verify-full` + CA Aiven) e em repouso (Aiven + storage externo criptografado) | Chaves e segredos separados do armazenamento de backup. |
+| **Isolamento / Imutabilidade** | Storage/conta externa separada do Aiven (regra 3-2-1), acesso mínimo e *versioning* | Nunca versionar dumps no Git. |
+| **Teste de restauração** | **Mensal** em ambiente isolado + após mudanças relevantes de schema (ex.: `V21`) | Validar checklist completo da Seção 4. |
 
 > [!WARNING]
 > Backup **não testado** não é backup confiável. Um arquivo `.dump` só é considerado válido após restauração completa em banco isolado e aprovação do checklist da Seção 4.
@@ -183,7 +183,7 @@ Formato custom (`-Fc`) já é comprimido, permite restauração seletiva/paralel
    LIMIT 5;
    ```
 
-   Todas as linhas devem ter `success = TRUE` e a última `version` deve coincidir com a migration esperada (ex.: `20`).
+   Todas as linhas devem ter `success = TRUE` e a última `version` deve coincidir com a migration esperada (ex.: `21`).
 3. **Presença das `19` tabelas de domínio/segurança + `flyway_schema_history`:**
 
    ```sql
@@ -192,7 +192,7 @@ Formato custom (`-Fc`) já é comprimido, permite restauração seletiva/paralel
    WHERE table_schema = 'public' AND table_type = 'BASE TABLE';
    ```
 
-   Esperado no schema `V1`–`V20`: `20` tabelas (`19` da aplicação + `flyway_schema_history`).
+   Esperado no schema `V1`–`V21`: `20` tabelas (`19` da aplicação + `flyway_schema_history`).
 4. **Conferência de contagens básicas (sem expor PII):**
 
    ```sql

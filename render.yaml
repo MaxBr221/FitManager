@@ -1,0 +1,80 @@
+services:
+  - type: web
+    name: fitmanager-backend
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    autoDeployTrigger: commit
+    envVars:
+      # Perfil vazio garante politica fail-closed (desativa application-dev.yml)
+      - key: SPRING_PROFILES_ACTIVE
+        value: ""
+      - key: FITMANAGER_DOTENV_IMPORT
+        value: ""
+      - key: SERVER_PORT
+        value: "10000"
+      # Pool Hikari enxuto para respeitar limite de conexoes do Aiven Free
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "5"
+      - key: OPENAPI_ENABLED
+        value: "false"
+      - key: MULTIPART_ENABLED
+        value: "false"
+      - key: LOG_FORMAT
+        value: com.fitmanager.common.logging.FitManagerStructuredLogFormatter
+      - key: HTTP_MAX_REQUEST_BODY_BYTES
+        value: "1048576"
+      # Banco de dados Aiven PostgreSQL (Free) — preencher no painel do Render
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      # Segredos e politica de autenticacao/CORS
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRATION
+        value: 1h
+      - key: JWT_ISSUER
+        value: fitmanager-api
+      - key: AUTH_BCRYPT_STRENGTH
+        value: "10"
+      - key: ACTIVATION_TOKEN_TTL
+        value: 48h
+      - key: PASSWORD_RESET_TOKEN_TTL
+        value: 1h
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      # E-mail transacional SMTP ativo no go-live (NOT-03 / DEP-01)
+      - key: MAIL_ENABLED
+        value: "true"
+      - key: MAIL_HOST
+        sync: false
+      - key: MAIL_PORT
+        value: "587"
+      - key: MAIL_USERNAME
+        sync: false
+      - key: MAIL_PASSWORD
+        sync: false
+      - key: MAIL_FROM_ADDRESS
+        sync: false
+      - key: MAIL_FROM_NAME
+        value: FitManager
+      - key: MAIL_SMTP_AUTH
+        value: "true"
+      - key: MAIL_SMTP_STARTTLS_ENABLE
+        value: "true"
+      - key: MAIL_SMTP_STARTTLS_REQUIRED
+        value: "true"
+      - key: MAIL_SMTP_SSL_CHECK_SERVER_IDENTITY
+        value: "true"
+      - key: MAIL_SMTP_SSL_PROTOCOLS
+        value: TLSv1.2 TLSv1.3
+      - key: APP_PUBLIC_URL
+        sync: false
+      # Lembretes configuraveis (NOT-04) — ajustar para "true" quando validado
+      - key: REMINDERS_ENABLED
+        value: "false"

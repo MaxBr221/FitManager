@@ -162,7 +162,11 @@ export function LoginPage() {
   );
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12 text-ink">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12 text-ink"
+    >
       <section className="w-full max-w-md rounded-2xl border border-border-default bg-surface p-6 shadow-sm sm:p-8">
         <header className="mb-6">
           <div className="flex items-center gap-3">
