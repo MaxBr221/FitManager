@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { EQUIPMENT_OPTIONS, MUSCLE_GROUP_OPTIONS } from '../admin/format.ts';
 import { ApiError, isAbortError } from '../auth/api.ts';
@@ -98,6 +98,16 @@ export function ProfessionalExercisesPage() {
     return () => controller.abort();
   }, [accessToken, activeAcademyId, search, handleError, reloadKey]);
 
+  const matchingSuggestions = useMemo(() => {
+    const query = name.trim().toLocaleLowerCase('pt-BR');
+    const pool = query
+      ? exercises.filter((ex) =>
+          ex.name.toLocaleLowerCase('pt-BR').includes(query),
+        )
+      : exercises;
+    return pool.slice(0, 8);
+  }, [exercises, name]);
+
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!accessToken || !activeAcademyId || isSaving) {
@@ -189,15 +199,49 @@ export function ProfessionalExercisesPage() {
             Novo exercício personalizado
           </h2>
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField id="pex-name" label="Nome" required className="sm:col-span-2">
+            <FormField
+              id="pex-name"
+              label="Nome"
+              hint="Clique em uma sugestão abaixo para preencher automaticamente ou confira se o exercício já existe na lista."
+              required
+              className="sm:col-span-2"
+            >
               <input
                 id="pex-name"
                 type="text"
+                list="catalog-exercise-suggestions"
                 maxLength={120}
+                placeholder="Digite ou escolha uma sugestão abaixo..."
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className={inputClasses(false)}
               />
+              <datalist id="catalog-exercise-suggestions">
+                {exercises.map((ex) => (
+                  <option key={ex.id} value={ex.name} />
+                ))}
+              </datalist>
+              {matchingSuggestions.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Sugestões do catálogo">
+                  {matchingSuggestions.map((ex) => (
+                    <button
+                      key={ex.id}
+                      type="button"
+                      onClick={() => {
+                        setName(ex.name);
+                        setMuscleGroup(ex.muscleGroup ?? '');
+                        setEquipment(ex.equipment ?? '');
+                        setDescription(ex.description ?? '');
+                        setVideoUrl(ex.videoUrl ?? '');
+                      }}
+                      className="rounded-full border border-border-strong bg-canvas px-2.5 py-1 text-xs font-medium text-ink transition hover:border-brand hover:bg-brand-soft hover:text-brand-hover"
+                    >
+                      {ex.name}
+                      {ex.origin === 'GLOBAL' ? ' (Padrão)' : ' (Custom)'}
+                    </button>
+                  ))}
+                </div>
+              )}
             </FormField>
             <FormField id="pex-group" label="Grupo muscular">
               <select

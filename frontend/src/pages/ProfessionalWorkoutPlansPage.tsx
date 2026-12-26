@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, isAbortError } from '../auth/api.ts';
 import { useAuth } from '../auth/AuthContext.tsx';
@@ -11,14 +11,28 @@ import { FormAlert } from '../components/ui/FormAlert.tsx';
 import { FormField, inputClasses } from '../components/ui/FormField.tsx';
 import { LoadingState } from '../components/ui/LoadingState.tsx';
 import {
+  addPrescribedExercise,
   archiveWorkoutPlan,
+  createWorkoutDay,
   createWorkoutPlan,
+  deletePrescribedExercise,
+  deleteWorkoutDay,
   duplicateWorkoutPlan,
+  listExercises,
+  listPrescribedExercises,
   listStudents,
   listStudentWorkoutPlans,
+  listWorkoutDays,
   releaseWorkoutPlan,
 } from '../professional/api.ts';
-import type { StudentResponse, WorkoutPlanResponse } from '../professional/types.ts';
+import type {
+  ExerciseResponse,
+  PrescribedExerciseResponse,
+  StudentResponse,
+  WorkoutDayResponse,
+  WorkoutPlanResponse,
+} from '../professional/types.ts';
+import { formatMuscleGroup } from '../student/format.ts';
 import type { WorkoutPlanStatus } from '../student/types.ts';
 
 const PLAN_STATUS_META: Record<
@@ -30,7 +44,7 @@ const PLAN_STATUS_META: Record<
   ARCHIVED: { label: 'Arquivada', variant: 'neutral' },
 };
 
-/** Gestão de fichas de treino por aluno na Área do Profissional (TRE-01..TRE-11). */
+/** Gestão completa de fichas: rascunho -> divisões -> exercícios prescritos -> liberação. */
 export function ProfessionalWorkoutPlansPage() {
   const { user, accessToken, selectedAcademyId, clearSession } = useAuth();
   const navigate = useNavigate();
@@ -45,6 +59,7 @@ export function ProfessionalWorkoutPlansPage() {
   const [students, setStudents] = useState<StudentResponse[]>([]);
   const [selectedStudentId, setSelectedStudentId] = useState<string>('');
   const [plans, setPlans] = useState<WorkoutPlanResponse[]>([]);
+  const [catalog, setCatalog] = useState<ExerciseResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -58,6 +73,27 @@ export function ProfessionalWorkoutPlansPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [busyPlanId, setBusyPlanId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+
+  // Editor de divisões e exercícios da ficha selecionada
+  const [openPlanId, setOpenPlanId] = useState<string | null>(null);
+  const [days, setDays] = useState<WorkoutDayResponse[]>([]);
+  const [exercisesByDay, setExercisesByDay] = useState<
+    Record<string, PrescribedExerciseResponse[]>
+  >({});
+  const [editorLoading, setEditorLoading] = useState(false);
+  const [dayCode, setDayCode] = useState('');
+  const [dayTitle, setDayTitle] = useState('');
+  const [dayBusy, setDayBusy] = useState(false);
+
+  const [exerciseSearch, setExerciseSearch] = useState('');
+  const [activeDayForAdd, setActiveDayForAdd] = useState<string | null>(null);
+  const [selectedExerciseId, setSelectedExerciseId] = useState('');
+  const [setsInput, setSetsInput] = useState('3');
+  const [repsInput, setRepsInput] = useState('10-12');
+  const [loadInput, setLoadInput] = useState('');
+  const [restInput, setRestInput] = useState('60');
+  const [prescribedNotes, setPrescribedNotes] = useState('');
+  const [exBusy, setExBusy] = useState(false);
 
   const handleError = useCallback(
     (err: unknown, fallback: string): string | null => {
@@ -82,23 +118,28 @@ export function ProfessionalWorkoutPlansPage() {
     const controller = new AbortController();
     setIsLoading(true);
     setError(null);
-    listStudents(
-      { accessToken, academyId: activeAcademyId, signal: controller.signal },
-      { page: 0, size: 100 },
-    )
-      .then((page) => {
+    const opts = { accessToken, academyId: activeAcademyId, signal: controller.signal };
+    Promise.all([
+      listStudents(opts, { page: 0, size: 100 }),
+      listExercises(opts, { active: true, page: 0, size: 100 }),
+    ])
+      .then(([studentPage, exercisePage]) => {
         if (controller.signal.aborted) {
           return;
         }
-        setStudents(page.items);
+        setStudents(studentPage.items);
+        setCatalog(exercisePage.items);
+        setSelectedExerciseId(
+          (prev) => prev || exercisePage.items[0]?.id || '',
+        );
         setSelectedStudentId((prev) =>
-          page.items.some((s) => s.studentId === prev)
+          studentPage.items.some((s) => s.studentId === prev)
             ? prev
-            : (page.items[0]?.studentId ?? ''),
+            : (studentPage.items[0]?.studentId ?? ''),
         );
       })
       .catch((err: unknown) => {
-        const msg = handleError(err, 'Não foi possível carregar os alunos.');
+        const msg = handleError(err, 'Não foi possível carregar os dados.');
         if (msg && !controller.signal.aborted) {
           setError(msg);
         }
@@ -135,6 +176,54 @@ export function ProfessionalWorkoutPlansPage() {
     return () => controller.abort();
   }, [accessToken, activeAcademyId, selectedStudentId, handleError, reloadKey]);
 
+  const loadPlanEditor = useCallback(
+    async (planId: string) => {
+      if (!accessToken || !activeAcademyId) {
+        return;
+      }
+      setEditorLoading(true);
+      try {
+        const opts = { accessToken, academyId: activeAcademyId };
+        const loadedDays = await listWorkoutDays(opts, planId);
+        setDays(loadedDays);
+        const entries = await Promise.all(
+          loadedDays.map(async (d) => [
+            d.id,
+            await listPrescribedExercises(opts, planId, d.id),
+          ] as const),
+        );
+        setExercisesByDay(Object.fromEntries(entries));
+      } catch (err) {
+        const msg = handleError(err, 'Não foi possível carregar as divisões.');
+        if (msg) {
+          setFeedback({ variant: 'error', message: msg });
+        }
+      } finally {
+        setEditorLoading(false);
+      }
+    },
+    [accessToken, activeAcademyId, handleError],
+  );
+
+  const filteredCatalog = useMemo(() => {
+    const q = exerciseSearch.trim().toLocaleLowerCase('pt-BR');
+    if (!q) {
+      return catalog;
+    }
+    return catalog.filter((ex) =>
+      ex.name.toLocaleLowerCase('pt-BR').includes(q),
+    );
+  }, [catalog, exerciseSearch]);
+
+  useEffect(() => {
+    if (
+      filteredCatalog.length > 0 &&
+      !filteredCatalog.some((ex) => ex.id === selectedExerciseId)
+    ) {
+      setSelectedExerciseId(filteredCatalog[0].id);
+    }
+  }, [filteredCatalog, selectedExerciseId]);
+
   async function handleCreatePlan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!accessToken || !activeAcademyId || !selectedStudentId || isSaving) {
@@ -147,7 +236,7 @@ export function ProfessionalWorkoutPlansPage() {
     setIsSaving(true);
     setFeedback(null);
     try {
-      await createWorkoutPlan(
+      const created = await createWorkoutPlan(
         { accessToken, academyId: activeAcademyId },
         selectedStudentId,
         {
@@ -159,8 +248,13 @@ export function ProfessionalWorkoutPlansPage() {
       setTitle('');
       setGoal('');
       setNotes('');
-      setFeedback({ variant: 'success', message: 'Ficha criada em rascunho.' });
+      setOpenPlanId(created.id);
       setReloadKey((k) => k + 1);
+      await loadPlanEditor(created.id);
+      setFeedback({
+        variant: 'success',
+        message: 'Ficha criada! Agora adicione ao menos uma divisão de treino e clique em Liberar.',
+      });
     } catch (err) {
       const msg = handleError(err, 'Não foi possível criar a ficha.');
       if (msg) {
@@ -168,6 +262,139 @@ export function ProfessionalWorkoutPlansPage() {
       }
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  async function handleAddDay(event: FormEvent<HTMLFormElement>, planId: string) {
+    event.preventDefault();
+    if (!accessToken || !activeAcademyId || dayBusy) {
+      return;
+    }
+    if (!dayTitle.trim()) {
+      setFeedback({
+        variant: 'error',
+        message: 'Informe o título da divisão (ex.: Peito e Tríceps).',
+      });
+      return;
+    }
+    setDayBusy(true);
+    setFeedback(null);
+    try {
+      await createWorkoutDay({ accessToken, academyId: activeAcademyId }, planId, {
+        divisionCode: dayCode.trim() || null,
+        title: dayTitle.trim(),
+      });
+      setDayCode('');
+      setDayTitle('');
+      await loadPlanEditor(planId);
+      setFeedback({ variant: 'success', message: 'Divisão de treino adicionada.' });
+    } catch (err) {
+      const msg = handleError(err, 'Não foi possível adicionar a divisão.');
+      if (msg) {
+        setFeedback({ variant: 'error', message: msg });
+      }
+    } finally {
+      setDayBusy(false);
+    }
+  }
+
+  async function handleDeleteDay(planId: string, dayId: string) {
+    if (!accessToken || !activeAcademyId || dayBusy) {
+      return;
+    }
+    setDayBusy(true);
+    try {
+      await deleteWorkoutDay(
+        { accessToken, academyId: activeAcademyId },
+        planId,
+        dayId,
+      );
+      await loadPlanEditor(planId);
+      setFeedback({ variant: 'success', message: 'Divisão removida.' });
+    } catch (err) {
+      const msg = handleError(err, 'Não foi possível remover a divisão.');
+      if (msg) {
+        setFeedback({ variant: 'error', message: msg });
+      }
+    } finally {
+      setDayBusy(false);
+    }
+  }
+
+  async function handleAddExercise(
+    event: FormEvent<HTMLFormElement>,
+    planId: string,
+    dayId: string,
+  ) {
+    event.preventDefault();
+    if (!accessToken || !activeAcademyId || exBusy || !selectedExerciseId) {
+      return;
+    }
+    const sets = Number(setsInput);
+    const rest = restInput.trim() ? Number(restInput) : null;
+    const load = loadInput.trim() ? Number(loadInput.replace(',', '.')) : null;
+    if (!Number.isInteger(sets) || sets < 1 || sets > 50) {
+      setFeedback({ variant: 'error', message: 'Séries deve ser entre 1 e 50.' });
+      return;
+    }
+    if (!repsInput.trim()) {
+      setFeedback({ variant: 'error', message: 'Informe as repetições (ex.: 10-12).' });
+      return;
+    }
+    setExBusy(true);
+    setFeedback(null);
+    try {
+      await addPrescribedExercise(
+        { accessToken, academyId: activeAcademyId },
+        planId,
+        dayId,
+        {
+          exerciseId: selectedExerciseId,
+          sets,
+          reps: repsInput.trim(),
+          suggestedLoadKg: load !== null && !Number.isNaN(load) ? load : null,
+          restSeconds: rest !== null && !Number.isNaN(rest) ? rest : null,
+          notes: prescribedNotes.trim() || null,
+        },
+      );
+      setLoadInput('');
+      setPrescribedNotes('');
+      await loadPlanEditor(planId);
+      setFeedback({ variant: 'success', message: 'Exercício adicionado ao treino.' });
+    } catch (err) {
+      const msg = handleError(err, 'Não foi possível adicionar o exercício.');
+      if (msg) {
+        setFeedback({ variant: 'error', message: msg });
+      }
+    } finally {
+      setExBusy(false);
+    }
+  }
+
+  async function handleDeleteExercise(
+    planId: string,
+    dayId: string,
+    prescribedExerciseId: string,
+  ) {
+    if (!accessToken || !activeAcademyId || exBusy) {
+      return;
+    }
+    setExBusy(true);
+    try {
+      await deletePrescribedExercise(
+        { accessToken, academyId: activeAcademyId },
+        planId,
+        dayId,
+        prescribedExerciseId,
+      );
+      await loadPlanEditor(planId);
+    } catch (err) {
+      const msg = handleError(err, 'Não foi possível remover o exercício.');
+      if (msg) {
+        setFeedback({ variant: 'error', message: msg });
+      }
+    } finally {
+      setExBusy(false);
     }
   }
 
@@ -184,7 +411,7 @@ export function ProfessionalWorkoutPlansPage() {
       const opts = { accessToken, academyId: activeAcademyId };
       if (action === 'release') {
         await releaseWorkoutPlan(opts, planId);
-        setFeedback({ variant: 'success', message: 'Ficha liberada ao aluno.' });
+        setFeedback({ variant: 'success', message: 'Ficha liberada ao aluno!' });
       } else if (action === 'archive') {
         await archiveWorkoutPlan(opts, planId);
         setFeedback({ variant: 'success', message: 'Ficha arquivada.' });
@@ -208,14 +435,14 @@ export function ProfessionalWorkoutPlansPage() {
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-ink">Fichas</h1>
         <p className="mt-1 text-sm text-ink-muted">
-          Crie rascunhos, libere fichas vigentes, duplique ou arquive históricos.
+          1) Crie o rascunho · 2) Clique em <strong>Montar treinos</strong> para adicionar divisões (A, B, C) e exercícios do catálogo · 3) Clique em <strong>Liberar</strong>.
         </p>
       </header>
 
       {feedback && <FormAlert variant={feedback.variant}>{feedback.message}</FormAlert>}
 
       {isLoading ? (
-        <LoadingState message="Carregando alunos..." />
+        <LoadingState message="Carregando alunos e catálogo..." />
       ) : error ? (
         <ErrorState
           message={error}
@@ -234,7 +461,10 @@ export function ProfessionalWorkoutPlansPage() {
               <select
                 id="plan-student"
                 value={selectedStudentId}
-                onChange={(e) => setSelectedStudentId(e.target.value)}
+                onChange={(e) => {
+                  setSelectedStudentId(e.target.value);
+                  setOpenPlanId(null);
+                }}
                 className={inputClasses(false)}
               >
                 {students.map((s) => (
@@ -257,6 +487,7 @@ export function ProfessionalWorkoutPlansPage() {
                   id="plan-title"
                   type="text"
                   maxLength={120}
+                  placeholder="Ex.: Hipertrofia ABC"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   className={inputClasses(false)}
@@ -267,6 +498,7 @@ export function ProfessionalWorkoutPlansPage() {
                   id="plan-goal"
                   type="text"
                   maxLength={200}
+                  placeholder="Ex.: Ganho de massa"
                   value={goal}
                   onChange={(e) => setGoal(e.target.value)}
                   className={inputClasses(false)}
@@ -297,57 +529,354 @@ export function ProfessionalWorkoutPlansPage() {
               description="Use o formulário acima para criar a primeira ficha."
             />
           ) : (
-            <ul className="space-y-3">
+            <ul className="space-y-4">
               {plans.map((plan) => {
                 const meta = PLAN_STATUS_META[plan.status];
+                const isOpen = openPlanId === plan.id;
+                const isEditable = plan.status === 'DRAFT';
                 return (
                   <li
                     key={plan.id}
-                    className="flex flex-col gap-3 rounded-2xl border border-border-default bg-surface p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between"
+                    className="space-y-4 rounded-2xl border border-border-default bg-surface p-5 shadow-sm"
                   >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="break-words text-base font-semibold text-ink">
-                          {plan.title}
-                        </h3>
-                        <Badge variant={meta.variant}>{meta.label}</Badge>
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="break-words text-base font-semibold text-ink">
+                            {plan.title}
+                          </h3>
+                          <Badge variant={meta.variant}>{meta.label}</Badge>
+                        </div>
+                        {plan.goal && (
+                          <p className="mt-1 break-words text-sm text-ink-muted">
+                            {plan.goal}
+                          </p>
+                        )}
                       </div>
-                      {plan.goal && (
-                        <p className="mt-1 break-words text-sm text-ink-muted">
-                          {plan.goal}
-                        </p>
-                      )}
+
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant={isOpen ? 'primary' : 'secondary'}
+                          onClick={() => {
+                            if (isOpen) {
+                              setOpenPlanId(null);
+                            } else {
+                              setOpenPlanId(plan.id);
+                              void loadPlanEditor(plan.id);
+                            }
+                          }}
+                        >
+                          {isOpen ? 'Fechar treinos' : 'Montar treinos'}
+                        </Button>
+                        {plan.status === 'DRAFT' && (
+                          <Button
+                            size="sm"
+                            disabled={busyPlanId === plan.id}
+                            onClick={() => void handleAction(plan.id, 'release')}
+                          >
+                            Liberar
+                          </Button>
+                        )}
+                        {plan.status !== 'ARCHIVED' && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={busyPlanId === plan.id}
+                            onClick={() => void handleAction(plan.id, 'archive')}
+                          >
+                            Arquivar
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={busyPlanId === plan.id}
+                          onClick={() => void handleAction(plan.id, 'duplicate')}
+                        >
+                          Duplicar
+                        </Button>
+                      </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
-                      {plan.status === 'DRAFT' && (
-                        <Button
-                          size="sm"
-                          disabled={busyPlanId === plan.id}
-                          onClick={() => void handleAction(plan.id, 'release')}
-                        >
-                          Liberar
-                        </Button>
-                      )}
-                      {plan.status !== 'ARCHIVED' && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={busyPlanId === plan.id}
-                          onClick={() => void handleAction(plan.id, 'archive')}
-                        >
-                          Arquivar
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={busyPlanId === plan.id}
-                        onClick={() => void handleAction(plan.id, 'duplicate')}
-                      >
-                        Duplicar
-                      </Button>
-                    </div>
+                    {isOpen && (
+                      <div className="space-y-4 rounded-xl border border-border-default bg-canvas p-4">
+                        <h4 className="text-sm font-semibold text-ink">
+                          Divisões de treino e exercícios prescritos
+                        </h4>
+
+                        {isEditable && (
+                          <form
+                            onSubmit={(e) => void handleAddDay(e, plan.id)}
+                            className="flex flex-col gap-2 sm:flex-row sm:items-end"
+                          >
+                            <div className="w-full sm:w-28">
+                              <FormField id={`day-code-${plan.id}`} label="Código">
+                                <input
+                                  id={`day-code-${plan.id}`}
+                                  type="text"
+                                  maxLength={16}
+                                  placeholder="A"
+                                  value={dayCode}
+                                  onChange={(e) => setDayCode(e.target.value)}
+                                  className={inputClasses(false)}
+                                />
+                              </FormField>
+                            </div>
+                            <div className="flex-1">
+                              <FormField id={`day-title-${plan.id}`} label="Título da divisão" required>
+                                <input
+                                  id={`day-title-${plan.id}`}
+                                  type="text"
+                                  maxLength={120}
+                                  placeholder="Ex.: Peito e Tríceps"
+                                  value={dayTitle}
+                                  onChange={(e) => setDayTitle(e.target.value)}
+                                  className={inputClasses(false)}
+                                />
+                              </FormField>
+                            </div>
+                            <Button type="submit" size="sm" disabled={dayBusy}>
+                              + Divisão
+                            </Button>
+                          </form>
+                        )}
+
+                        {editorLoading ? (
+                          <LoadingState message="Carregando divisões..." />
+                        ) : days.length === 0 ? (
+                          <p className="text-xs text-ink-muted">
+                            Nenhuma divisão cadastrada ainda. Adicione pelo menos uma (ex.: A — Peito e Tríceps) para poder liberar a ficha.
+                          </p>
+                        ) : (
+                          <ul className="space-y-3">
+                            {days.map((day) => {
+                              const dayExercises = exercisesByDay[day.id] ?? [];
+                              const isAddingHere = activeDayForAdd === day.id;
+                              return (
+                                <li
+                                  key={day.id}
+                                  className="space-y-3 rounded-lg border border-border-default bg-surface p-4"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                      <Badge variant="brand">{day.divisionCode}</Badge>
+                                      <span className="text-sm font-semibold text-ink">
+                                        {day.title}
+                                      </span>
+                                    </div>
+                                    {isEditable && (
+                                      <div className="flex gap-2">
+                                        <Button
+                                          size="sm"
+                                          variant="secondary"
+                                          onClick={() =>
+                                            setActiveDayForAdd((prev) =>
+                                              prev === day.id ? null : day.id,
+                                            )
+                                          }
+                                        >
+                                          {isAddingHere ? 'Fechar' : '+ Exercício'}
+                                        </Button>
+                                        <Button
+                                          size="sm"
+                                          variant="ghost"
+                                          disabled={dayBusy}
+                                          onClick={() =>
+                                            void handleDeleteDay(plan.id, day.id)
+                                          }
+                                        >
+                                          Remover divisão
+                                        </Button>
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  {isEditable && isAddingHere && (
+                                    <form
+                                      onSubmit={(e) =>
+                                        void handleAddExercise(e, plan.id, day.id)
+                                      }
+                                      className="grid gap-3 rounded-lg border border-border-default bg-canvas p-3 sm:grid-cols-4"
+                                    >
+                                      <div className="sm:col-span-4">
+                                        <FormField
+                                          id={`ex-search-${day.id}`}
+                                          label="Filtrar catálogo de exercícios"
+                                        >
+                                          <input
+                                            id={`ex-search-${day.id}`}
+                                            type="search"
+                                            placeholder="Digite para filtrar a lista abaixo..."
+                                            value={exerciseSearch}
+                                            onChange={(e) =>
+                                              setExerciseSearch(e.target.value)
+                                            }
+                                            className={inputClasses(false)}
+                                          />
+                                        </FormField>
+                                      </div>
+
+                                      <div className="sm:col-span-4">
+                                        <FormField
+                                          id={`ex-select-${day.id}`}
+                                          label="Escolher exercício do catálogo"
+                                          required
+                                        >
+                                          <select
+                                            id={`ex-select-${day.id}`}
+                                            value={selectedExerciseId}
+                                            onChange={(e) =>
+                                              setSelectedExerciseId(e.target.value)
+                                            }
+                                            className={inputClasses(false)}
+                                          >
+                                            {filteredCatalog.map((ex) => {
+                                              const mg = formatMuscleGroup(ex.muscleGroup);
+                                              return (
+                                                <option key={ex.id} value={ex.id}>
+                                                  {ex.name}
+                                                  {mg ? ` (${mg})` : ''}
+                                                  {ex.origin === 'CUSTOM'
+                                                    ? ' · Personalizado'
+                                                    : ''}
+                                                </option>
+                                              );
+                                            })}
+                                          </select>
+                                        </FormField>
+                                      </div>
+
+                                      <FormField id={`ex-sets-${day.id}`} label="Séries" required>
+                                        <input
+                                          id={`ex-sets-${day.id}`}
+                                          type="number"
+                                          min={1}
+                                          max={50}
+                                          value={setsInput}
+                                          onChange={(e) => setSetsInput(e.target.value)}
+                                          className={inputClasses(false)}
+                                        />
+                                      </FormField>
+
+                                      <FormField id={`ex-reps-${day.id}`} label="Repetições" required>
+                                        <input
+                                          id={`ex-reps-${day.id}`}
+                                          type="text"
+                                          placeholder="10-12"
+                                          value={repsInput}
+                                          onChange={(e) => setRepsInput(e.target.value)}
+                                          className={inputClasses(false)}
+                                        />
+                                      </FormField>
+
+                                      <FormField id={`ex-load-${day.id}`} label="Carga kg">
+                                        <input
+                                          id={`ex-load-${day.id}`}
+                                          type="number"
+                                          step="0.5"
+                                          min={0}
+                                          placeholder="Opcional"
+                                          value={loadInput}
+                                          onChange={(e) => setLoadInput(e.target.value)}
+                                          className={inputClasses(false)}
+                                        />
+                                      </FormField>
+
+                                      <FormField id={`ex-rest-${day.id}`} label="Descanso (s)">
+                                        <input
+                                          id={`ex-rest-${day.id}`}
+                                          type="number"
+                                          min={0}
+                                          max={600}
+                                          value={restInput}
+                                          onChange={(e) => setRestInput(e.target.value)}
+                                          className={inputClasses(false)}
+                                        />
+                                      </FormField>
+
+                                      <div className="sm:col-span-4">
+                                        <FormField
+                                          id={`ex-notes-${day.id}`}
+                                          label="Observações (opcional)"
+                                        >
+                                          <input
+                                            id={`ex-notes-${day.id}`}
+                                            type="text"
+                                            maxLength={500}
+                                            value={prescribedNotes}
+                                            onChange={(e) =>
+                                              setPrescribedNotes(e.target.value)
+                                            }
+                                            className={inputClasses(false)}
+                                          />
+                                        </FormField>
+                                      </div>
+
+                                      <div className="flex justify-end sm:col-span-4">
+                                        <Button
+                                          type="submit"
+                                          size="sm"
+                                          disabled={exBusy || !selectedExerciseId}
+                                        >
+                                          {exBusy ? 'Adicionando...' : 'Adicionar ao treino'}
+                                        </Button>
+                                      </div>
+                                    </form>
+                                  )}
+
+                                  {dayExercises.length === 0 ? (
+                                    <p className="text-xs text-ink-subtle">
+                                      Nenhum exercício nesta divisão ainda.
+                                    </p>
+                                  ) : (
+                                    <ul className="divide-y divide-border-default">
+                                      {dayExercises.map((pe) => (
+                                        <li
+                                          key={pe.id}
+                                          className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
+                                        >
+                                          <div>
+                                            <span className="font-medium text-ink">
+                                              {pe.position}. {pe.exercise.name}
+                                            </span>{' '}
+                                            <span className="text-xs text-ink-muted">
+                                              — {pe.sets}x{pe.reps}
+                                              {pe.suggestedLoadKg !== null
+                                                ? ` · ${pe.suggestedLoadKg} kg`
+                                                : ''}
+                                              {pe.restSeconds !== null
+                                                ? ` · ${pe.restSeconds}s desc.`
+                                                : ''}
+                                            </span>
+                                          </div>
+                                          {isEditable && (
+                                            <Button
+                                              size="sm"
+                                              variant="ghost"
+                                              disabled={exBusy}
+                                              onClick={() =>
+                                                void handleDeleteExercise(
+                                                  plan.id,
+                                                  day.id,
+                                                  pe.id,
+                                                )
+                                              }
+                                            >
+                                              Remover
+                                            </Button>
+                                          )}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </div>
+                    )}
                   </li>
                 );
               })}

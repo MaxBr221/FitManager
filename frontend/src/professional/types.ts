@@ -94,6 +94,55 @@ export interface SaveWorkoutPlanPayload {
   endsOn?: string | null;
 }
 
+export interface WorkoutDayResponse {
+  id: string;
+  workoutPlanId: string;
+  divisionCode: string;
+  title: string;
+  position: number;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SaveWorkoutDayPayload {
+  divisionCode?: string | null;
+  title: string;
+  notes?: string | null;
+}
+
+export interface PrescribedExerciseResponse {
+  id: string;
+  workoutDayId: string;
+  exerciseId: string;
+  exercise: {
+    id: string;
+    name: string;
+    muscleGroup: MuscleGroup | null;
+    equipment: Equipment | null;
+    videoUrl: string | null;
+    origin: ExerciseOrigin;
+    active: boolean;
+  };
+  position: number;
+  sets: number;
+  reps: string;
+  suggestedLoadKg: number | null;
+  restSeconds: number | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SavePrescribedExercisePayload {
+  exerciseId: string;
+  sets: number;
+  reps: string;
+  suggestedLoadKg?: number | null;
+  restSeconds?: number | null;
+  notes?: string | null;
+}
+
 export type ExerciseOrigin = 'GLOBAL' | 'CUSTOM';
 
 export interface ExerciseResponse {

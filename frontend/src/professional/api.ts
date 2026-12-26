@@ -14,14 +14,18 @@ import type {
   ExerciseRequestResponse,
   ExerciseRequestStatus,
   ExerciseResponse,
+  PrescribedExerciseResponse,
   RegisterStudentPayload,
   SaveCustomExercisePayload,
+  SavePrescribedExercisePayload,
+  SaveWorkoutDayPayload,
   SaveWorkoutPlanPayload,
   StudentHistorySummaryResponse,
   StudentPageResponse,
   StudentRegistrationResponse,
   StudentResponse,
   StudentTrendsResponse,
+  WorkoutDayResponse,
   WorkoutPlanResponse,
 } from './types.ts';
 
@@ -32,7 +36,7 @@ export interface ProfessionalRequestOptions {
 }
 
 async function proRequestJson<T>(
-  method: 'GET' | 'POST' | 'PUT' | 'PATCH',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   options: ProfessionalRequestOptions,
   body?: unknown,
@@ -185,6 +189,81 @@ export function duplicateWorkoutPlan(
   return proRequestJson(
     'POST',
     `/api/v1/workout-plans/${encodeURIComponent(planId)}/duplicate`,
+    options,
+  );
+}
+
+export function listWorkoutDays(
+  options: ProfessionalRequestOptions,
+  planId: string,
+): Promise<WorkoutDayResponse[]> {
+  return proRequestJson(
+    'GET',
+    `/api/v1/workout-plans/${encodeURIComponent(planId)}/days`,
+    options,
+  );
+}
+
+export function createWorkoutDay(
+  options: ProfessionalRequestOptions,
+  planId: string,
+  payload: SaveWorkoutDayPayload,
+): Promise<WorkoutDayResponse> {
+  return proRequestJson(
+    'POST',
+    `/api/v1/workout-plans/${encodeURIComponent(planId)}/days`,
+    options,
+    payload,
+  );
+}
+
+export function deleteWorkoutDay(
+  options: ProfessionalRequestOptions,
+  planId: string,
+  dayId: string,
+): Promise<void> {
+  return proRequestJson(
+    'DELETE',
+    `/api/v1/workout-plans/${encodeURIComponent(planId)}/days/${encodeURIComponent(dayId)}`,
+    options,
+  );
+}
+
+export function listPrescribedExercises(
+  options: ProfessionalRequestOptions,
+  planId: string,
+  dayId: string,
+): Promise<PrescribedExerciseResponse[]> {
+  return proRequestJson(
+    'GET',
+    `/api/v1/workout-plans/${encodeURIComponent(planId)}/days/${encodeURIComponent(dayId)}/exercises`,
+    options,
+  );
+}
+
+export function addPrescribedExercise(
+  options: ProfessionalRequestOptions,
+  planId: string,
+  dayId: string,
+  payload: SavePrescribedExercisePayload,
+): Promise<PrescribedExerciseResponse> {
+  return proRequestJson(
+    'POST',
+    `/api/v1/workout-plans/${encodeURIComponent(planId)}/days/${encodeURIComponent(dayId)}/exercises`,
+    options,
+    payload,
+  );
+}
+
+export function deletePrescribedExercise(
+  options: ProfessionalRequestOptions,
+  planId: string,
+  dayId: string,
+  prescribedExerciseId: string,
+): Promise<void> {
+  return proRequestJson(
+    'DELETE',
+    `/api/v1/workout-plans/${encodeURIComponent(planId)}/days/${encodeURIComponent(dayId)}/exercises/${encodeURIComponent(prescribedExerciseId)}`,
     options,
   );
 }
