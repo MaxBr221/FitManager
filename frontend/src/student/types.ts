@@ -326,7 +326,33 @@ export interface AssessmentComparisonResponse {
 export type NotificationType =
   | 'WORKOUT_PLAN_RELEASED'
   | 'WORKOUT_PLAN_UPDATED'
-  | 'REMINDER';
+  | 'REMINDER'
+  | 'EXERCISE_REQUEST_REVIEWED';
+
+export type ExerciseRequestType = 'ADD_EXERCISE' | 'REPLACE_EXERCISE';
+
+export type ExerciseRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface ExerciseRequestResponse {
+  id: string;
+  studentId: string;
+  currentExerciseId: string | null;
+  requestType: ExerciseRequestType;
+  requestedExerciseName: string;
+  reason: string;
+  status: ExerciseRequestStatus;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateExerciseRequestPayload {
+  requestType: ExerciseRequestType;
+  currentExerciseId?: string | null;
+  requestedExerciseName: string;
+  reason: string;
+}
 
 export type DayOfWeek =
   | 'MONDAY'

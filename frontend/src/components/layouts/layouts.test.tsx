@@ -71,6 +71,12 @@ describe('Role layouts (UX-02)', () => {
     expect(screen.queryByText('Academia Alpha')).not.toBeInTheDocument();
     expect(screen.getByText('Governança global')).toBeInTheDocument();
     expect(screen.getByText('FitManager').className).toContain('text-white');
+    expect(screen.getByRole('link', { name: 'Visão geral' })).toHaveAttribute('href', '/admin');
+    expect(screen.getByRole('link', { name: 'Academias' })).toHaveAttribute('href', '/admin/academias');
+    expect(screen.getByRole('link', { name: 'Planos' })).toHaveAttribute('href', '/admin/planos');
+    expect(screen.getByRole('link', { name: 'Assinaturas' })).toHaveAttribute('href', '/admin/assinaturas');
+    expect(screen.getByRole('link', { name: 'Biblioteca padrão' })).toHaveAttribute('href', '/admin/exercicios');
+    expect(screen.getByRole('link', { name: 'Contas e auditoria' })).toHaveAttribute('href', '/admin/contas');
 
     await user.click(screen.getByRole('button', { name: /sair/i }));
     expect(

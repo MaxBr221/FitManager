@@ -18,6 +18,8 @@ public interface UserAcademyMembershipRepository extends JpaRepository<UserAcade
 
     boolean existsByUserIdAndAcademyIdAndActiveTrue(UUID userId, UUID academyId);
 
+    long countByAcademyIdAndRoleAndActiveTrue(UUID academyId, MembershipRole role);
+
     @Query(
             "SELECT COUNT(m) > 0 FROM UserAcademyMembership m"
                     + " WHERE m.user.id = :userId"

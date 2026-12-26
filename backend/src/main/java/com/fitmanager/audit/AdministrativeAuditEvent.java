@@ -81,11 +81,13 @@ public class AdministrativeAuditEvent {
         Objects.requireNonNull(origin, "origin não pode ser nulo.");
         Objects.requireNonNull(action, "action não pode ser nulo.");
         Objects.requireNonNull(targetType, "targetType não pode ser nulo.");
-        if (targetType == AuditTargetType.USER && academyId != null) {
+        boolean globalTarget =
+                targetType == AuditTargetType.USER || targetType == AuditTargetType.PLAN;
+        if (globalTarget && academyId != null) {
             throw new IllegalArgumentException(
-                    "Eventos de auditoria de USER não devem possuir academyId.");
+                    "Eventos de auditoria de " + targetType + " não devem possuir academyId.");
         }
-        if (targetType != AuditTargetType.USER && academyId == null) {
+        if (!globalTarget && academyId == null) {
             throw new IllegalArgumentException(
                     "academyId é obrigatório para eventos de auditoria do tipo " + targetType + ".");
         }
@@ -111,7 +113,8 @@ public class AdministrativeAuditEvent {
                                         case ACADEMY_CREATED,
                                                 ACADEMY_UPDATED,
                                                 ACADEMY_DEACTIVATED,
-                                                ACADEMY_REACTIVATED ->
+                                                ACADEMY_REACTIVATED,
+                                                ACADEMY_PLAN_ASSIGNED ->
                                                 true;
                                         default -> false;
                                     };
@@ -143,6 +146,27 @@ public class AdministrativeAuditEvent {
                             origin == AuditOrigin.PLATFORM_ADMIN
                                     && (action == AdministrativeAction.USER_DEACTIVATED
                                             || action == AdministrativeAction.USER_REACTIVATED);
+                    case PLAN ->
+                            origin == AuditOrigin.PLATFORM_ADMIN
+                                    && switch (action) {
+                                        case PLAN_CREATED,
+                                                PLAN_UPDATED,
+                                                PLAN_DEACTIVATED,
+                                                PLAN_REACTIVATED ->
+                                                true;
+                                        default -> false;
+                                    };
+                    case SUBSCRIPTION ->
+                            origin == AuditOrigin.PLATFORM_ADMIN
+                                    && switch (action) {
+                                        case SUBSCRIPTION_CREATED,
+                                                SUBSCRIPTION_ACTIVATED,
+                                                SUBSCRIPTION_MARKED_PAST_DUE,
+                                                SUBSCRIPTION_CANCELLED,
+                                                SUBSCRIPTION_EXPIRED ->
+                                                true;
+                                        default -> false;
+                                    };
                 };
         if (!valid) {
             throw new IllegalArgumentException(

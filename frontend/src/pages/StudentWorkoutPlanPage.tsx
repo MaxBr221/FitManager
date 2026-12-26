@@ -226,12 +226,20 @@ export function StudentWorkoutPlanPage() {
             title="Nenhuma ficha liberada vigente"
             description="Assim que seu profissional liberar uma ficha de treino para você, as divisões disponíveis aparecerão aqui."
             action={
-              <Link
-                to={ROUTES.student}
-                className={buttonClasses('primary', 'md')}
-              >
-                Voltar ao painel
-              </Link>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  to={ROUTES.student}
+                  className={buttonClasses('primary', 'md')}
+                >
+                  Voltar ao painel
+                </Link>
+                <Link
+                  to={ROUTES.studentExerciseRequests}
+                  className={buttonClasses('secondary', 'md')}
+                >
+                  Solicitar exercício
+                </Link>
+              </div>
             }
           />
         )}
@@ -263,6 +271,14 @@ export function StudentWorkoutPlanPage() {
                   {plan.notes}
                 </p>
               )}
+              <div className="mt-4 border-t border-slate-100 pt-3">
+                <Link
+                  to={ROUTES.studentExerciseRequests}
+                  className="inline-flex min-h-11 items-center text-sm font-semibold text-brand hover:text-brand-hover sm:min-h-0"
+                >
+                  Solicitar inclusão ou troca de exercício →
+                </Link>
+              </div>
             </section>
 
             <section aria-labelledby="days-heading" className="space-y-3">

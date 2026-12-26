@@ -44,9 +44,12 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 public class AdminAcademyController {
 
     private final AcademyService academyService;
+    private final AcademyPlanUsageService planUsageService;
 
-    public AdminAcademyController(AcademyService academyService) {
+    public AdminAcademyController(
+            AcademyService academyService, AcademyPlanUsageService planUsageService) {
         this.academyService = academyService;
+        this.planUsageService = planUsageService;
     }
 
     @PostMapping
@@ -201,6 +204,22 @@ public class AdminAcademyController {
             @PathVariable UUID academyId,
             @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
         return academyService.reactivate(actorId(authenticatedUser), academyId);
+    }
+
+    @GetMapping("/{academyId}/plan-usage")
+    @Operation(summary = "Consultar plano atual e consumo agregado frente aos limites (SAAS-05)")
+    public AcademyPlanUsageResponse getPlanUsage(@PathVariable UUID academyId) {
+        return planUsageService.getUsage(academyId);
+    }
+
+    @PatchMapping("/{academyId}/plan")
+    @Operation(summary = "Atribuir, alterar ou remover o plano SaaS de uma academia (SAAS-05)")
+    public AcademyResponse assignPlan(
+            @PathVariable UUID academyId,
+            @Valid @RequestBody AssignAcademyPlanRequest request,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
+        return academyService.assignPlan(
+                actorId(authenticatedUser), academyId, request.planId());
     }
 
     private static UUID actorId(AuthenticatedUser authenticatedUser) {

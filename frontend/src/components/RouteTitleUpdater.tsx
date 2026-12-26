@@ -17,6 +17,16 @@ export function resolveDocumentTitle(pathname: string): string {
       return `Acesso negado · ${APP_NAME}`;
     case ROUTES.admin:
       return `Administração · ${APP_NAME}`;
+    case ROUTES.adminAcademies:
+      return `Academias · Administração · ${APP_NAME}`;
+    case ROUTES.adminPlans:
+      return `Planos · Administração · ${APP_NAME}`;
+    case ROUTES.adminSubscriptions:
+      return `Assinaturas · Administração · ${APP_NAME}`;
+    case ROUTES.adminExercises:
+      return `Biblioteca padrão · Administração · ${APP_NAME}`;
+    case ROUTES.adminUsersAudit:
+      return `Contas e auditoria · Administração · ${APP_NAME}`;
     case ROUTES.professional:
       return `Painel profissional · ${APP_NAME}`;
     case ROUTES.student:
@@ -33,6 +43,8 @@ export function resolveDocumentTitle(pathname: string): string {
       return `Notificações · ${APP_NAME}`;
     case ROUTES.studentReminders:
       return `Lembretes · ${APP_NAME}`;
+    case ROUTES.studentExerciseRequests:
+      return `Solicitações de exercício · ${APP_NAME}`;
     default:
       if (normalized.startsWith(STUDENT_WORKOUT_DAY_PREFIX)) {
         return `Treino · ${APP_NAME}`;

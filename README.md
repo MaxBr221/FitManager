@@ -168,7 +168,7 @@ Detalhes adicionais por módulo estão em [backend/README.md](backend/README.md)
 -   [docs/POSTGRESQL_PRODUCAO.md](docs/POSTGRESQL_PRODUCAO.md): configuração, TLS, Flyway `V1`–`V21`, backups externos e metas RPO/RTO do Aiven PostgreSQL Free (`DEP-03`).
 -   [docs/DOMINIO_E_HTTPS.md](docs/DOMINIO_E_HTTPS.md): estratégia de domínio/HTTPS (Fase 1 `*.vercel.app`/`*.onrender.com` e Fase 2 domínio próprio + DNS `SPF`/`DKIM`/`DMARC` — `DEP-04`).
 -   [docs/MONITORAMENTO_E_LOGS.md](docs/MONITORAMENTO_E_LOGS.md): observabilidade gratuita (logs JSON Render/Vercel, métricas Aiven Free, monitor de uptime e sinais operacionais — `DEP-05`).
--   [docs/VALIDACAO_PRODUCAO.md](docs/VALIDACAO_PRODUCAO.md): checklist de smoke test ponta a ponta pós-deploy (`DEP-06` — pendente de execução live).
+-   [docs/VALIDACAO_PRODUCAO.md](docs/VALIDACAO_PRODUCAO.md): checklist e registro de validação ponta a ponta em produção (`DEP-06` — concluído em 2026-12-25; pendências operacionais SMTP/uptime/backup listadas no documento).
 -   [docs/IDENTIDADE_VISUAL.md](docs/IDENTIDADE_VISUAL.md): identidade visual, tokens `@theme`, contraste e primitives de UI (`UX-01`).
 -   [AGENTS.md](AGENTS.md) e `docs/agents/`: fluxo de engenharia, specs locais e documentação de domínio (`GLOSSARY.md` e `docs/adr/` sob demanda).
 -   [backend/README.md](backend/README.md) e [frontend/README.md](frontend/README.md): guias específicos de cada módulo.

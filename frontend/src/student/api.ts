@@ -10,9 +10,12 @@ import { env } from '../config/env.ts';
 import type {
   AssessmentComparisonResponse,
   CloseWorkoutSessionPayload,
+  CreateExerciseRequestPayload,
   DashboardSectionResult,
   ExecutedExerciseResponse,
   ExecutedSetResponse,
+  ExerciseRequestResponse,
+  ExerciseRequestStatus,
   NotificationPageResponse,
   NotificationResponse,
   PrescribedExerciseResponse,
@@ -810,4 +813,49 @@ export async function deleteReminder(
   if (!response.ok) {
     throw await parseErrorResponse(response);
   }
+}
+
+export async function fetchStudentExerciseRequests(
+  options: StudentRequestOptions,
+  status?: ExerciseRequestStatus | null,
+): Promise<ExerciseRequestResponse[]> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+  const data = await getStudentJson<ExerciseRequestResponse[]>(
+    `/api/v1/students/me/exercise-requests${qs}`,
+    options,
+  );
+  return data ?? [];
+}
+
+export async function createStudentExerciseRequest(
+  options: StudentRequestOptions,
+  payload: CreateExerciseRequestPayload,
+): Promise<ExerciseRequestResponse> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `${env.apiBaseUrl}/api/v1/students/me/exercise-requests`,
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json, application/problem+json',
+          'Content-Type': 'application/json',
+          ...buildAuthHeaders(options.accessToken, options.academyId),
+        },
+        body: JSON.stringify(payload),
+        signal: options.signal,
+      },
+    );
+  } catch (error) {
+    normalizeNetworkError(error);
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await parseJsonSafe(
+    response,
+    'Resposta inválida ao enviar solicitação de exercício.',
+  )) as ExerciseRequestResponse;
 }

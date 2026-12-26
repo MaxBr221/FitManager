@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fitmanager.academy.Academy;
+import com.fitmanager.academy.AcademyPlanLimitService;
 import com.fitmanager.audit.AdministrativeAction;
 import com.fitmanager.audit.AdministrativeAuditService;
 import com.fitmanager.audit.AuditOrigin;
@@ -57,12 +58,14 @@ class StudentServiceTest {
     private final UserAcademyMembershipRepository membershipRepository =
             mock(UserAcademyMembershipRepository.class);
     private final AdministrativeAuditService auditService = mock(AdministrativeAuditService.class);
+    private final AcademyPlanLimitService planLimitService = mock(AcademyPlanLimitService.class);
     private final StudentService service =
             new StudentService(
                     accessProvisioningService,
                     studentRepository,
                     membershipRepository,
                     auditService,
+                    planLimitService,
                     Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
 
     @Test
@@ -864,6 +867,7 @@ class StudentServiceTest {
                         studentRepository,
                         membershipRepository,
                         auditService,
+                        planLimitService,
                         Clock.fixed(FIXED_NOW.plusSeconds(600), ZoneOffset.UTC));
         StudentResponse deactivatedAgain =
                 laterService.deactivate(professionalScope, ACTOR_ID, student.getId());

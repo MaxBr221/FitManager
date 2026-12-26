@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fitmanager.common.exception.BusinessRuleException;
+import com.fitmanager.academy.AcademyPlanLimitService;
 import com.fitmanager.common.exception.ConflictException;
 import com.fitmanager.common.exception.ForbiddenException;
 import com.fitmanager.common.exception.ResourceNotFoundException;
@@ -40,9 +41,10 @@ class CustomExerciseServiceTest {
     private static final Instant FIXED_NOW = Instant.parse("2026-12-13T11:30:00Z");
 
     private final ExerciseRepository exerciseRepository = mock(ExerciseRepository.class);
+    private final AcademyPlanLimitService planLimitService = mock(AcademyPlanLimitService.class);
     private final Clock clock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
     private final CustomExerciseService service =
-            new CustomExerciseService(exerciseRepository, clock);
+            new CustomExerciseService(exerciseRepository, planLimitService, clock);
 
     @Test
     void createsAndUpdatesCustomExercisesWithinProfessionalScopeIncludingInactiveDetails() {
@@ -321,7 +323,7 @@ class CustomExerciseServiceTest {
         Instant later = FIXED_NOW.plusSeconds(300);
         CustomExerciseService laterService =
                 new CustomExerciseService(
-                        exerciseRepository, Clock.fixed(later, ZoneOffset.UTC));
+                        exerciseRepository, planLimitService, Clock.fixed(later, ZoneOffset.UTC));
         ExerciseResponse idempotentDeactivate =
                 laterService.deactivate(PROFESSIONAL_ALPHA, custom.getId());
         assertThat(idempotentDeactivate.active()).isFalse();

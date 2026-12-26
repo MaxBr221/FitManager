@@ -88,6 +88,35 @@ public class AdministrativeAuditService {
                 targetUserId);
     }
 
+    /** Registra cadastro, edição ou ciclo de vida de plano SaaS global (SAAS-05). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordPlanAction(
+            UUID actorUserId, UUID planId, AdministrativeAction action) {
+        record(
+                actorUserId,
+                AuditOrigin.PLATFORM_ADMIN,
+                null,
+                action,
+                AuditTargetType.PLAN,
+                planId);
+    }
+
+    /** Registra criação ou mudança de status de assinatura SaaS de uma academia (SAAS-06). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordSubscriptionAction(
+            UUID actorUserId,
+            UUID academyId,
+            UUID subscriptionId,
+            AdministrativeAction action) {
+        record(
+                actorUserId,
+                AuditOrigin.PLATFORM_ADMIN,
+                academyId,
+                action,
+                AuditTargetType.SUBSCRIPTION,
+                subscriptionId);
+    }
+
     @Transactional(readOnly = true)
     public AdministrativeAuditEventPageResponse listByAcademy(UUID academyId, int page, int size) {
         Objects.requireNonNull(academyId, "academyId não pode ser nulo.");

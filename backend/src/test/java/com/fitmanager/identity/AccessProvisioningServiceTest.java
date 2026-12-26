@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fitmanager.academy.Academy;
+import com.fitmanager.academy.AcademyPlanLimitService;
 import com.fitmanager.academy.AcademyRepository;
 import com.fitmanager.audit.AdministrativeAction;
 import com.fitmanager.audit.AdministrativeAuditService;
@@ -51,6 +52,7 @@ class AccessProvisioningServiceTest {
             mock(UserAcademyMembershipRepository.class);
     private final ActivationTokenRepository activationTokenRepository =
             mock(ActivationTokenRepository.class);
+    private final AcademyPlanLimitService planLimitService = mock(AcademyPlanLimitService.class);
     private final Clock clock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
 
     private final AccessProvisioningService service =
@@ -65,6 +67,7 @@ class AccessProvisioningServiceTest {
                             Duration.ofHours(1),
                             "fitmanager-api"),
                     auditService,
+                    planLimitService,
                     clock);
 
     @Test

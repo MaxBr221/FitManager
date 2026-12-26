@@ -29,10 +29,11 @@ class AcademyServiceTest {
     private static final UUID ACTOR_ID = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000001");
 
     private final AcademyRepository academyRepository = mock(AcademyRepository.class);
+    private final PlanRepository planRepository = mock(PlanRepository.class);
     private final AdministrativeAuditService auditService = mock(AdministrativeAuditService.class);
     private final Clock clock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
     private final AcademyService service =
-            new AcademyService(academyRepository, auditService, clock);
+            new AcademyService(academyRepository, planRepository, auditService, clock);
 
     @Test
     void createsListsGetsUpdatesAndTogglesAcademyLifecycle() {

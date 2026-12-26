@@ -17,6 +17,7 @@ public class NotificationService {
 
     public static final String REFERENCE_TYPE_WORKOUT_PLAN = "WORKOUT_PLAN";
     public static final String REFERENCE_TYPE_REMINDER = "REMINDER";
+    public static final String REFERENCE_TYPE_EXERCISE_REQUEST = "EXERCISE_REQUEST";
 
     private final NotificationRepository notificationRepository;
     private final NotificationEmailOutboxRepository emailOutboxRepository;
@@ -111,6 +112,41 @@ public class NotificationService {
         return saved;
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Notification notifyExerciseRequestReviewed(
+            UUID academyId,
+            UUID recipientUserId,
+            UUID requestId,
+            String exerciseName,
+            boolean approved,
+            Instant now) {
+        Objects.requireNonNull(requestId, "requestId não pode ser nulo.");
+        String safeName = normalizePlanTitle(exerciseName);
+        String title =
+                approved
+                        ? "Solicitação de exercício aprovada"
+                        : "Solicitação de exercício recusada";
+        String message =
+                approved
+                        ? "Sua solicitação para \""
+                                + safeName
+                                + "\" foi aprovada pelo profissional."
+                        : "Sua solicitação para \""
+                                + safeName
+                                + "\" foi recusada. Confira a observação na área de solicitações.";
+        Notification notification =
+                Notification.create(
+                        academyId,
+                        recipientUserId,
+                        NotificationType.EXERCISE_REQUEST_REVIEWED,
+                        REFERENCE_TYPE_EXERCISE_REQUEST,
+                        requestId,
+                        title,
+                        message,
+                        now);
+        return notificationRepository.saveAndFlush(notification);
+    }
+
     private void enqueueEmailIfEnabled(Notification notification, Instant now) {
         if (!emailProperties.enabled()) {
             return;
@@ -127,7 +163,10 @@ public class NotificationService {
         if (planTitle == null || planTitle.isBlank()) {
             return "Treino";
         }
-        String trimmed = planTitle.trim();
-        return trimmed.length() > 120 ? trimmed.substring(0, 120) : trimmed;
+        String sanitized = planTitle.replaceAll("[\\p{Cntrl}]", " ").replaceAll("\\s+", " ").trim();
+        if (sanitized.isEmpty()) {
+            return "Treino";
+        }
+        return sanitized.length() > 120 ? sanitized.substring(0, 120) : sanitized;
     }
 }

@@ -767,8 +767,30 @@ uma vez.
     `AdminExerciseIntegrationTest` em Testcontainers PostgreSQL.)*
 -   [ ] EXE-08 (P2) Implementar upload/gestão de vídeos em serviço
     externo.
--   [ ] EXE-09 (P2) Permitir que o aluno solicite inclusão ou alteração de
-    exercício para análise e aprovação/recusa pelo profissional.
+-   [x] EXE-09 (P2) Permitir que o aluno solicite inclusão ou alteração de
+    exercício para análise e aprovação/recusa pelo profissional. *(Concluído
+    em 2026-12-25 — migration Flyway `V25__create_exercise_requests_schema.sql`
+    estendendo `notifications.chk_notifications_type` com
+    `EXERCISE_REQUEST_REVIEWED` e criando `exercise_requests` com FK composta
+    `(student_id, academy_id) -> students(id, academy_id)`, checks de status,
+    tipo, não-branco e par de revisão; domínio `com.fitmanager.exercise`
+    (`ExerciseRequest`, `ExerciseRequestType`, `ExerciseRequestStatus`,
+    `ExerciseRequestRepository`, `ExerciseRequestService`,
+    `ExerciseRequestController` e DTOs sem vazar texto livre/`academyId` em
+    `toString()`), validação single-line para `requestedExerciseName` (defesa
+    em profundidade também em `NotificationService.normalizePlanTitle`), lock
+    `FOR UPDATE` no aluno (`MAX_PENDING_PER_STUDENT = 20`) e na solicitação
+    (`PENDING → APPROVED/REJECTED` final, `422` em re-revisão), listagens
+    limitadas a `MAX_LIST_SIZE = 100`, notificação transacional
+    `Propagation.MANDATORY` sem mutação automática de fichas; frontend
+    `/aluno/solicitacoes` (`StudentExerciseRequestsPage.tsx`) com atalho em
+    `StudentWorkoutPlanPage.tsx` (incluindo estado vazio), validação/foco,
+    `extractFieldErrors` e atualização imediata da lista. Validado após
+    `code-review`: backend `11/11` (`ExerciseRequestTest`,
+    `ExerciseRequestIntegrationTest`, `AcademyScopingArchitectureTest`,
+    `LoggingPrivacyArchitectureTest`, `NotificationIntegrationTest` — `BUILD
+    SUCCESS`) e frontend `3/3` arquivos / `36/36` testes + `npm run build`
+    limpo.)*
 
 ## 7. Planejamento e fichas de treino (TRE)
 
@@ -1536,11 +1558,140 @@ uma vez.
     `StudentDataIsolationIntegrationTest` `1/1`) e reteste pós-revisão
     `CrossAcademyDataIsolationIntegrationTest` `1/1` (`task-6697`,
     `BUILD SUCCESS`).)*
--   [ ] SAAS-04 (P2) Criar administração global da plataforma.
--   [ ] SAAS-05 (P2) Criar planos e limites.
--   [ ] SAAS-06 (P2) Integrar gateway de pagamento e assinaturas.
--   [ ] SAAS-07 (P2) Tratar inadimplência, cancelamento e relatórios
-    comerciais.
+-   [x] SAAS-04 (P2) Criar administração global da plataforma.
+    *(Concluído em 2026-12-25 — console frontend completo em `/admin/**`
+    conectado às APIs `/api/v1/admin/**` já existentes (`ACA-01..06`,
+    `EXE-02..07`, `AUT-09`, `SEG-10`), sem alterações no backend e com
+    isolamento estrito `ADR-0001` (zero `X-Academy-Id`, zero dados
+    privados de alunos/fichas/avaliações e zero `console.*`). Criados
+    `frontend/src/admin/{types,format,api}.ts` (cliente global com
+    `Promise.allSettled` e propagação `401` → `clearSession()` sem
+    `/logout`), rotas `adminAcademies` (`/admin/academias`),
+    `adminExercises` (`/admin/exercicios`) e `adminUsersAudit`
+    (`/admin/contas`) em `authorization.ts`/`App.tsx`/
+    `RouteTitleUpdater.tsx`, navegação real `NavLink` em
+    `AdminLayout.tsx`, `AdminWorkspacePage` (KPIs globais + auditoria
+    recente), `AdminAcademiesPage` (academias, overview agregado,
+    profissionais com `activationToken` efêmero fora de `role="status"`
+    e auditoria da academia), `AdminExercisesPage` (biblioteca padrão,
+    vídeo `PATCH .../video` com guarda `https://` e ativação/desativação)
+    e `AdminUsersAuditPage` (contas paginadas protegendo própria conta e
+    `PENDING_ACTIVATION` + auditoria global filtrável sem PII). Code
+    review (`0 Blocker / 0 High / 5 Medium / 5 Low`) aplicado nos pontos
+    de segurança/a11y/performance (`activationToken` fora de live
+    region, `401` não engolido em `listAcademies`, `role="tabpanel"`/
+    `aria-controls`, `aria-invalid`/`aria-describedby`, `selectedAcademyId`,
+    `unexpectedError`, confirmações explícitas e checagem `https://`).
+    Validado: `tsc --noEmit` OK, suíte completa pré-fix `33/34`
+    arquivos Vitest (`182/183`, apenas `strict mode` em
+    `AdminUsersAuditPage.test.tsx`; `e2e/` fora do Vitest), reteste
+    pós-review `7/7` arquivos / `52/52` testes (`admin/api.test.ts`
+    `5/5`, `AdminAcademiesPage.test.tsx` `2/2`,
+    `AdminExercisesPage.test.tsx` `2/2`,
+    `AdminUsersAuditPage.test.tsx` `2/2`, `layouts.test.tsx` `4/4`,
+    `accessibility.test.tsx` `7/7`, `App.test.tsx` `30/30`) e
+    `npm run build` OK (`520ms`).)*
+-   [x] SAAS-05 (P2) Criar planos e limites. *(Concluído em
+    2026-12-25 — entrega full-stack com enforcement rígido `422` e
+    auditoria sem PII. **Backend:** migration Flyway imutável
+    `V22__create_plans_and_limits_schema.sql` (tabela global `plans`
+    com seed idempotente `FREE`/`STARTER`/`PRO`/`ENTERPRISE`, valores
+    `BigDecimal` `NUMERIC(10,2)` em BRL, limites `NULL` = ilimitado,
+    `academies.plan_id` nullable preservando academias/testes legados e
+    extensão de `administrative_audit_events` com `target_type = 'PLAN'`
+    e `ACADEMY_PLAN_ASSIGNED`), `Plan`, `PlanRepository`, `PlanService`,
+    `AdminPlanController` (`/api/v1/admin/plans`: `GET`/`POST`/`PUT`/
+    `PATCH deactivate|reactivate`), `AcademyPlanUsageService` +
+    `GET /api/v1/admin/academies/{id}/plan-usage`,
+    `PATCH /api/v1/admin/academies/{id}/plan` (bloqueia plano inativo
+    com `422` e preserva dados existentes em downgrade) e
+    `AcademyPlanLimitService` (sem ciclos; `SELECT plan_id FROM
+    academies WHERE id = ? FOR UPDATE` via `JdbcTemplate` antes de
+    invocar `LongSupplier` da contagem, imune a corridas e cache L1
+    stale) integrado a `AccessProvisioningService`,
+    `ProfessionalManagementService`, `StudentService` e
+    `CustomExerciseService` apenas em criações e reativações
+    `false -> true` (preservando idempotência). Atualizados
+    `AcademyScopingArchitectureTest` e `TestDatabaseCleaner`.
+    **Frontend:** rota `/admin/planos` (`AdminPlansPage`), link
+    `Planos` em `AdminLayout`, bloco **Plano e limites** na aba
+    **Visão consolidada** de `AdminAcademiesPage` (uso vs limite,
+    atribuição/remoção e opção desabilitada para plano atual inativo) e
+    helpers em `frontend/src/admin/{types,format,api}.ts`. Code review
+    (`0 Blocker / 2 High / 3 Medium / 5 Low`) aplicado nos 2 `High` de
+    concorrência, `Medium #3`/`#4` (`401`/erro em `plan-usage` e plano
+    inativo no `<select>`), `Low #8` (teto `2147483647`) e `Low #9`.
+    Validado: backend `47/48` na suíte (`task-8902`) +
+    `PlanAndLimitsIntegrationTest` `1/1` (`task-8918`, `BUILD SUCCESS`,
+    `48/48` total); frontend `AdminAcademiesPage.test.tsx` `2/2`
+    (`task-8903`), `AdminPlansPage.test.tsx` `2/2` e `npm run build`
+    OK (`775ms`, `task-8919`).)*
+-   [x] SAAS-06 (P2) Integrar gateway de pagamento e assinaturas.
+    *(Concluído em 2026-12-25 — arquitetura plugável full-stack
+    *fail-closed* seguindo o padrão `NOT-03`. **Backend:** migration
+    Flyway imutável `V23__create_billing_subscriptions_schema.sql`
+    (`subscriptions` com `NUMERIC(10,2)` BRL, índice único parcial
+    `uq_subscriptions_open_academy` e `billing_webhook_events` com
+    `UNIQUE(gateway_provider, external_event_id)`, além da extensão de
+    `administrative_audit_events` com `SUBSCRIPTION`),
+    `BillingProperties` (`BILLING_ENABLED=false` por padrão, exigindo
+    `webhookSecret >= 32` bytes UTF-8 quando ativo), porta
+    `PaymentGateway` + `NoOpPaymentGateway` registrado em
+    `BillingConfig`, `WebhookSignatureVerifier` (HMAC-SHA256 em tempo
+    constante via `MessageDigest.isEqual`),
+    `BillingWebhookEventRepository.insertIfAbsent` (`INSERT ... ON
+    CONFLICT DO NOTHING` nativo após `FOR UPDATE` eliminando corrida
+    `25P02`/HTTP 500), `SubscriptionService` (criação *fail-closed*
+    quando `BILLING_ENABLED=false`, validação de `provider`,
+    `IGNORED_TERMINAL_STATE` para `PAYMENT_CONFIRMED` em assinatura
+    encerrada, sincronização atômica de `academy.planId` e auditoria
+    apenas em transição real no `cancel`), `AdminSubscriptionController`
+    (`/api/v1/admin/subscriptions` sob `@RequirePlatformAdmin`) e
+    `BillingWebhookController` (`POST /api/v1/billing/webhooks` na
+    allowlist de `SecurityConfig` e `AcademyScopingArchitectureTest`).
+    **Frontend:** rota `/admin/assinaturas` (`AdminSubscriptionsPage`),
+    link `Assinaturas` em `AdminLayout` e helpers em
+    `frontend/src/admin/{types,format,api}.ts`. Code review (`0 Blocker
+    / 1 High / 4 Medium / 4 Low`) aplicado nos pontos `High #1`,
+    `Medium #2`/`#4`/`#5` e `Low #6`/`#7`. Validado: backend `9/10`
+    (`task-9024`, corrigido `@ConditionalOnMissingBean` via
+    `BillingConfig`) + `SubscriptionIntegrationTest` `1/1` (`task-9041`,
+    `BUILD SUCCESS`, `10/10` total); frontend pré-review `3/3` /
+    `35/35` (`task-9008`) e pós-review `AdminSubscriptionsPage.test.tsx`
+    `1/1` + `npm run build` OK (`6.33s`, `task-9025`).)*
+-   [x] SAAS-07 (P2) Tratar inadimplência, cancelamento e relatórios
+    comerciais. *(Concluído em 2026-12-25 — fechando **SAAS 7/7**!
+    Política segura sem perda de dados. **Backend:** migration Flyway
+    imutável `V24__add_subscription_delinquency_and_cancellation_reason.sql`
+    (`past_due_since` pareado com `PAST_DUE`, `cancellation_reason
+    VARCHAR(500)` restrito a `CANCELLED` e índice de status/atraso),
+    `Subscription` (`markPastDue`, `cancel` com motivo normalizado e
+    `expire` com retorno booleano para auditoria apenas em transições
+    reais), `SubscriptionRepository.findOverduePastDueForUpdate`
+    ordenado por `ORDER BY s.id ASC` contra deadlocks,
+    `CommercialReportCalculator` (`BigDecimal` escala `2`, `HALF_UP`,
+    guarda de divisão por zero, zero PII), `BillingReportService`,
+    `AdminBillingReportController`
+    (`GET /api/v1/admin/billing/reports/summary`) e extensões em
+    `SubscriptionService` / `AdminSubscriptionController`:
+    `PATCH /{id}/mark-past-due` (`422` em encerradas),
+    `PATCH /{id}/confirm-payment` (`422` se já `ACTIVE`, sincronizando
+    `academy.planId`), `PATCH /{id}/cancel` (motivo opcional) e
+    `POST /expire-overdue?graceDays=15` (`1..90`). **Frontend:**
+    `/admin/assinaturas` (`AdminSubscriptionsPage`) ampliado com aba
+    **Relatórios comerciais** (MRR, valor em atraso, inadimplência,
+    churn, contagens pendente/total e quebra por plano), ações inline
+    **Confirmar pagamento**, **Marcar inadimplente**, **Cancelar** com
+    motivo opcional, **Expirar vencidas** com confirmação inline e
+    exibição de `pastDueSince`. Code review (`0 Blocker / 1 High /
+    4 Medium / 6 Low`) aplicado nos pontos `High #1`, `Medium #1–#4` e
+    `Low #1–#2`. Validado: backend `7/7` (`task-9106`, `BUILD SUCCESS` —
+    `CommercialReportCalculatorTest` `2/2`, `SubscriptionTest` `1/1`,
+    `SubscriptionIntegrationTest` `1/1`,
+    `SubscriptionDelinquencyAndReportsIntegrationTest` `1/1`,
+    `AcademyScopingArchitectureTest` `2/2`); frontend
+    `AdminSubscriptionsPage.test.tsx` `1/1` e `npm run build` OK
+    (`4.13s`, `task-9107`).)*
 
 ## 14. Segurança e privacidade (SEG)
 
@@ -2179,10 +2330,26 @@ uma vez.
     sem PII para outbox de e-mail, conexões e checklist de ativação.
     Atualizado `docs/AMBIENTE_DE_PRODUCAO.md`. **Nota:** ativação real
     dos monitores ocorre após o deploy em `DEP-06`.)*
--   [ ] DEP-06 (P1) Validar fluxo completo em produção. *(Roteiro pronto
-    em `docs/VALIDACAO_PRODUCAO.md` — mantido pendente até a publicação
-    live nas contas Render Free, Vercel Free, Aiven Free e SMTP e
-    execução do smoke test ponta a ponta.)*
+-   [x] DEP-06 (P1) Validar fluxo completo em produção. *(Concluído em
+    2026-12-25 — validação live executada sobre **Vercel Free**
+    (`https://fit-manager-chi.vercel.app`), **Render Free Docker**
+    (`https://fitmanager-9vrt.onrender.com`) e **Aiven PostgreSQL Free**
+    (`fitmanage`), fechando **DEP 6/6** e todos os itens `P0`/`P1` do
+    backlog! Verificados: headers de segurança/HSTS e SPA rewrite `200`,
+    `/actuator/health` e `/readiness` `UP`, Swagger/OpenAPI `404`,
+    `/actuator/env` e rotas privadas `401` sem JWT, CORS *fail-closed*
+    (`403` sem ACAO para origem externa / `200` para Vercel), `400`/`401`
+    `ProblemDetail` sanitizado, `413` acima de `1 MB`, `X-Request-Id`,
+    login/fluxo autenticado do aluno demo (`students/me`, ficha,
+    divisões, exercícios, avaliações sem `observations`, notificações,
+    lembretes, frequência e histórico com `1` sessão `IN_PROGRESS`),
+    isolamento `403`/`404` (`admin`, `dashboard`, `X-Academy-Id` forjado
+    e UUID inexistente) e revogação de JWT (`logout` `204` → `/auth/me`
+    `401`). Registro completo em `docs/VALIDACAO_PRODUCAO.md`. Pendências
+    operacionais pós-MVP: ativar SMTP (`MAIL_ENABLED=true`), configurar
+    monitor de uptime externo, executar o 1º `pg_dump` externo, fazer
+    inspeção visual em smartphone real e limpar dados demo/rotacionar
+    credenciais de setup.)*
 
 ## Ordem sugerida para o MVP
 

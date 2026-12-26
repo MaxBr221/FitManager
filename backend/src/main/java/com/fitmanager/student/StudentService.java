@@ -1,5 +1,6 @@
 package com.fitmanager.student;
 
+import com.fitmanager.academy.AcademyPlanLimitService;
 import com.fitmanager.audit.AdministrativeAction;
 import com.fitmanager.audit.AdministrativeAuditService;
 import com.fitmanager.audit.AuditOrigin;
@@ -35,6 +36,7 @@ public class StudentService {
     private final StudentRepository studentRepository;
     private final UserAcademyMembershipRepository membershipRepository;
     private final AdministrativeAuditService auditService;
+    private final AcademyPlanLimitService planLimitService;
     private final Clock clock;
 
     public StudentService(
@@ -42,11 +44,13 @@ public class StudentService {
             StudentRepository studentRepository,
             UserAcademyMembershipRepository membershipRepository,
             AdministrativeAuditService auditService,
+            AcademyPlanLimitService planLimitService,
             Clock clock) {
         this.accessProvisioningService = accessProvisioningService;
         this.studentRepository = studentRepository;
         this.membershipRepository = membershipRepository;
         this.auditService = auditService;
+        this.planLimitService = planLimitService;
         this.clock = clock;
     }
 
@@ -218,6 +222,14 @@ public class StudentService {
                     if (target.isUserInactive()) {
                         throw new BusinessRuleException(
                                 "Conta desativada não pode ter vínculo de aluno reativado.");
+                    }
+                    if (!target.membership().isActive()) {
+                        planLimitService.checkCanActivateMember(
+                                scope.academyId(),
+                                MembershipRole.STUDENT,
+                                () ->
+                                        membershipRepository.countByAcademyIdAndRoleAndActiveTrue(
+                                                scope.academyId(), MembershipRole.STUDENT));
                     }
                     target.membership().reactivate(Instant.now(clock));
                 });

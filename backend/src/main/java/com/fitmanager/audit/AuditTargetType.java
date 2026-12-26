@@ -5,5 +5,7 @@ public enum AuditTargetType {
     ACADEMY,
     MEMBERSHIP,
     WORKOUT_PLAN,
-    USER
+    USER,
+    PLAN,
+    SUBSCRIPTION
 }

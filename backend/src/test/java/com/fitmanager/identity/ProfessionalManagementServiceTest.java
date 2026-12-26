@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fitmanager.academy.Academy;
+import com.fitmanager.academy.AcademyPlanLimitService;
 import com.fitmanager.academy.AcademyRepository;
 import com.fitmanager.audit.AdministrativeAction;
 import com.fitmanager.audit.AdministrativeAuditService;
@@ -47,6 +48,7 @@ class ProfessionalManagementServiceTest {
             mock(UserAcademyMembershipRepository.class);
     private final AccessProvisioningService accessProvisioningService =
             mock(AccessProvisioningService.class);
+    private final AcademyPlanLimitService planLimitService = mock(AcademyPlanLimitService.class);
     private final Clock clock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
 
     private final ProfessionalManagementService service =
@@ -55,6 +57,7 @@ class ProfessionalManagementServiceTest {
                     membershipRepository,
                     accessProvisioningService,
                     auditService,
+                    planLimitService,
                     clock);
 
     @Test
@@ -362,6 +365,7 @@ class ProfessionalManagementServiceTest {
                         membershipRepository,
                         accessProvisioningService,
                         auditService,
+                        planLimitService,
                         Clock.fixed(FIXED_NOW.plusSeconds(300), ZoneOffset.UTC));
 
         ProfessionalResponse deactivatedAgain =

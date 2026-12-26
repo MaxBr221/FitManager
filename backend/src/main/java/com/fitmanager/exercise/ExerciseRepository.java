@@ -114,6 +114,15 @@ public interface ExerciseRepository
 
     @Query(
             """
+            SELECT COUNT(e)
+            FROM Exercise e
+            WHERE e.academyId = :academyId
+              AND e.active = TRUE
+            """)
+    long countActiveCustomByAcademyId(@Param("academyId") UUID academyId);
+
+    @Query(
+            """
             SELECT COUNT(e) > 0
             FROM Exercise e
             WHERE e.academyId = :academyId

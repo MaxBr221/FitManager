@@ -11,6 +11,11 @@ export const ROUTES = {
   root: '/',
   login: '/login',
   admin: '/admin',
+  adminAcademies: '/admin/academias',
+  adminPlans: '/admin/planos',
+  adminSubscriptions: '/admin/assinaturas',
+  adminExercises: '/admin/exercicios',
+  adminUsersAudit: '/admin/contas',
   professional: '/profissional',
   student: '/aluno',
   studentWorkoutPlan: '/aluno/ficha',
@@ -21,6 +26,7 @@ export const ROUTES = {
   studentAssessments: '/aluno/avaliacoes',
   studentNotifications: '/aluno/notificacoes',
   studentReminders: '/aluno/lembretes',
+  studentExerciseRequests: '/aluno/solicitacoes',
   accessDenied: '/acesso-negado',
 } as const;
 

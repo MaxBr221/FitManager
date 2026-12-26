@@ -2,6 +2,7 @@ package com.fitmanager.academy;
 
 import com.fitmanager.audit.AdministrativeAction;
 import com.fitmanager.audit.AdministrativeAuditService;
+import com.fitmanager.common.exception.BusinessRuleException;
 import com.fitmanager.common.exception.ResourceNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
@@ -20,14 +21,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class AcademyService {
 
     private final AcademyRepository academyRepository;
+    private final PlanRepository planRepository;
     private final AdministrativeAuditService auditService;
     private final Clock clock;
 
     public AcademyService(
             AcademyRepository academyRepository,
+            PlanRepository planRepository,
             AdministrativeAuditService auditService,
             Clock clock) {
         this.academyRepository = academyRepository;
+        this.planRepository = planRepository;
         this.auditService = auditService;
         this.clock = clock;
     }
@@ -85,6 +89,26 @@ public class AcademyService {
         Academy academy = findAcademyOrThrow(academyId);
         academy.reactivate(Instant.now(clock));
         return saveAndRecord(actorUserId, academy, AdministrativeAction.ACADEMY_REACTIVATED);
+    }
+
+    public AcademyResponse assignPlan(UUID actorUserId, UUID academyId, UUID planId) {
+        requireActor(actorUserId);
+        Academy academy =
+                academyRepository
+                        .findByIdForUpdate(Objects.requireNonNull(academyId, "academyId não pode ser nulo."))
+                        .orElseThrow(() -> new ResourceNotFoundException("Academia não encontrada."));
+        if (planId != null) {
+            Plan plan =
+                    planRepository
+                            .findById(planId)
+                            .orElseThrow(() -> new ResourceNotFoundException("Plano não encontrado."));
+            if (!plan.isActive()) {
+                throw new BusinessRuleException(
+                        "Não é permitido atribuir um plano inativo à academia.");
+            }
+        }
+        academy.assignPlan(planId, Instant.now(clock));
+        return saveAndRecord(actorUserId, academy, AdministrativeAction.ACADEMY_PLAN_ASSIGNED);
     }
 
     private AcademyResponse saveAndRecord(

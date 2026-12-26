@@ -382,13 +382,38 @@ describe('App protected routing and authentication', () => {
     ).toBeInTheDocument();
   });
 
-  it('allows platform admin to access /admin', async () => {
+  it('allows platform admin to access /admin and navigate across admin sections', async () => {
     setAccessToken('admin-jwt');
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(JSON.stringify(adminUser), { status: 200 }),
-    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) {
+        return new Response(JSON.stringify(adminUser), { status: 200 });
+      }
+      if (url.includes('/api/v1/admin/academies')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (url.includes('/api/v1/admin/plans')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (url.includes('/api/v1/admin/exercises')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (url.includes('/api/v1/admin/users')) {
+        return new Response(
+          JSON.stringify({ items: [], page: 0, size: 1, totalElements: 0, totalPages: 0 }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/v1/admin/audit-events')) {
+        return new Response(
+          JSON.stringify({ items: [], page: 0, size: 5, totalElements: 0, totalPages: 0 }),
+          { status: 200 },
+        );
+      }
+      return new Response(null, { status: 404 });
+    });
 
-    renderAt(['/admin']);
+    const { user } = renderAt(['/admin']);
 
     expect(
       await screen.findByRole('heading', {
@@ -396,6 +421,34 @@ describe('App protected routing and authentication', () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getByText('Administrador da Plataforma')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Academias' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Academias' }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Biblioteca padrão' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Biblioteca padrão' }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Contas e auditoria' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Contas e auditoria' }),
+    ).toBeInTheDocument();
+  });
+
+  it('redirects student away from /admin/academias to /acesso-negado', async () => {
+    setAccessToken('student-jwt');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(studentUser), { status: 200 }),
+    );
+
+    renderAt(['/admin/academias']);
+
+    expect(
+      await screen.findByRole('heading', { name: /acesso negado/i }),
+    ).toBeInTheDocument();
   });
 
   it('redirects / and unknown routes to /login when unauthenticated', () => {

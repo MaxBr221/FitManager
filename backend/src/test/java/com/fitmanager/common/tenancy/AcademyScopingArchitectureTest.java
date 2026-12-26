@@ -43,13 +43,15 @@ class AcademyScopingArchitectureTest {
     private static final Set<String> GLOBAL_TABLES =
             Set.of(
                     "academies",
+                    "plans",
+                    "billing_webhook_events",
                     "users",
                     "activation_tokens",
                     "password_reset_tokens",
                     "revoked_access_tokens");
 
     // exercises: null apenas para Exercício Padrão global (V11)
-    // administrative_audit_events: null apenas para target_type = 'USER' global (V21 CHECK)
+    // administrative_audit_events: null apenas para target_type IN ('USER', 'PLAN') globais (V21/V22 CHECK)
     private static final Set<String> NULLABLE_ACADEMY_TABLES =
             Set.of("exercises", "administrative_audit_events");
 
@@ -61,7 +63,10 @@ class AcademyScopingArchitectureTest {
                     "com.fitmanager.identity.PasswordManagementController",
                     Set.of("changePassword", "requestReset", "confirmReset"),
                     "com.fitmanager.identity.TokenRevocationController",
-                    Set.of("logout", "logoutAll"));
+                    Set.of("logout", "logoutAll"),
+                    // Autenticado exclusivamente via HMAC-SHA256 fail-closed (SAAS-06)
+                    "com.fitmanager.billing.BillingWebhookController",
+                    Set.of("handleWebhook"));
 
     private static final List<Class<? extends Annotation>> SCOPE_ANNOTATIONS =
             List.of(

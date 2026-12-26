@@ -8,10 +8,16 @@ import { ProtectedRoute } from './components/ProtectedRoute.tsx';
 import { RouteTitleUpdater } from './components/RouteTitleUpdater.tsx';
 import { SessionLoadingScreen } from './components/SessionLoadingScreen.tsx';
 import { AccessDeniedPage } from './pages/AccessDeniedPage.tsx';
+import { AdminAcademiesPage } from './pages/AdminAcademiesPage.tsx';
+import { AdminExercisesPage } from './pages/AdminExercisesPage.tsx';
+import { AdminPlansPage } from './pages/AdminPlansPage.tsx';
+import { AdminSubscriptionsPage } from './pages/AdminSubscriptionsPage.tsx';
+import { AdminUsersAuditPage } from './pages/AdminUsersAuditPage.tsx';
 import { AdminWorkspacePage } from './pages/AdminWorkspacePage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { ProfessionalWorkspacePage } from './pages/ProfessionalWorkspacePage.tsx';
 import { StudentAssessmentsPage } from './pages/StudentAssessmentsPage.tsx';
+import { StudentExerciseRequestsPage } from './pages/StudentExerciseRequestsPage.tsx';
 import { StudentFrequencyPage } from './pages/StudentFrequencyPage.tsx';
 import { StudentHistoryPage } from './pages/StudentHistoryPage.tsx';
 import { StudentHomePage } from './pages/StudentHomePage.tsx';
@@ -52,6 +58,23 @@ export function AppRoutes() {
           }
         >
           <Route path={ROUTES.admin} element={<AdminWorkspacePage />} />
+          <Route
+            path={ROUTES.adminAcademies}
+            element={<AdminAcademiesPage />}
+          />
+          <Route path={ROUTES.adminPlans} element={<AdminPlansPage />} />
+          <Route
+            path={ROUTES.adminSubscriptions}
+            element={<AdminSubscriptionsPage />}
+          />
+          <Route
+            path={ROUTES.adminExercises}
+            element={<AdminExercisesPage />}
+          />
+          <Route
+            path={ROUTES.adminUsersAudit}
+            element={<AdminUsersAuditPage />}
+          />
         </Route>
 
         <Route
@@ -106,6 +129,10 @@ export function AppRoutes() {
           <Route
             path={ROUTES.studentReminders}
             element={<StudentRemindersPage />}
+          />
+          <Route
+            path={ROUTES.studentExerciseRequests}
+            element={<StudentExerciseRequestsPage />}
           />
         </Route>
 

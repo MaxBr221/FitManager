@@ -115,5 +115,10 @@ fitmanager:
     enabled: ${REMINDERS_ENABLED:false}
     batch-size: ${REMINDERS_BATCH_SIZE:20}
     poll-interval-ms: ${REMINDERS_POLL_INTERVAL_MS:60000}
+  billing:
+    enabled: ${BILLING_ENABLED:false}
+    provider: ${BILLING_PROVIDER:NOOP_SANDBOX}
+    webhook-secret: ${BILLING_WEBHOOK_SECRET:}
+    billing-cycle-days: ${BILLING_CYCLE_DAYS:30}
   http:
     max-request-body-bytes: ${HTTP_MAX_REQUEST_BODY_BYTES:1048576}

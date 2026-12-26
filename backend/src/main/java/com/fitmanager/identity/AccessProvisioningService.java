@@ -1,6 +1,7 @@
 package com.fitmanager.identity;
 
 import com.fitmanager.academy.Academy;
+import com.fitmanager.academy.AcademyPlanLimitService;
 import com.fitmanager.academy.AcademyRepository;
 import com.fitmanager.audit.AdministrativeAction;
 import com.fitmanager.audit.AdministrativeAuditService;
@@ -33,6 +34,7 @@ public class AccessProvisioningService {
     private final ActivationTokenRepository activationTokenRepository;
     private final AuthProperties authProperties;
     private final AdministrativeAuditService auditService;
+    private final AcademyPlanLimitService planLimitService;
     private final Clock clock;
 
     public AccessProvisioningService(
@@ -42,6 +44,7 @@ public class AccessProvisioningService {
             ActivationTokenRepository activationTokenRepository,
             AuthProperties authProperties,
             AdministrativeAuditService auditService,
+            AcademyPlanLimitService planLimitService,
             Clock clock) {
         this.userRepository = userRepository;
         this.academyRepository = academyRepository;
@@ -49,6 +52,7 @@ public class AccessProvisioningService {
         this.activationTokenRepository = activationTokenRepository;
         this.authProperties = authProperties;
         this.auditService = auditService;
+        this.planLimitService = planLimitService;
         this.clock = clock;
     }
 
@@ -174,12 +178,24 @@ public class AccessProvisioningService {
                 membershipRepository.findByUserIdAndAcademyIdAndRole(
                         user.getId(), academy.getId(), role);
         if (existing.isEmpty()) {
+            planLimitService.checkCanActivateMember(
+                    academy.getId(),
+                    role,
+                    () ->
+                            membershipRepository.countByAcademyIdAndRoleAndActiveTrue(
+                                    academy.getId(), role));
             return membershipRepository.save(UserAcademyMembership.grant(user, academy, role, now));
         }
         UserAcademyMembership membership = existing.get();
         if (membership.isActive()) {
             throw new ConflictException("Vínculo ativo já existe para este usuário na academia.");
         }
+        planLimitService.checkCanActivateMember(
+                academy.getId(),
+                role,
+                () ->
+                        membershipRepository.countByAcademyIdAndRoleAndActiveTrue(
+                                academy.getId(), role));
         membership.reactivate(now);
         return membership;
     }

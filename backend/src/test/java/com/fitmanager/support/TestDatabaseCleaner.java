@@ -9,10 +9,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public final class TestDatabaseCleaner {
 
     private static final String V11_SEED_UUID_PREFIX = "10000000-0000-4000-8000-%";
+    private static final String V22_PLAN_SEED_UUID_PREFIX = "20000000-0000-4000-8000-%";
 
     private TestDatabaseCleaner() {}
 
     public static void cleanPreservingSeededStandardLibrary(JdbcTemplate jdbcTemplate) {
+        jdbcTemplate.update("DELETE FROM exercise_requests");
         jdbcTemplate.update("DELETE FROM executed_sets");
         jdbcTemplate.update("DELETE FROM executed_exercises");
         jdbcTemplate.update("DELETE FROM workout_sessions");
@@ -33,6 +35,10 @@ public final class TestDatabaseCleaner {
         jdbcTemplate.update("DELETE FROM activation_tokens");
         jdbcTemplate.update("DELETE FROM academy_memberships");
         jdbcTemplate.update("DELETE FROM users");
+        jdbcTemplate.update("DELETE FROM billing_webhook_events");
+        jdbcTemplate.update("DELETE FROM subscriptions");
         jdbcTemplate.update("DELETE FROM academies");
+        jdbcTemplate.update(
+                "DELETE FROM plans WHERE id::text NOT LIKE ?", V22_PLAN_SEED_UUID_PREFIX);
     }
 }

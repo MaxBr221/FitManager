@@ -1,6 +1,7 @@
 package com.fitmanager.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fitmanager.billing.BillingProperties;
 import com.fitmanager.common.exception.ProblemDetailSupport;
 import com.fitmanager.common.logging.RequestLoggingFilter;
 import com.fitmanager.identity.PasswordProperties;
@@ -54,7 +55,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @EnableConfigurationProperties({
     PasswordProperties.class,
     PasswordResetProperties.class,
-    CorsProperties.class
+    CorsProperties.class,
+    BillingProperties.class
 })
 public class SecurityConfig {
 
@@ -116,6 +118,7 @@ public class SecurityConfig {
                                 HttpMethod.POST, "/api/v1/auth/password-reset/request"),
                         matcherBuilder.matcher(
                                 HttpMethod.POST, "/api/v1/auth/password-reset/confirm"),
+                        matcherBuilder.matcher(HttpMethod.POST, "/api/v1/billing/webhooks"),
                         matcherBuilder.matcher(HttpMethod.GET, "/actuator/health"),
                         matcherBuilder.matcher(HttpMethod.GET, "/actuator/health/**"),
                         matcherBuilder.matcher(HttpMethod.GET, "/v3/api-docs/**"),

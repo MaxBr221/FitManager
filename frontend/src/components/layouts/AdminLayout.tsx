@@ -1,4 +1,4 @@
-import { Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { ROUTES } from '../../auth/authorization.ts';
 import { BrandLogo } from '../BrandLogo.tsx';
@@ -6,14 +6,16 @@ import { Badge } from '../ui/Badge.tsx';
 import { SkipLink } from '../ui/SkipLink.tsx';
 
 const GLOBAL_SECTIONS = [
-  { label: 'Visão geral', current: true },
-  { label: 'Academias', current: false },
-  { label: 'Biblioteca padrão', current: false },
-  { label: 'Contas e auditoria', current: false },
+  { to: ROUTES.admin, label: 'Visão geral', end: true },
+  { to: ROUTES.adminAcademies, label: 'Academias', end: false },
+  { to: ROUTES.adminPlans, label: 'Planos', end: false },
+  { to: ROUTES.adminSubscriptions, label: 'Assinaturas', end: false },
+  { to: ROUTES.adminExercises, label: 'Biblioteca padrão', end: false },
+  { to: ROUTES.adminUsersAudit, label: 'Contas e auditoria', end: false },
 ] as const;
 
 /**
- * Layout exclusivo do Administrador da Plataforma (UX-02, ADR-0001).
+ * Layout exclusivo do Administrador da Plataforma (UX-02, SAAS-04, ADR-0001).
  * Estritamente global: não exibe seletor de academia nem dados privados de academias.
  */
 export function AdminLayout() {
@@ -65,22 +67,27 @@ export function AdminLayout() {
           <div className="mb-3 hidden md:block">
             <Badge variant="neutral">Plataforma</Badge>
           </div>
-          <ul className="flex gap-2 overflow-x-auto md:flex-col md:gap-1">
-            {GLOBAL_SECTIONS.map((item) => (
-              <li key={item.label} className="shrink-0">
-                <span
-                  className={`flex min-h-10 items-center rounded-lg px-3 py-2 text-sm font-medium ${
-                    item.current
-                      ? 'bg-ink text-white'
-                      : 'text-ink-subtle'
-                  }`}
-                >
-                  {item.label}
-                  {!item.current && <span className="sr-only"> (em breve)</span>}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <nav aria-label="Menu da administração global">
+            <ul className="flex gap-2 overflow-x-auto pb-1 md:flex-col md:gap-1 md:pb-0">
+              {GLOBAL_SECTIONS.map((item) => (
+                <li key={item.to} className="shrink-0">
+                  <NavLink
+                    to={item.to}
+                    end={item.end}
+                    className={({ isActive }) =>
+                      `flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:outline-2 focus-visible:outline-transparent md:min-h-10 ${
+                        isActive
+                          ? 'bg-ink text-white'
+                          : 'text-ink-muted hover:bg-surface-subtle hover:text-ink'
+                      }`
+                    }
+                  >
+                    {item.label}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
         </aside>
 
         <main

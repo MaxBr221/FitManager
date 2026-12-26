@@ -39,6 +39,9 @@ public class Academy {
     @Column(name = "active", nullable = false)
     private boolean active;
 
+    @Column(name = "plan_id")
+    private UUID planId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -112,6 +115,14 @@ public class Academy {
         }
     }
 
+    public void assignPlan(UUID planId, Instant now) {
+        Objects.requireNonNull(now, "now não pode ser nulo.");
+        if (!Objects.equals(this.planId, planId)) {
+            this.planId = planId;
+            this.updatedAt = now;
+        }
+    }
+
     private static String normalizeName(String rawName) {
         return DomainText.requireNonBlankWithMaxLength(
                 rawName,
@@ -163,6 +174,10 @@ public class Academy {
 
     public boolean isActive() {
         return active;
+    }
+
+    public UUID getPlanId() {
+        return planId;
     }
 
     public Instant getCreatedAt() {

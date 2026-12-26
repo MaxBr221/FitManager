@@ -1,6 +1,7 @@
 package com.fitmanager.identity;
 
 import com.fitmanager.academy.Academy;
+import com.fitmanager.academy.AcademyPlanLimitService;
 import com.fitmanager.academy.AcademyRepository;
 import com.fitmanager.audit.AdministrativeAction;
 import com.fitmanager.audit.AdministrativeAuditService;
@@ -30,6 +31,7 @@ public class ProfessionalManagementService {
     private final UserAcademyMembershipRepository membershipRepository;
     private final AccessProvisioningService accessProvisioningService;
     private final AdministrativeAuditService auditService;
+    private final AcademyPlanLimitService planLimitService;
     private final Clock clock;
 
     public ProfessionalManagementService(
@@ -37,11 +39,13 @@ public class ProfessionalManagementService {
             UserAcademyMembershipRepository membershipRepository,
             AccessProvisioningService accessProvisioningService,
             AdministrativeAuditService auditService,
+            AcademyPlanLimitService planLimitService,
             Clock clock) {
         this.academyRepository = academyRepository;
         this.membershipRepository = membershipRepository;
         this.accessProvisioningService = accessProvisioningService;
         this.auditService = auditService;
+        this.planLimitService = planLimitService;
         this.clock = clock;
     }
 
@@ -239,6 +243,14 @@ public class ProfessionalManagementService {
         if (membership.getUser().getStatus() == UserStatus.INACTIVE) {
             throw new BusinessRuleException(
                     "Conta desativada não pode ter vínculo profissional reativado.");
+        }
+        if (!membership.isActive()) {
+            planLimitService.checkCanActivateMember(
+                    audit.academyId(),
+                    MembershipRole.PROFESSIONAL,
+                    () ->
+                            membershipRepository.countByAcademyIdAndRoleAndActiveTrue(
+                                    audit.academyId(), MembershipRole.PROFESSIONAL));
         }
         membership.reactivate(Instant.now(clock));
         record(audit, membership, AdministrativeAction.PROFESSIONAL_REACTIVATED);

@@ -67,6 +67,9 @@ class AdminAcademyControllerTest {
     private AcademyService academyService;
 
     @MockitoBean
+    private AcademyPlanUsageService planUsageService;
+
+    @MockitoBean
     private JwtDecoder jwtDecoder;
 
     @MockitoBean

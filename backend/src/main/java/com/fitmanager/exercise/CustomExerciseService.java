@@ -1,5 +1,6 @@
 package com.fitmanager.exercise;
 
+import com.fitmanager.academy.AcademyPlanLimitService;
 import com.fitmanager.common.exception.ConflictException;
 import com.fitmanager.common.exception.ForbiddenException;
 import com.fitmanager.common.exception.ResourceNotFoundException;
@@ -27,11 +28,17 @@ public class CustomExerciseService {
             "Já existe um exercício personalizado com este nome nesta academia.";
 
     private final ExerciseRepository exerciseRepository;
+    private final AcademyPlanLimitService planLimitService;
     private final Clock clock;
 
-    public CustomExerciseService(ExerciseRepository exerciseRepository, Clock clock) {
+    public CustomExerciseService(
+            ExerciseRepository exerciseRepository,
+            AcademyPlanLimitService planLimitService,
+            Clock clock) {
         this.exerciseRepository =
                 Objects.requireNonNull(exerciseRepository, "exerciseRepository não pode ser nulo.");
+        this.planLimitService =
+                Objects.requireNonNull(planLimitService, "planLimitService não pode ser nulo.");
         this.clock = Objects.requireNonNull(clock, "clock não pode ser nulo.");
     }
 
@@ -53,6 +60,9 @@ public class CustomExerciseService {
                 scope.academyId(), exercise.getName())) {
             throw duplicateCustomNameConflict();
         }
+        planLimitService.checkCanActivateCustomExercise(
+                scope.academyId(),
+                () -> exerciseRepository.countActiveCustomByAcademyId(scope.academyId()));
         return saveAndFlushHandlingCustomNameConflict(exercise);
     }
 
@@ -86,8 +96,14 @@ public class CustomExerciseService {
     }
 
     public ExerciseResponse reactivate(AcademyScope scope, UUID exerciseId) {
-        return transitionLifecycle(
-                scope, exerciseId, exercise -> exercise.reactivate(Instant.now(clock)));
+        Exercise exercise = findMutableOwnedExercise(scope, exerciseId);
+        if (!exercise.isActive()) {
+            planLimitService.checkCanActivateCustomExercise(
+                    scope.academyId(),
+                    () -> exerciseRepository.countActiveCustomByAcademyId(scope.academyId()));
+        }
+        exercise.reactivate(Instant.now(clock));
+        return ExerciseResponse.from(exerciseRepository.saveAndFlush(exercise));
     }
 
     private ExerciseResponse transitionLifecycle(
