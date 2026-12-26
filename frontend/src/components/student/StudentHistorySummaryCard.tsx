@@ -110,7 +110,14 @@ export function StudentHistorySummaryCard({
         </p>
       ) : summary ? (
         <div className="mt-3 space-y-3">
-          <p className="text-sm leading-relaxed text-ink">{summary.summaryText}</p>
+          <p className="text-sm leading-relaxed text-ink">
+            {summary.summaryText.replace(/(\d+)\.(\d{2}) kg/g, (_, intPart, decPart) =>
+              `${Number(`${intPart}.${decPart}`).toLocaleString('pt-BR', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })} kg`,
+            )}
+          </p>
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-xl bg-canvas p-3">
               <dt className="text-xs text-ink-subtle">Concluídas</dt>

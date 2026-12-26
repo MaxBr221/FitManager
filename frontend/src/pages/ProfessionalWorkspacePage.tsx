@@ -25,6 +25,11 @@ const QUICK_LINKS = [
     description: 'Consultar biblioteca padrão e gerenciar exercícios personalizados.',
   },
   {
+    to: ROUTES.professionalAssessments,
+    title: 'Avaliações',
+    description: 'Registrar peso, altura, % de gordura e notas privadas.',
+  },
+  {
     to: ROUTES.professionalExerciseRequests,
     title: 'Solicitações',
     description: 'Aprovar ou recusar pedidos enviados pelos alunos.',

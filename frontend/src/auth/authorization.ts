@@ -20,6 +20,7 @@ export const ROUTES = {
   professionalStudents: '/profissional/alunos',
   professionalWorkoutPlans: '/profissional/fichas',
   professionalExercises: '/profissional/exercicios',
+  professionalAssessments: '/profissional/avaliacoes',
   professionalExerciseRequests: '/profissional/solicitacoes',
   student: '/aluno',
   studentWorkoutPlan: '/aluno/ficha',

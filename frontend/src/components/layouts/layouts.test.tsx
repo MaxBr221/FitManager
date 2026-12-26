@@ -144,6 +144,7 @@ describe('Role layouts (UX-02)', () => {
     expect(screen.getByRole('link', { name: 'Alunos' })).toHaveAttribute('href', '/profissional/alunos');
     expect(screen.getByRole('link', { name: 'Fichas' })).toHaveAttribute('href', '/profissional/fichas');
     expect(screen.getByRole('link', { name: 'Exercícios' })).toHaveAttribute('href', '/profissional/exercicios');
+    expect(screen.getByRole('link', { name: 'Avaliações' })).toHaveAttribute('href', '/profissional/avaliacoes');
     expect(screen.getByRole('link', { name: 'Solicitações' })).toHaveAttribute('href', '/profissional/solicitacoes');
 
     const select = screen.getByLabelText(/academia ativa/i);

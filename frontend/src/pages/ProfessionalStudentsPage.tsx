@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { ApiError, isAbortError } from '../auth/api.ts';
 import { useAuth } from '../auth/AuthContext.tsx';
 import { getMembershipsForRole, ROUTES } from '../auth/authorization.ts';
+import { LoadTrendChart } from '../components/professional/LoadTrendChart.tsx';
+import { ActivationInviteShare } from '../components/ui/ActivationInviteShare.tsx';
 import { Badge } from '../components/ui/Badge.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
@@ -58,7 +60,11 @@ export function ProfessionalStudentsPage() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
-  const [activationToken, setActivationToken] = useState<string | null>(null);
+  const [issuedInvite, setIssuedInvite] = useState<{
+    name: string;
+    token: string;
+    expiresAt: string | null;
+  } | null>(null);
   const [feedback, setFeedback] = useState<{
     variant: 'success' | 'error';
     message: string;
@@ -171,7 +177,7 @@ export function ProfessionalStudentsPage() {
     }
     setIsSaving(true);
     setFormError(null);
-    setActivationToken(null);
+    setIssuedInvite(null);
     setFeedback(null);
     try {
       const created = await registerStudent(
@@ -186,7 +192,13 @@ export function ProfessionalStudentsPage() {
       setEmail('');
       setPhone('');
       setIsFormOpen(false);
-      setActivationToken(created.activationToken);
+      if (created.activationToken) {
+        setIssuedInvite({
+          name: created.name,
+          token: created.activationToken,
+          expiresAt: created.expiresAt,
+        });
+      }
       setFeedback({
         variant: 'success',
         message: `Aluno "${created.name}" cadastrado com sucesso.`,
@@ -301,13 +313,14 @@ export function ProfessionalStudentsPage() {
       </header>
 
       {feedback && <FormAlert variant={feedback.variant}>{feedback.message}</FormAlert>}
-      {activationToken && (
-        <div className="rounded-xl border border-brand-soft-border bg-brand-soft p-4 text-sm text-ink">
-          <p className="font-semibold">Token de ativação gerado (uso único):</p>
-          <code className="mt-1 block break-all rounded bg-surface px-2 py-1 text-xs">
-            {activationToken}
-          </code>
-        </div>
+      {issuedInvite && (
+        <ActivationInviteShare
+          recipientName={issuedInvite.name}
+          token={issuedInvite.token}
+          roleLabel="aluno"
+          expiresAt={issuedInvite.expiresAt}
+          onDismiss={() => setIssuedInvite(null)}
+        />
       )}
 
       {isFormOpen && (
@@ -489,13 +502,16 @@ export function ProfessionalStudentsPage() {
                           </div>
                         )}
                         {aiTrends && (
-                          <p className="text-xs text-ink-muted">
-                            Aderência:{' '}
-                            <strong>{TREND_LABEL[aiTrends.adherenceTrend.direction]}</strong> ·
-                            Volume:{' '}
-                            <strong>{TREND_LABEL[aiTrends.volumeTrend.direction]}</strong> —{' '}
-                            {aiTrends.summaryText}
-                          </p>
+                          <div className="space-y-2">
+                            <p className="text-xs text-ink-muted">
+                              Aderência:{' '}
+                              <strong>{TREND_LABEL[aiTrends.adherenceTrend.direction]}</strong> ·
+                              Volume:{' '}
+                              <strong>{TREND_LABEL[aiTrends.volumeTrend.direction]}</strong> —{' '}
+                              {aiTrends.summaryText}
+                            </p>
+                            <LoadTrendChart trends={aiTrends.exerciseTrends} />
+                          </div>
                         )}
                         {aiHistory.length > 0 && (
                           <ul className="space-y-2">

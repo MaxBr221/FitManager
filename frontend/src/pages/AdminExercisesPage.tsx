@@ -628,18 +628,6 @@ export function AdminExercisesPage() {
                     </Button>
                     <Button
                       size="sm"
-                      variant="secondary"
-                      onClick={() => {
-                        setVideoEditingId(exercise.id);
-                        setVideoAssetsOpenId(null);
-                        setVideoInput(exercise.videoUrl ?? '');
-                        setVideoError(null);
-                      }}
-                    >
-                      Vídeo
-                    </Button>
-                    <Button
-                      size="sm"
                       variant={videoAssetsOpenId === exercise.id ? 'primary' : 'secondary'}
                       aria-expanded={videoAssetsOpenId === exercise.id}
                       aria-controls={`eva-panel-${exercise.id}`}
@@ -651,7 +639,7 @@ export function AdminExercisesPage() {
                         setVideoError(null);
                       }}
                     >
-                      Vídeos externos
+                      Vídeos
                     </Button>
                     {confirmToggleId === exercise.id ? (
                       <>

@@ -48,7 +48,7 @@ describe('AdminExercisesPage (SAAS-04)', () => {
     vi.restoreAllMocks();
   });
 
-  it('lists exercises, updates video URL, and deactivates with inline confirmation', async () => {
+  it('lists exercises, deactivates with inline confirmation', async () => {
     const user = userEvent.setup({ delay: null });
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
@@ -58,15 +58,6 @@ describe('AdminExercisesPage (SAAS-04)', () => {
       }
       if (url.includes('/api/v1/admin/exercises') && method === 'GET') {
         return new Response(JSON.stringify([sampleExercise]), { status: 200 });
-      }
-      if (url.endsWith('/api/v1/admin/exercises/ex-1/video') && method === 'PATCH') {
-        return new Response(
-          JSON.stringify({
-            ...sampleExercise,
-            videoUrl: 'https://www.youtube.com/embed/abc123def45',
-          }),
-          { status: 200 },
-        );
       }
       if (url.endsWith('/api/v1/admin/exercises/ex-1/deactivate') && method === 'PATCH') {
         return new Response(
@@ -80,16 +71,6 @@ describe('AdminExercisesPage (SAAS-04)', () => {
     renderPage();
 
     expect(await screen.findByText('Supino Reto')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Vídeo' }));
-    await user.type(
-      screen.getByLabelText(/atualizar url do vídeo/i),
-      'https://youtu.be/abc123def45',
-    );
-    await user.click(screen.getByRole('button', { name: /salvar vídeo/i }));
-    expect(
-      await screen.findByText(/Vídeo de "Supino Reto" atualizado/i),
-    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Desativar' }));
     await user.click(screen.getByRole('button', { name: 'Confirmar desativação' }));
@@ -200,7 +181,7 @@ describe('AdminExercisesPage (SAAS-04)', () => {
     renderPage();
     expect(await screen.findByText('Supino Reto')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Vídeos externos' }));
+    await user.click(screen.getByRole('button', { name: 'Vídeos' }));
     expect(await screen.findByText('Ângulo frontal')).toBeInTheDocument();
 
     await user.type(

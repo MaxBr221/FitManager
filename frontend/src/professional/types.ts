@@ -238,3 +238,32 @@ export interface AssistantSuggestionRecordResponse {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface ProfessionalAssessmentResponse {
+  id: string;
+  studentId: string;
+  authorUserId: string;
+  assessedOn: string;
+  weightKg: number | null;
+  heightCm: number | null;
+  bodyFatPercent: number | null;
+  observations: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProfessionalAssessmentPageResponse {
+  items: ProfessionalAssessmentResponse[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface CreateAssessmentPayload {
+  assessedOn?: string | null;
+  weightKg?: number | null;
+  heightCm?: number | null;
+  bodyFatPercent?: number | null;
+  observations?: string | null;
+}

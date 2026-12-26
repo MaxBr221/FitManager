@@ -15,6 +15,9 @@ import type {
   ExerciseRequestStatus,
   ExerciseResponse,
   PrescribedExerciseResponse,
+  ProfessionalAssessmentPageResponse,
+  ProfessionalAssessmentResponse,
+  CreateAssessmentPayload,
   RegisterStudentPayload,
   SaveCustomExercisePayload,
   SavePrescribedExercisePayload,
@@ -265,6 +268,61 @@ export function deletePrescribedExercise(
     'DELETE',
     `/api/v1/workout-plans/${encodeURIComponent(planId)}/days/${encodeURIComponent(dayId)}/exercises/${encodeURIComponent(prescribedExerciseId)}`,
     options,
+  );
+}
+
+export function updatePrescribedExercise(
+  options: ProfessionalRequestOptions,
+  planId: string,
+  dayId: string,
+  prescribedExerciseId: string,
+  payload: SavePrescribedExercisePayload,
+): Promise<PrescribedExerciseResponse> {
+  return proRequestJson(
+    'PUT',
+    `/api/v1/workout-plans/${encodeURIComponent(planId)}/days/${encodeURIComponent(dayId)}/exercises/${encodeURIComponent(prescribedExerciseId)}`,
+    options,
+    payload,
+  );
+}
+
+export function reorderPrescribedExercises(
+  options: ProfessionalRequestOptions,
+  planId: string,
+  dayId: string,
+  prescribedExerciseIds: string[],
+): Promise<PrescribedExerciseResponse[]> {
+  return proRequestJson(
+    'PATCH',
+    `/api/v1/workout-plans/${encodeURIComponent(planId)}/days/${encodeURIComponent(dayId)}/exercises/reorder`,
+    options,
+    { prescribedExerciseIds },
+  );
+}
+
+export function listStudentAssessments(
+  options: ProfessionalRequestOptions,
+  studentId: string,
+  page = 0,
+  size = 20,
+): Promise<ProfessionalAssessmentPageResponse> {
+  return proRequestJson(
+    'GET',
+    `/api/v1/students/${encodeURIComponent(studentId)}/assessments?page=${page}&size=${size}`,
+    options,
+  );
+}
+
+export function createStudentAssessment(
+  options: ProfessionalRequestOptions,
+  studentId: string,
+  payload: CreateAssessmentPayload,
+): Promise<ProfessionalAssessmentResponse> {
+  return proRequestJson(
+    'POST',
+    `/api/v1/students/${encodeURIComponent(studentId)}/assessments`,
+    options,
+    payload,
   );
 }
 

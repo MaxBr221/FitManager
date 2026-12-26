@@ -37,6 +37,7 @@ import type {
 import { ApiError, isAbortError } from '../auth/api.ts';
 import { useAuth } from '../auth/AuthContext.tsx';
 import { ROUTES } from '../auth/authorization.ts';
+import { ActivationInviteShare } from '../components/ui/ActivationInviteShare.tsx';
 import { Badge } from '../components/ui/Badge.tsx';
 import { Breadcrumbs } from '../components/ui/Breadcrumbs.tsx';
 import { Button } from '../components/ui/Button.tsx';
@@ -127,7 +128,6 @@ export function AdminAcademiesPage() {
   const [busyProId, setBusyProId] = useState<string | null>(null);
   const [confirmToggleProId, setConfirmToggleProId] = useState<string | null>(null);
   const [issuedInvite, setIssuedInvite] = useState<IssuedInviteNotice | null>(null);
-  const [copiedInvite, setCopiedInvite] = useState(false);
 
   const selectedAcademyId = selectedAcademy?.id ?? null;
 
@@ -334,7 +334,6 @@ export function AdminAcademiesPage() {
       setAuditPageIndex(0);
       setDetailTab('overview');
       setIssuedInvite(null);
-      setCopiedInvite(false);
       setProName('');
       setProEmail('');
       setProFieldErrors({});
@@ -502,7 +501,6 @@ export function AdminAcademiesPage() {
     setProFieldErrors({});
     setProFormError(null);
     setIssuedInvite(null);
-    setCopiedInvite(false);
     setPageFeedback(null);
 
     try {
@@ -599,7 +597,6 @@ export function AdminAcademiesPage() {
     }
     setBusyProId(pro.membershipId);
     setIssuedInvite(null);
-    setCopiedInvite(false);
     setPageFeedback(null);
     try {
       const result = await reissueProfessionalInvite(
@@ -695,18 +692,6 @@ export function AdminAcademiesPage() {
       }
     } finally {
       setIsAssigningPlan(false);
-    }
-  }
-
-  async function handleCopyInvite() {
-    if (!issuedInvite || !navigator.clipboard) {
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(issuedInvite.token);
-      setCopiedInvite(true);
-    } catch {
-      setCopiedInvite(false);
     }
   }
 
@@ -1216,35 +1201,15 @@ export function AdminAcademiesPage() {
           ) : detailTab === 'professionals' ? (
             <div className="space-y-5">
               {issuedInvite && (
-                <div className="space-y-2 rounded-lg border border-border-default bg-surface-subtle p-3 text-sm">
-                  <div role="status" aria-live="polite" className="space-y-1">
-                    <p className="font-semibold text-ink">
-                      Convite de ativação emitido para {issuedInvite.professionalName}
-                    </p>
-                    <p className="text-xs text-ink-muted">
-                      Copie agora: este token não será exibido novamente. Válido até{' '}
-                      {formatAdminDateTime(issuedInvite.expiresAt)}.
-                    </p>
-                  </div>
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <code className="block min-w-0 flex-1 overflow-x-auto rounded border border-border-default bg-surface px-2.5 py-1.5 font-mono text-xs text-ink">
-                      {issuedInvite.token}
-                    </code>
-                    <Button size="sm" variant="secondary" onClick={handleCopyInvite}>
-                      {copiedInvite ? 'Copiado!' : 'Copiar token'}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        setIssuedInvite(null);
-                        setCopiedInvite(false);
-                      }}
-                    >
-                      Ocultar
-                    </Button>
-                  </div>
-                </div>
+                <ActivationInviteShare
+                  recipientName={issuedInvite.professionalName}
+                  token={issuedInvite.token}
+                  roleLabel="profissional"
+                  expiresAt={issuedInvite.expiresAt}
+                  onDismiss={() => {
+                    setIssuedInvite(null);
+                  }}
+                />
               )}
 
               <form

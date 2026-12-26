@@ -35,6 +35,8 @@ export function resolveDocumentTitle(pathname: string): string {
       return `Fichas · Profissional · ${APP_NAME}`;
     case ROUTES.professionalExercises:
       return `Exercícios · Profissional · ${APP_NAME}`;
+    case ROUTES.professionalAssessments:
+      return `Avaliações · Profissional · ${APP_NAME}`;
     case ROUTES.professionalExerciseRequests:
       return `Solicitações · Profissional · ${APP_NAME}`;
     case ROUTES.student:

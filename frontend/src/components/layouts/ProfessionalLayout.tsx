@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { getMembershipsForRole, ROUTES } from '../../auth/authorization.ts';
+import { listExerciseRequests } from '../../professional/api.ts';
 import { BrandLogo } from '../BrandLogo.tsx';
 import { Badge } from '../ui/Badge.tsx';
 import { Button } from '../ui/Button.tsx';
@@ -12,6 +13,7 @@ const PROFESSIONAL_SECTIONS = [
   { label: 'Alunos', to: ROUTES.professionalStudents, end: false },
   { label: 'Fichas', to: ROUTES.professionalWorkoutPlans, end: false },
   { label: 'Exercícios', to: ROUTES.professionalExercises, end: false },
+  { label: 'Avaliações', to: ROUTES.professionalAssessments, end: false },
   { label: 'Solicitações', to: ROUTES.professionalExerciseRequests, end: false },
 ] as const;
 
@@ -20,8 +22,9 @@ const PROFESSIONAL_SECTIONS = [
  * Inclui navegação lateral com destaque emerald e seletor multi-academia.
  */
 export function ProfessionalLayout() {
-  const { user, selectedAcademyId, selectAcademy, logout } = useAuth();
+  const { user, accessToken, selectedAcademyId, selectAcademy, logout } = useAuth();
   const navigate = useNavigate();
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
 
   const availableMemberships = user
     ? getMembershipsForRole(user, 'PROFESSIONAL')
@@ -37,6 +40,29 @@ export function ProfessionalLayout() {
       selectAcademy(activeAcademyId);
     }
   }, [activeAcademyId, selectedAcademyId, selectAcademy]);
+
+  useEffect(() => {
+    if (!accessToken || !activeAcademyId) {
+      setPendingRequestsCount(0);
+      return;
+    }
+    const controller = new AbortController();
+    listExerciseRequests(
+      { accessToken, academyId: activeAcademyId, signal: controller.signal },
+      'PENDING',
+    )
+      .then((items) => {
+        if (!controller.signal.aborted && Array.isArray(items)) {
+          setPendingRequestsCount(items.length);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setPendingRequestsCount(0);
+        }
+      });
+    return () => controller.abort();
+  }, [accessToken, activeAcademyId]);
 
   function handleLogout() {
     logout();
@@ -113,14 +139,18 @@ export function ProfessionalLayout() {
                   to={item.to}
                   end={item.end}
                   className={({ isActive }) =>
-                    `flex min-h-10 items-center rounded-lg px-3 py-2 text-sm transition focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none ${
+                    `flex min-h-10 items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none ${
                       isActive
                         ? 'border border-brand-soft-border bg-brand-soft font-semibold text-brand-hover'
                         : 'font-medium text-ink-muted hover:bg-canvas hover:text-ink'
                     }`
                   }
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {item.to === ROUTES.professionalExerciseRequests &&
+                    pendingRequestsCount > 0 && (
+                      <Badge variant="warning">{pendingRequestsCount}</Badge>
+                    )}
                 </NavLink>
               </li>
             ))}

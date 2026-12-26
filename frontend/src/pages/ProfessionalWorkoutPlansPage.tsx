@@ -24,7 +24,14 @@ import {
   listStudentWorkoutPlans,
   listWorkoutDays,
   releaseWorkoutPlan,
+  reorderPrescribedExercises,
+  updatePrescribedExercise,
 } from '../professional/api.ts';
+import {
+  resolveTemplateExercises,
+  WORKOUT_PLAN_TEMPLATES,
+  type WorkoutPlanTemplate,
+} from '../professional/templates.ts';
 import type {
   ExerciseResponse,
   PrescribedExerciseResponse,
@@ -94,6 +101,12 @@ export function ProfessionalWorkoutPlansPage() {
   const [restInput, setRestInput] = useState('60');
   const [prescribedNotes, setPrescribedNotes] = useState('');
   const [exBusy, setExBusy] = useState(false);
+  const [templateBusyId, setTemplateBusyId] = useState<string | null>(null);
+  const [editingPeId, setEditingPeId] = useState<string | null>(null);
+  const [editSets, setEditSets] = useState('');
+  const [editReps, setEditReps] = useState('');
+  const [editLoad, setEditLoad] = useState('');
+  const [editRest, setEditRest] = useState('');
 
   const handleError = useCallback(
     (err: unknown, fallback: string): string | null => {
@@ -371,6 +384,138 @@ export function ProfessionalWorkoutPlansPage() {
     }
   }
 
+  async function handleApplyTemplate(template: WorkoutPlanTemplate) {
+    if (!accessToken || !activeAcademyId || !selectedStudentId || templateBusyId) {
+      return;
+    }
+    setTemplateBusyId(template.id);
+    setFeedback(null);
+    try {
+      const opts = { accessToken, academyId: activeAcademyId };
+      const plan = await createWorkoutPlan(opts, selectedStudentId, {
+        title: template.name,
+        goal: template.goal,
+      });
+      let addedExercisesCount = 0;
+      for (const div of template.divisions) {
+        const day = await createWorkoutDay(opts, plan.id, {
+          divisionCode: div.code,
+          title: div.title,
+        });
+        const matched = resolveTemplateExercises(catalog, div.keywords);
+        for (const ex of matched) {
+          await addPrescribedExercise(opts, plan.id, day.id, {
+            exerciseId: ex.id,
+            sets: div.sets,
+            reps: div.reps,
+            restSeconds: div.restSeconds,
+          });
+          addedExercisesCount++;
+        }
+      }
+      setOpenPlanId(plan.id);
+      setReloadKey((k) => k + 1);
+      await loadPlanEditor(plan.id);
+      setFeedback({
+        variant: 'success',
+        message: `Template "${template.name}" criado com ${template.divisions.length} divisões e ${addedExercisesCount} exercícios do catálogo! Revise e clique em Liberar.`,
+      });
+    } catch (err) {
+      const msg = handleError(err, 'Não foi possível aplicar o template.');
+      if (msg) {
+        setFeedback({ variant: 'error', message: msg });
+      }
+    } finally {
+      setTemplateBusyId(null);
+    }
+  }
+
+  async function handleSaveEditExercise(
+    planId: string,
+    dayId: string,
+    pe: PrescribedExerciseResponse,
+  ) {
+    if (!accessToken || !activeAcademyId || exBusy) {
+      return;
+    }
+    const sets = Number(editSets);
+    if (!Number.isInteger(sets) || sets < 1 || sets > 50 || !editReps.trim()) {
+      setFeedback({
+        variant: 'error',
+        message: 'Séries (1–50) e repetições são obrigatórios.',
+      });
+      return;
+    }
+    const load = editLoad.trim() ? Number(editLoad.replace(',', '.')) : null;
+    const rest = editRest.trim() ? Number(editRest) : null;
+    setExBusy(true);
+    setFeedback(null);
+    try {
+      await updatePrescribedExercise(
+        { accessToken, academyId: activeAcademyId },
+        planId,
+        dayId,
+        pe.id,
+        {
+          exerciseId: pe.exerciseId,
+          sets,
+          reps: editReps.trim(),
+          suggestedLoadKg: load !== null && !Number.isNaN(load) ? load : null,
+          restSeconds: rest !== null && !Number.isNaN(rest) ? rest : null,
+          notes: pe.notes,
+        },
+      );
+      setEditingPeId(null);
+      await loadPlanEditor(planId);
+      setFeedback({ variant: 'success', message: 'Exercício atualizado.' });
+    } catch (err) {
+      const msg = handleError(err, 'Não foi possível atualizar o exercício.');
+      if (msg) {
+        setFeedback({ variant: 'error', message: msg });
+      }
+    } finally {
+      setExBusy(false);
+    }
+  }
+
+  async function handleMoveExercise(
+    planId: string,
+    dayId: string,
+    dayExercises: PrescribedExerciseResponse[],
+    index: number,
+    direction: -1 | 1,
+  ) {
+    const targetIndex = index + direction;
+    if (
+      !accessToken ||
+      !activeAcademyId ||
+      exBusy ||
+      targetIndex < 0 ||
+      targetIndex >= dayExercises.length
+    ) {
+      return;
+    }
+    const ids = dayExercises.map((item) => item.id);
+    [ids[index], ids[targetIndex]] = [ids[targetIndex], ids[index]];
+    setExBusy(true);
+    try {
+      await reorderPrescribedExercises(
+        { accessToken, academyId: activeAcademyId },
+        planId,
+        dayId,
+        ids,
+      );
+      await loadPlanEditor(planId);
+    } catch (err) {
+      const msg = handleError(err, 'Não foi possível reordenar exercícios.');
+      if (msg) {
+        setFeedback({ variant: 'error', message: msg });
+      }
+    } finally {
+      setExBusy(false);
+    }
+  }
+
   async function handleDeleteExercise(
     planId: string,
     dayId: string,
@@ -475,6 +620,31 @@ export function ProfessionalWorkoutPlansPage() {
               </select>
             </FormField>
           </div>
+
+          <section
+            aria-label="Templates prontos de ficha"
+            className="space-y-2 rounded-2xl border border-border-default bg-surface p-4 shadow-sm"
+          >
+            <p className="text-xs font-semibold tracking-wide text-ink-muted uppercase">
+              Templates prontos (1 clique)
+            </p>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {WORKOUT_PLAN_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  disabled={Boolean(templateBusyId)}
+                  onClick={() => void handleApplyTemplate(tpl)}
+                  className="rounded-xl border border-border-default bg-canvas p-3 text-left transition hover:border-brand hover:bg-brand-soft disabled:opacity-50"
+                >
+                  <p className="text-sm font-semibold text-ink">{tpl.name}</p>
+                  <p className="mt-0.5 text-xs text-ink-muted">
+                    {templateBusyId === tpl.id ? 'Montando ficha...' : tpl.description}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </section>
 
           <form
             onSubmit={handleCreatePlan}
@@ -831,43 +1001,164 @@ export function ProfessionalWorkoutPlansPage() {
                                     </p>
                                   ) : (
                                     <ul className="divide-y divide-border-default">
-                                      {dayExercises.map((pe) => (
-                                        <li
-                                          key={pe.id}
-                                          className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
-                                        >
-                                          <div>
-                                            <span className="font-medium text-ink">
-                                              {pe.position}. {pe.exercise.name}
-                                            </span>{' '}
-                                            <span className="text-xs text-ink-muted">
-                                              — {pe.sets}x{pe.reps}
-                                              {pe.suggestedLoadKg !== null
-                                                ? ` · ${pe.suggestedLoadKg} kg`
-                                                : ''}
-                                              {pe.restSeconds !== null
-                                                ? ` · ${pe.restSeconds}s desc.`
-                                                : ''}
-                                            </span>
-                                          </div>
-                                          {isEditable && (
-                                            <Button
-                                              size="sm"
-                                              variant="ghost"
-                                              disabled={exBusy}
-                                              onClick={() =>
-                                                void handleDeleteExercise(
-                                                  plan.id,
-                                                  day.id,
-                                                  pe.id,
-                                                )
-                                              }
-                                            >
-                                              Remover
-                                            </Button>
-                                          )}
-                                        </li>
-                                      ))}
+                                      {dayExercises.map((pe, idx) => {
+                                        const isEditing = editingPeId === pe.id;
+                                        return (
+                                          <li key={pe.id} className="space-y-2 py-2.5 text-sm">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                              <div>
+                                                <span className="font-medium text-ink">
+                                                  {pe.position}. {pe.exercise.name}
+                                                </span>{' '}
+                                                <span className="text-xs text-ink-muted">
+                                                  — {pe.sets}x{pe.reps}
+                                                  {pe.suggestedLoadKg !== null
+                                                    ? ` · ${pe.suggestedLoadKg} kg`
+                                                    : ''}
+                                                  {pe.restSeconds !== null
+                                                    ? ` · ${pe.restSeconds}s desc.`
+                                                    : ''}
+                                                </span>
+                                              </div>
+                                              {isEditable && (
+                                                <div className="flex flex-wrap gap-1">
+                                                  <Button
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    aria-label={`Subir ${pe.exercise.name}`}
+                                                    disabled={exBusy || idx === 0}
+                                                    onClick={() =>
+                                                      void handleMoveExercise(
+                                                        plan.id,
+                                                        day.id,
+                                                        dayExercises,
+                                                        idx,
+                                                        -1,
+                                                      )
+                                                    }
+                                                  >
+                                                    ↑
+                                                  </Button>
+                                                  <Button
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    aria-label={`Descer ${pe.exercise.name}`}
+                                                    disabled={
+                                                      exBusy ||
+                                                      idx === dayExercises.length - 1
+                                                    }
+                                                    onClick={() =>
+                                                      void handleMoveExercise(
+                                                        plan.id,
+                                                        day.id,
+                                                        dayExercises,
+                                                        idx,
+                                                        1,
+                                                      )
+                                                    }
+                                                  >
+                                                    ↓
+                                                  </Button>
+                                                  <Button
+                                                    size="sm"
+                                                    variant="secondary"
+                                                    disabled={exBusy}
+                                                    onClick={() => {
+                                                      if (isEditing) {
+                                                        setEditingPeId(null);
+                                                      } else {
+                                                        setEditingPeId(pe.id);
+                                                        setEditSets(String(pe.sets));
+                                                        setEditReps(pe.reps);
+                                                        setEditLoad(
+                                                          pe.suggestedLoadKg !== null
+                                                            ? String(pe.suggestedLoadKg)
+                                                            : '',
+                                                        );
+                                                        setEditRest(
+                                                          pe.restSeconds !== null
+                                                            ? String(pe.restSeconds)
+                                                            : '',
+                                                        );
+                                                      }
+                                                    }}
+                                                  >
+                                                    {isEditing ? 'Fechar' : 'Editar'}
+                                                  </Button>
+                                                  <Button
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    disabled={exBusy}
+                                                    onClick={() =>
+                                                      void handleDeleteExercise(
+                                                        plan.id,
+                                                        day.id,
+                                                        pe.id,
+                                                      )
+                                                    }
+                                                  >
+                                                    Remover
+                                                  </Button>
+                                                </div>
+                                              )}
+                                            </div>
+
+                                            {isEditable && isEditing && (
+                                              <div className="grid gap-2 rounded-lg bg-canvas p-2.5 sm:grid-cols-5">
+                                                <input
+                                                  type="number"
+                                                  min={1}
+                                                  max={50}
+                                                  aria-label="Séries"
+                                                  value={editSets}
+                                                  onChange={(e) => setEditSets(e.target.value)}
+                                                  className={inputClasses(false, 'mt-0')}
+                                                />
+                                                <input
+                                                  type="text"
+                                                  aria-label="Repetições"
+                                                  value={editReps}
+                                                  onChange={(e) => setEditReps(e.target.value)}
+                                                  className={inputClasses(false, 'mt-0')}
+                                                />
+                                                <input
+                                                  type="number"
+                                                  step="0.5"
+                                                  min={0}
+                                                  aria-label="Carga kg"
+                                                  placeholder="kg"
+                                                  value={editLoad}
+                                                  onChange={(e) => setEditLoad(e.target.value)}
+                                                  className={inputClasses(false, 'mt-0')}
+                                                />
+                                                <input
+                                                  type="number"
+                                                  min={0}
+                                                  max={600}
+                                                  aria-label="Descanso (s)"
+                                                  placeholder="desc. s"
+                                                  value={editRest}
+                                                  onChange={(e) => setEditRest(e.target.value)}
+                                                  className={inputClasses(false, 'mt-0')}
+                                                />
+                                                <Button
+                                                  size="sm"
+                                                  disabled={exBusy}
+                                                  onClick={() =>
+                                                    void handleSaveEditExercise(
+                                                      plan.id,
+                                                      day.id,
+                                                      pe,
+                                                    )
+                                                  }
+                                                >
+                                                  Salvar
+                                                </Button>
+                                              </div>
+                                            )}
+                                          </li>
+                                        );
+                                      })}
                                     </ul>
                                   )}
                                 </li>
