@@ -29,6 +29,14 @@ export function resolveDocumentTitle(pathname: string): string {
       return `Contas e auditoria · Administração · ${APP_NAME}`;
     case ROUTES.professional:
       return `Painel profissional · ${APP_NAME}`;
+    case ROUTES.professionalStudents:
+      return `Alunos · Profissional · ${APP_NAME}`;
+    case ROUTES.professionalWorkoutPlans:
+      return `Fichas · Profissional · ${APP_NAME}`;
+    case ROUTES.professionalExercises:
+      return `Exercícios · Profissional · ${APP_NAME}`;
+    case ROUTES.professionalExerciseRequests:
+      return `Solicitações · Profissional · ${APP_NAME}`;
     case ROUTES.student:
       return `Início · ${APP_NAME}`;
     case ROUTES.studentWorkoutPlan:

@@ -140,6 +140,11 @@ describe('Role layouts (UX-02)', () => {
       container.querySelector('[data-layout="professional"]'),
     ).not.toBeNull();
     expect(screen.getByText('Profissional')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Painel' })).toHaveAttribute('href', '/profissional');
+    expect(screen.getByRole('link', { name: 'Alunos' })).toHaveAttribute('href', '/profissional/alunos');
+    expect(screen.getByRole('link', { name: 'Fichas' })).toHaveAttribute('href', '/profissional/fichas');
+    expect(screen.getByRole('link', { name: 'Exercícios' })).toHaveAttribute('href', '/profissional/exercicios');
+    expect(screen.getByRole('link', { name: 'Solicitações' })).toHaveAttribute('href', '/profissional/solicitacoes');
 
     const select = screen.getByLabelText(/academia ativa/i);
     await user.selectOptions(select, 'a-2');

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { getMembershipsForRole, ROUTES } from '../../auth/authorization.ts';
 import { BrandLogo } from '../BrandLogo.tsx';
@@ -8,10 +8,11 @@ import { Button } from '../ui/Button.tsx';
 import { SkipLink } from '../ui/SkipLink.tsx';
 
 const PROFESSIONAL_SECTIONS = [
-  { label: 'Painel', current: true },
-  { label: 'Alunos', current: false },
-  { label: 'Fichas', current: false },
-  { label: 'Exercícios', current: false },
+  { label: 'Painel', to: ROUTES.professional, end: true },
+  { label: 'Alunos', to: ROUTES.professionalStudents, end: false },
+  { label: 'Fichas', to: ROUTES.professionalWorkoutPlans, end: false },
+  { label: 'Exercícios', to: ROUTES.professionalExercises, end: false },
+  { label: 'Solicitações', to: ROUTES.professionalExerciseRequests, end: false },
 ] as const;
 
 /**
@@ -107,17 +108,20 @@ export function ProfessionalLayout() {
         >
           <ul className="flex gap-2 overflow-x-auto md:flex-col md:gap-1">
             {PROFESSIONAL_SECTIONS.map((item) => (
-              <li key={item.label} className="shrink-0">
-                <span
-                  className={`flex min-h-10 items-center rounded-lg px-3 py-2 text-sm font-medium ${
-                    item.current
-                      ? 'border border-brand-soft-border bg-brand-soft font-semibold text-brand-hover'
-                      : 'text-ink-subtle'
-                  }`}
+              <li key={item.to} className="shrink-0">
+                <NavLink
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    `flex min-h-10 items-center rounded-lg px-3 py-2 text-sm transition focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none ${
+                      isActive
+                        ? 'border border-brand-soft-border bg-brand-soft font-semibold text-brand-hover'
+                        : 'font-medium text-ink-muted hover:bg-canvas hover:text-ink'
+                    }`
+                  }
                 >
                   {item.label}
-                  {!item.current && <span className="sr-only"> (em breve)</span>}
-                </span>
+                </NavLink>
               </li>
             ))}
           </ul>

@@ -15,6 +15,10 @@ import { AdminSubscriptionsPage } from './pages/AdminSubscriptionsPage.tsx';
 import { AdminUsersAuditPage } from './pages/AdminUsersAuditPage.tsx';
 import { AdminWorkspacePage } from './pages/AdminWorkspacePage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
+import { ProfessionalExerciseRequestsPage } from './pages/ProfessionalExerciseRequestsPage.tsx';
+import { ProfessionalExercisesPage } from './pages/ProfessionalExercisesPage.tsx';
+import { ProfessionalStudentsPage } from './pages/ProfessionalStudentsPage.tsx';
+import { ProfessionalWorkoutPlansPage } from './pages/ProfessionalWorkoutPlansPage.tsx';
 import { ProfessionalWorkspacePage } from './pages/ProfessionalWorkspacePage.tsx';
 import { StudentAssessmentsPage } from './pages/StudentAssessmentsPage.tsx';
 import { StudentExerciseRequestsPage } from './pages/StudentExerciseRequestsPage.tsx';
@@ -87,6 +91,22 @@ export function AppRoutes() {
           <Route
             path={ROUTES.professional}
             element={<ProfessionalWorkspacePage />}
+          />
+          <Route
+            path={ROUTES.professionalStudents}
+            element={<ProfessionalStudentsPage />}
+          />
+          <Route
+            path={ROUTES.professionalWorkoutPlans}
+            element={<ProfessionalWorkoutPlansPage />}
+          />
+          <Route
+            path={ROUTES.professionalExercises}
+            element={<ProfessionalExercisesPage />}
+          />
+          <Route
+            path={ROUTES.professionalExerciseRequests}
+            element={<ProfessionalExerciseRequestsPage />}
           />
         </Route>
 
