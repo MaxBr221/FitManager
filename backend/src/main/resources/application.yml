@@ -120,5 +120,10 @@ fitmanager:
     provider: ${BILLING_PROVIDER:NOOP_SANDBOX}
     webhook-secret: ${BILLING_WEBHOOK_SECRET:}
     billing-cycle-days: ${BILLING_CYCLE_DAYS:30}
+  assistant:
+    external-provider-enabled: ${ASSISTANT_EXTERNAL_PROVIDER_ENABLED:false}
+    provider: ${ASSISTANT_PROVIDER:LOCAL_DETERMINISTIC}
+    default-window-days: ${ASSISTANT_DEFAULT_WINDOW_DAYS:30}
+    min-sessions-for-trends: ${ASSISTANT_MIN_SESSIONS_FOR_TRENDS:3}
   http:
     max-request-body-bytes: ${HTTP_MAX_REQUEST_BODY_BYTES:1048576}

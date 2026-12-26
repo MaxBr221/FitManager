@@ -14,7 +14,10 @@ public final class TestDatabaseCleaner {
     private TestDatabaseCleaner() {}
 
     public static void cleanPreservingSeededStandardLibrary(JdbcTemplate jdbcTemplate) {
+        jdbcTemplate.update("DELETE FROM assistant_suggestion_events");
+        jdbcTemplate.update("DELETE FROM assistant_suggestions");
         jdbcTemplate.update("DELETE FROM exercise_requests");
+        jdbcTemplate.update("DELETE FROM exercise_video_assets");
         jdbcTemplate.update("DELETE FROM executed_sets");
         jdbcTemplate.update("DELETE FROM executed_exercises");
         jdbcTemplate.update("DELETE FROM workout_sessions");

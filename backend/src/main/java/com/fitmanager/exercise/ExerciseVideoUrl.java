@@ -9,9 +9,11 @@ import java.util.regex.Pattern;
 
 /**
  * Normalização determinística e allowlist de provedores incorporáveis confiáveis (YouTube e Vimeo)
- * para URL opcional de vídeo demonstrativo (EXE-04, CONTEXTO_PROJETO §7).
+ * para vídeos demonstrativos de exercícios (EXE-04, EXE-08, CONTEXTO_PROJETO §7).
  */
 final class ExerciseVideoUrl {
+
+    record ParsedVideo(VideoProvider provider, String externalVideoId, String embedUrl) {}
 
     private static final String INVALID_CONTROL_MESSAGE =
             "URL do vídeo demonstrativo contém caracteres de controle inválidos.";
@@ -21,6 +23,8 @@ final class ExerciseVideoUrl {
             "URL do vídeo demonstrativo deve usar HTTPS válido.";
     private static final String INVALID_PROVIDER_VIDEO_MESSAGE =
             "URL do vídeo demonstrativo deve apontar para um vídeo válido do YouTube ou Vimeo.";
+    private static final String REQUIRED_VIDEO_URL_MESSAGE =
+            "URL do vídeo demonstrativo é obrigatória.";
 
     private static final Set<String> YOUTUBE_STANDARD_HOSTS =
             Set.of("youtube.com", "www.youtube.com", "m.youtube.com");
@@ -32,6 +36,19 @@ final class ExerciseVideoUrl {
     private ExerciseVideoUrl() {}
 
     static String normalize(String rawVideoUrl) {
+        ParsedVideo parsed = parseOptional(rawVideoUrl);
+        return parsed == null ? null : parsed.embedUrl();
+    }
+
+    static ParsedVideo parseRequired(String rawVideoUrl) {
+        ParsedVideo parsed = parseOptional(rawVideoUrl);
+        if (parsed == null) {
+            throw new BusinessRuleException(REQUIRED_VIDEO_URL_MESSAGE);
+        }
+        return parsed;
+    }
+
+    static ParsedVideo parseOptional(String rawVideoUrl) {
         DomainText.rejectControlCharacters(rawVideoUrl, false, INVALID_CONTROL_MESSAGE);
         String normalized =
                 DomainText.normalizeOptionalWithMaxLength(
@@ -123,19 +140,28 @@ final class ExerciseVideoUrl {
         return found;
     }
 
-    private static String canonicalYouTube(String videoId) {
-        return canonicalUrl(videoId, YOUTUBE_VIDEO_ID_PATTERN, "https://www.youtube.com/embed/");
+    private static ParsedVideo canonicalYouTube(String videoId) {
+        return canonicalVideo(
+                VideoProvider.YOUTUBE,
+                videoId,
+                YOUTUBE_VIDEO_ID_PATTERN,
+                "https://www.youtube.com/embed/");
     }
 
-    private static String canonicalVimeo(String videoId) {
-        return canonicalUrl(videoId, VIMEO_VIDEO_ID_PATTERN, "https://player.vimeo.com/video/");
+    private static ParsedVideo canonicalVimeo(String videoId) {
+        return canonicalVideo(
+                VideoProvider.VIMEO,
+                videoId,
+                VIMEO_VIDEO_ID_PATTERN,
+                "https://player.vimeo.com/video/");
     }
 
-    private static String canonicalUrl(String videoId, Pattern pattern, String embedPrefix) {
+    private static ParsedVideo canonicalVideo(
+            VideoProvider provider, String videoId, Pattern pattern, String embedPrefix) {
         if (videoId == null || !pattern.matcher(videoId).matches()) {
             throw invalidProviderVideo();
         }
-        return embedPrefix + videoId;
+        return new ParsedVideo(provider, videoId, embedPrefix + videoId);
     }
 
     private static BusinessRuleException invalidProviderVideo() {

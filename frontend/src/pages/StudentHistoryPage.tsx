@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ApiError, isAbortError } from '../auth/api.ts';
 import { useAuth } from '../auth/AuthContext.tsx';
@@ -7,6 +7,7 @@ import {
   getMembershipsForRole,
   ROUTES,
 } from '../auth/authorization.ts';
+import { StudentHistorySummaryCard } from '../components/student/StudentHistorySummaryCard.tsx';
 import { fetchWorkoutSessionHistory } from '../student/api.ts';
 import {
   formatDateTime,
@@ -158,6 +159,11 @@ export function StudentHistoryPage() {
     setPage(0);
   }
 
+  const handleSummaryUnauthorized = useCallback(() => {
+    clearSession();
+    navigate(ROUTES.login, { replace: true });
+  }, [clearSession, navigate]);
+
   function handleRetry() {
     setViewState(null);
     setReloadKey((current) => current + 1);
@@ -239,6 +245,15 @@ export function StudentHistoryPage() {
         tabIndex={-1}
         className="mx-auto max-w-5xl space-y-6 px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-8"
       >
+        {accessToken && activeAcademyId && (
+          <StudentHistorySummaryCard
+            key={activeAcademyId}
+            accessToken={accessToken}
+            academyId={activeAcademyId}
+            onUnauthorized={handleSummaryUnauthorized}
+          />
+        )}
+
         <form
           onSubmit={handleApplyFilters}
           className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"

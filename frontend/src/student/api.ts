@@ -24,6 +24,7 @@ import type {
   SaveReminderPayload,
   StudentAssessmentPageResponse,
   StudentDashboardData,
+  StudentHistorySummaryResponse,
   StudentSelfResponse,
   StudentWorkoutDayResponse,
   UnreadNotificationsCountResponse,
@@ -858,4 +859,18 @@ export async function createStudentExerciseRequest(
     response,
     'Resposta inválida ao enviar solicitação de exercício.',
   )) as ExerciseRequestResponse;
+}
+
+export async function fetchOwnAssistantHistorySummary(
+  options: StudentRequestOptions,
+  windowDays = 30,
+): Promise<StudentHistorySummaryResponse> {
+  const data = await getStudentJson<StudentHistorySummaryResponse>(
+    `/api/v1/students/me/assistant/summary?windowDays=${encodeURIComponent(String(windowDays))}`,
+    options,
+  );
+  if (!data) {
+    throw new ApiError(500, 'Resposta inválida ao carregar resumo do histórico.');
+  }
+  return data;
 }

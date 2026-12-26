@@ -302,4 +302,71 @@ describe('StudentHistoryPage', () => {
       fetchSpy.mock.calls.some(([url]) => String(url).endsWith('/auth/logout')),
     ).toBe(false);
   });
+
+  it('renders deterministic assistant summary card and switches window (IA-02)', async () => {
+    setAccessToken('stu-jwt');
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) return Promise.resolve(jsonResponse(singleStudent));
+      if (url.includes('/assistant/summary?windowDays=7')) {
+        return Promise.resolve(
+          jsonResponse({
+            studentId: 'stu-1',
+            windowDays: 7,
+            windowStart: '2026-12-19T00:00:00Z',
+            windowEnd: '2026-12-26T00:00:00Z',
+            completedSessions: 2,
+            cancelledSessions: 0,
+            inProgressSessions: 0,
+            completedSets: 20,
+            totalVolumeKg: 1200,
+            assessmentsCount: 0,
+            pendingExerciseRequests: 0,
+            latestAssessmentSummary: null,
+            includesPrivateAssessmentObservations: false,
+            latestPrivateAssessmentNote: null,
+            summaryText: 'Nos últimos 7 dias: 2 sessões concluídas.',
+            disclaimer: 'Não substitui avaliação profissional ou médica.',
+            provider: 'LOCAL_DETERMINISTIC',
+            generatedAt: '2026-12-26T10:00:00Z',
+          }),
+        );
+      }
+      if (url.includes('/assistant/summary')) {
+        return Promise.resolve(
+          jsonResponse({
+            studentId: 'stu-1',
+            windowDays: 30,
+            windowStart: '2026-11-26T00:00:00Z',
+            windowEnd: '2026-12-26T00:00:00Z',
+            completedSessions: 8,
+            cancelledSessions: 1,
+            inProgressSessions: 0,
+            completedSets: 80,
+            totalVolumeKg: 5400,
+            assessmentsCount: 1,
+            pendingExerciseRequests: 0,
+            latestAssessmentSummary: 'Avaliação em 2026-12-20 (78.00 kg).',
+            includesPrivateAssessmentObservations: false,
+            latestPrivateAssessmentNote: null,
+            summaryText: 'Nos últimos 30 dias: 8 sessões concluídas.',
+            disclaimer: 'Não substitui avaliação profissional ou médica.',
+            provider: 'LOCAL_DETERMINISTIC',
+            generatedAt: '2026-12-26T10:00:00Z',
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse(page0));
+    });
+
+    const { user } = renderHistoryPage();
+    expect(
+      await screen.findByText('Nos últimos 30 dias: 8 sessões concluídas.'),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '7d' }));
+    expect(
+      await screen.findByText('Nos últimos 7 dias: 2 sessões concluídas.'),
+    ).toBeInTheDocument();
+  });
 });

@@ -409,3 +409,24 @@ export interface NotificationPageResponse {
 export interface UnreadNotificationsCountResponse {
   unreadCount: number;
 }
+
+export interface StudentHistorySummaryResponse {
+  studentId: string;
+  windowDays: number;
+  windowStart: string;
+  windowEnd: string;
+  completedSessions: number;
+  cancelledSessions: number;
+  inProgressSessions: number;
+  completedSets: number;
+  totalVolumeKg: number;
+  assessmentsCount: number;
+  pendingExerciseRequests: number;
+  latestAssessmentSummary: string | null;
+  includesPrivateAssessmentObservations: boolean;
+  latestPrivateAssessmentNote: string | null;
+  summaryText: string;
+  disclaimer: string;
+  provider: string;
+  generatedAt: string;
+}

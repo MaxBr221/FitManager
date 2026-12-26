@@ -239,6 +239,30 @@ export interface UpdateExerciseVideoPayload {
   videoUrl?: string | null;
 }
 
+export type VideoProvider = 'YOUTUBE' | 'VIMEO';
+
+export interface ExerciseVideoAssetResponse {
+  id: string;
+  exerciseId: string;
+  provider: VideoProvider;
+  externalVideoId: string;
+  embedUrl: string;
+  externalUrl: string;
+  title: string | null;
+  durationSeconds: number | null;
+  primary: boolean;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateExerciseVideoAssetPayload {
+  videoUrl: string;
+  title?: string | null;
+  durationSeconds?: number | null;
+  setPrimary?: boolean;
+}
+
 export interface AdminUserResponse {
   id: string;
   name: string;

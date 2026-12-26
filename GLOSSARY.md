@@ -16,6 +16,14 @@ _Avoid_: Superadmin, admin global, dono do sistema
 Pessoa associada a uma **Academia** que consulta suas fichas liberadas e registra a execução real dos treinos.
 _Avoid_: Cliente, estudante, atleta
 
+**Aprovação Humana Explícita**:
+Ato autenticado do **Profissional** que confirma ou recusa uma **Sugestão Assistida** antes que qualquer orientação ou mudança operacional seja considerada válida.
+_Avoid_: Aplicação automática, decisão da IA
+
+**Assistente Analítico**:
+Conjunto determinístico de resumos, tendências e pontos de revisão gerados a custo zero no servidor sobre registros reais do FitManager, sujeito a limites de privacidade e **Aprovação Humana Explícita**.
+_Avoid_: Chatbot livre, IA médica, treinador virtual autônomo
+
 **Avaliação Física**:
 Registro opcional e restrito do acompanhamento corporal de um **Aluno** dentro de uma **Academia** como **Recurso Privado de Academia**, contendo autor, data, dados biométricos/medidas corporais e observações coletadas apenas quando necessárias.
 _Avoid_: Anamnese livre, diagnóstico médico, ficha de treino
@@ -75,6 +83,10 @@ _Avoid_: Série prescrita, prescrição alvo, exercício completo
 **Sessão de Treino**:
 Registro histórico da realização prática de um treino por um **Aluno** dentro de uma **Academia** como **Recurso Privado de Academia** — tipicamente vinculada a uma **Divisão de Treino** de uma **Ficha de Treino** — com início, conclusão ou cancelamento e imutabilidade após encerramento.
 _Avoid_: Divisão de treino, ficha planejada, rascunho de prescrição
+
+**Sugestão Assistida**:
+Apontamento gerado pelo **Assistente Analítico** para revisão do **Profissional** (com ciclo `PENDING_REVIEW → APPROVED / REJECTED`), que jamais altera **Fichas de Treino** automaticamente.
+_Avoid_: Prescrição automática, diagnóstico, ordem do sistema
 
 **Usuário**:
 Identidade única de autenticação de uma pessoa no FitManager, reunindo e-mail único, credencial de acesso, estado da conta e eventual papel de **Administrador da Plataforma**, separada dos **Vínculos** com **Academias**.

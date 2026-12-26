@@ -15,6 +15,7 @@ import type {
 import { ApiError, isAbortError } from '../auth/api.ts';
 import { useAuth } from '../auth/AuthContext.tsx';
 import { ROUTES } from '../auth/authorization.ts';
+import { ExerciseVideoAssetsPanel } from '../components/admin/ExerciseVideoAssetsPanel.tsx';
 import { Badge } from '../components/ui/Badge.tsx';
 import { Breadcrumbs } from '../components/ui/Breadcrumbs.tsx';
 import { Button } from '../components/ui/Button.tsx';
@@ -75,6 +76,7 @@ export function AdminExercisesPage() {
   const [isSaving, setIsSaving] = useState(false);
 
   const [videoEditingId, setVideoEditingId] = useState<string | null>(null);
+  const [videoAssetsOpenId, setVideoAssetsOpenId] = useState<string | null>(null);
   const [videoInput, setVideoInput] = useState('');
   const [videoError, setVideoError] = useState<string | null>(null);
   const [busyExerciseId, setBusyExerciseId] = useState<string | null>(null);
@@ -629,11 +631,27 @@ export function AdminExercisesPage() {
                       variant="secondary"
                       onClick={() => {
                         setVideoEditingId(exercise.id);
+                        setVideoAssetsOpenId(null);
                         setVideoInput(exercise.videoUrl ?? '');
                         setVideoError(null);
                       }}
                     >
                       Vídeo
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant={videoAssetsOpenId === exercise.id ? 'primary' : 'secondary'}
+                      aria-expanded={videoAssetsOpenId === exercise.id}
+                      aria-controls={`eva-panel-${exercise.id}`}
+                      onClick={() => {
+                        setVideoAssetsOpenId((prev) =>
+                          prev === exercise.id ? null : exercise.id,
+                        );
+                        setVideoEditingId(null);
+                        setVideoError(null);
+                      }}
+                    >
+                      Vídeos externos
                     </Button>
                     {confirmToggleId === exercise.id ? (
                       <>
@@ -716,6 +734,22 @@ export function AdminExercisesPage() {
                       </Button>
                     </div>
                   </div>
+                )}
+                {videoAssetsOpenId === exercise.id && accessToken && (
+                  <ExerciseVideoAssetsPanel
+                    accessToken={accessToken}
+                    exerciseId={exercise.id}
+                    exerciseName={exercise.name}
+                    onUnauthorized={clearSession}
+                    onVideoUrlSynced={(videoUrl) =>
+                      setExercises((prev) =>
+                        prev.map((item) =>
+                          item.id === exercise.id ? { ...item, videoUrl } : item,
+                        ),
+                      )
+                    }
+                    onClose={() => setVideoAssetsOpenId(null)}
+                  />
                 )}
               </li>
             );

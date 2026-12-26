@@ -51,9 +51,10 @@ class AcademyScopingArchitectureTest {
                     "revoked_access_tokens");
 
     // exercises: null apenas para Exercício Padrão global (V11)
+    // exercise_video_assets: espelha exercises.academy_id (null apenas para Exercício Padrão global, V26)
     // administrative_audit_events: null apenas para target_type IN ('USER', 'PLAN') globais (V21/V22 CHECK)
     private static final Set<String> NULLABLE_ACADEMY_TABLES =
-            Set.of("exercises", "administrative_audit_events");
+            Set.of("exercises", "exercise_video_assets", "administrative_audit_events");
 
     /** Allowlist explícita por FQN e nome do método para endpoints de autenticação/self-service. */
     private static final Map<String, Set<String>> AUTH_SELF_SERVICE_ENDPOINTS =

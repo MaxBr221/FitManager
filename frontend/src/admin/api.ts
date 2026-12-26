@@ -18,6 +18,8 @@ import type {
   AdministrativeAuditEventPageResponse,
   AuditTargetType,
   CommercialReportResponse,
+  CreateExerciseVideoAssetPayload,
+  ExerciseVideoAssetResponse,
   ExpireOverdueSubscriptionsResponse,
   LinkProfessionalPayload,
   PlanResponse,
@@ -60,7 +62,7 @@ export interface ListAdminAuditParams {
  * Nunca envia o cabeçalho `X-Academy-Id`.
  */
 async function adminRequestJson<T>(
-  method: 'GET' | 'POST' | 'PUT' | 'PATCH',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   options: AdminRequestOptions,
   body?: unknown,
@@ -87,6 +89,10 @@ async function adminRequestJson<T>(
 
   if (!response.ok) {
     throw await parseErrorResponse(response);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
   }
 
   const data = await parseJsonSafe(
@@ -366,6 +372,56 @@ export function reactivateStandardExercise(
   return adminRequestJson<StandardExerciseResponse>(
     'PATCH',
     `/api/v1/admin/exercises/${encodeURIComponent(exerciseId)}/reactivate`,
+    options,
+  );
+}
+
+/* ── Vídeos externos de exercícios padrão (EXE-08) ──────────────────────── */
+
+export function listStandardExerciseVideoAssets(
+  options: AdminRequestOptions,
+  exerciseId: string,
+): Promise<ExerciseVideoAssetResponse[]> {
+  return adminRequestJson<ExerciseVideoAssetResponse[]>(
+    'GET',
+    `/api/v1/admin/exercises/${encodeURIComponent(exerciseId)}/video-assets`,
+    options,
+  );
+}
+
+export function createStandardExerciseVideoAsset(
+  options: AdminRequestOptions,
+  exerciseId: string,
+  payload: CreateExerciseVideoAssetPayload,
+): Promise<ExerciseVideoAssetResponse> {
+  return adminRequestJson<ExerciseVideoAssetResponse>(
+    'POST',
+    `/api/v1/admin/exercises/${encodeURIComponent(exerciseId)}/video-assets`,
+    options,
+    payload,
+  );
+}
+
+export function setPrimaryStandardExerciseVideoAsset(
+  options: AdminRequestOptions,
+  exerciseId: string,
+  assetId: string,
+): Promise<ExerciseVideoAssetResponse> {
+  return adminRequestJson<ExerciseVideoAssetResponse>(
+    'PATCH',
+    `/api/v1/admin/exercises/${encodeURIComponent(exerciseId)}/video-assets/${encodeURIComponent(assetId)}/primary`,
+    options,
+  );
+}
+
+export function deleteStandardExerciseVideoAsset(
+  options: AdminRequestOptions,
+  exerciseId: string,
+  assetId: string,
+): Promise<void> {
+  return adminRequestJson<void>(
+    'DELETE',
+    `/api/v1/admin/exercises/${encodeURIComponent(exerciseId)}/video-assets/${encodeURIComponent(assetId)}`,
     options,
   );
 }

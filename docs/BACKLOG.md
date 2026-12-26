@@ -765,8 +765,30 @@ uma vez.
     `StandardExerciseServiceTest`, `ExerciseControllerTest`,
     `AdminExerciseControllerTest`, `ExerciseCustomIntegrationTest` e
     `AdminExerciseIntegrationTest` em Testcontainers PostgreSQL.)*
--   [ ] EXE-08 (P2) Implementar upload/gestão de vídeos em serviço
-    externo.
+-   [x] EXE-08 (P2) Implementar upload/gestão de vídeos em serviço
+    externo. *(Concluído em 2026-12-26 — opção gratuita **YouTube / Vimeo
+    HTTPS** sem fluxo de upload pago/R2/S3, fechando **`EXE 9/9`**! Criada
+    migration Flyway `V26__create_exercise_video_assets_schema.sql` com
+    tabela `exercise_video_assets` (índices únicos parciais para vídeo
+    principal ativo e `(exercise_id, provider, external_video_id)` ativo,
+    checks de provedor, HTTPS, título não-branco e duração `1..3600s`);
+    reaproveitamento de `ExerciseVideoUrl.parseRequired` com
+    `VideoProvider`, `ExerciseVideoAsset`,
+    `ExerciseVideoAssetRepository`, `ExerciseVideoAssetService` (lock
+    `FOR UPDATE` em `exercises`, teto de `10` ativos `422`, duplicidade
+    `409`, flush ordenado na troca de principal e sincronização
+    transacional de `exercises.video_url` incluindo fallback na remoção) e
+    `ExerciseVideoAssetController` (`/api/v1/admin/exercises/{id}/video-assets`
+    e `/api/v1/exercises/{id}/video-assets`, leitura `@RequireAcademyMember`
+    e escrita restrita a personalizados da própria academia); frontend com
+    `ExerciseVideoAssetsPanel.tsx` em `/admin/exercicios` (controle de
+    sequência/`AbortController`, `isMutating`, `extractFieldErrors` e
+    acessibilidade ARIA). Validado após `code-review`: backend `20/20`
+    (`ExerciseVideoAssetTest`, `ExerciseVideoAssetIntegrationTest`,
+    `AdminExerciseIntegrationTest`, `ExerciseCustomIntegrationTest`,
+    `LoggingPrivacyArchitectureTest` e `AcademyScopingArchitectureTest` —
+    `BUILD SUCCESS`) e frontend `2/2` arquivos / `8/8` testes +
+    `npm run build` limpo em `1.15s`.)*
 -   [x] EXE-09 (P2) Permitir que o aluno solicite inclusão ou alteração de
     exercício para análise e aprovação/recusa pelo profissional. *(Concluído
     em 2026-12-25 — migration Flyway `V25__create_exercise_requests_schema.sql`
@@ -1487,13 +1509,117 @@ uma vez.
 
 ## 12. Inteligência artificial (IA)
 
--   [ ] IA-01 (P2) Definir casos de uso e limites do assistente.
--   [ ] IA-02 (P2) Resumir histórico para análise do profissional.
--   [ ] IA-03 (P2) Apontar tendências nos registros.
--   [ ] IA-04 (P2) Sugerir pontos para avaliação humana.
--   [ ] IA-05 (P2) Exigir aprovação explícita do profissional para
-    qualquer mudança.
--   [ ] IA-06 (P2) Registrar sugestões e decisões.
+-   [x] IA-01 (P2) Definir casos de uso e limites do assistente. *(Concluído
+    em 2026-12-26 — arquitetura **100% determinística em Java e custo \$0**
+    sem API paga nem cartão (`ADR-0003`), com port opcional *fail-closed*
+    `AssistantSummaryEnhancer` / `NoOpAssistantSummaryEnhancer`
+    (`ASSISTANT_EXTERNAL_PROVIDER_ENABLED=false`). Criados
+    `docs/ASSISTENTE_IA.md`,
+    `docs/adr/0003-arquitetura-assistente-ia-deterministico-custo-zero.md`,
+    novos termos em `GLOSSARY.md` (**Assistente Analítico**, **Sugestão
+    Assistida**, **Aprovação Humana Explícita**), bloco `fitmanager.assistant`
+    em `application.yml` e pacote `com.fitmanager.assistant`
+    (`AssistantUseCase`, `AssistantSuggestionStatus`, `AssistantProperties`,
+    `AssistantAccessPolicy`, `AssistantSafetyGuard`,
+    `AssistantSummaryEnhancer`, `NoOpAssistantSummaryEnhancer` e
+    `AssistantConfig`). Matriz: **Profissional** acessa todos os 3 casos de
+    uso na própria academia; **Aluno** acessa apenas `HISTORY_SUMMARY` dos
+    próprios registros sem `observations` privadas; **Administrador da
+    Plataforma** bloqueado (`403`). Validado: `7/7` testes passando
+    (`AssistantPolicyTest`, `LoggingPrivacyArchitectureTest`,
+    `AcademyScopingArchitectureTest` — `BUILD SUCCESS`).)*
+-   [x] IA-02 (P2) Resumir histórico para análise do profissional.
+    *(Concluído em 2026-12-26 — motor 100% determinístico e custo \$0 sem
+    nova migration: `StudentHistorySummaryResponse`,
+    `AssistantHistorySummaryService` (`BigDecimal` scale `2`, `HALF_UP`,
+    filtro `ws.status = 'COMPLETED'`, `ee.status <> 'SKIPPED'`,
+    `es.completed = TRUE`, janela exata de `windowDays` dias corridos,
+    `toString()` sanitizado em `LatestAssessment` e `hidePrivate = true`
+    forçado inclusive para usuário duplo-papel `PROFESSIONAL + STUDENT`
+    em `/me`) e `AssistantHistoryController`
+    (`GET /api/v1/students/{studentId}/assistant/summary` e
+    `GET /api/v1/students/me/assistant/summary`, `403` para
+    `PLATFORM_ADMIN`/aluno na rota pro e `404` cross-academy). Frontend:
+    `StudentHistorySummaryCard.tsx` não-bloqueante em `/aluno/historico`
+    com seletor `7d / 30d / 90d`, `key={activeAcademyId}`, `aria-busy` e
+    disclaimer analítico. Validado após `code-review`: backend
+    `AssistantHistoryIntegrationTest` (`1/1`), `AssistantPolicyTest`
+    (`2/2`), `LoggingPrivacyArchitectureTest` (`3/3`) e
+    `AcademyScopingArchitectureTest` (`2/2`) — `BUILD SUCCESS`; frontend
+    `StudentHistoryPage.test.tsx` (`6/6`), `student/api.test.ts` (`17/17`)
+    e `npm run build` limpo.)*
+-   [x] IA-03 (P2) Apontar tendências nos registros. *(Concluído em
+    2026-12-26 — motor 100% determinístico em Java e custo \$0 sem nova
+    migration: `TrendDirection`, `StudentTrendsResponse`,
+    `AssistantTrendsCalculator` (`BigDecimal` scale `2`, `HALF_UP`,
+    limiar `±5,00%` entre 1ª e 2ª metade da janela, `INSUFFICIENT_DATA`
+    abaixo de `minSessionsForTrends`, zero-denominator safe),
+    `AssistantTrendsService` (aderência, volume total e `maxLoadKg` por
+    exercício com `ws.status = 'COMPLETED'`, `ee.status <> 'SKIPPED'`,
+    `es.completed = TRUE` e escopo `academy_id`) e
+    `AssistantTrendsController`
+    (`GET /api/v1/students/{studentId}/assistant/trends?windowDays=30`,
+    exclusivo `@RequireAcademyProfessional`, `403` aluno/admin, `404`
+    cross-academy e `422` janela inválida). Validado: `8/8` testes
+    passando (`AssistantTrendsCalculatorTest`,
+    `AssistantTrendsIntegrationTest`, `LoggingPrivacyArchitectureTest`,
+    `AcademyScopingArchitectureTest` — `BUILD SUCCESS`).)*
+-   [x] IA-04 (P2) Sugerir pontos para avaliação humana. *(Concluído em
+    2026-12-26 — motor 100% determinístico em Java e custo \$0 sem nova
+    migration: `SuggestionCategory`, `SuggestionSeverity`,
+    `StudentReviewSuggestionsResponse`, `AssistantSuggestionsService`
+    (reaproveitando `IA-02` e `IA-03` para derivar `LOW_FREQUENCY`,
+    `VOLUME_DROP`, `LOAD_PROGRESSION_OPPORTUNITY`, `LOAD_PLATEAU`,
+    `PENDING_EXERCISE_REQUESTS` e `NO_RECENT_ASSESSMENT`, sempre com
+    `requiresHumanApproval = true`, `status = PENDING_REVIEW` e validação
+    `AssistantSafetyGuard`) e `AssistantSuggestionsController`
+    (`GET /api/v1/students/{studentId}/assistant/suggestions?windowDays=30`,
+    exclusivo `@RequireAcademyProfessional`, `403` aluno/admin, `404`
+    cross-academy e `422` janela inválida). Validado: `7/7` testes
+    passando (`AssistantSuggestionsServiceTest`,
+    `AssistantSuggestionsIntegrationTest`,
+    `LoggingPrivacyArchitectureTest`, `AcademyScopingArchitectureTest` —
+    `BUILD SUCCESS`).)*
+-   [x] IA-05 (P2) Exigir aprovação explícita do profissional para
+    qualquer mudança. *(Concluído em 2026-12-26 — migration Flyway
+    `V27__create_assistant_suggestions_schema.sql` impondo no próprio
+    PostgreSQL `requires_human_approval = TRUE`, `auto_applied = FALSE`,
+    `chk_as_decision_pair` e `chk_as_decision_note_not_blank`; domínio
+    `AssistantSuggestion`, `AssistantSuggestionRepository`,
+    `DecideAssistantSuggestionRequest` (`explicitConfirmation = true`
+    obrigatório, `422` se falso), `AssistantSuggestionRecordResponse`,
+    `AssistantSuggestionWorkflowService` (lock `FOR UPDATE`, transição
+    final `PENDING_REVIEW → APPROVED / REJECTED`, zero mutação automática
+    em `workout_plans`) e `AssistantSuggestionWorkflowController`
+    (`POST /api/v1/students/{studentId}/assistant/suggestions/generate` e
+    `PATCH /api/v1/assistant/suggestions/{suggestionId}/decision`,
+    exclusivos `@RequireAcademyProfessional`, `403` aluno/admin e `404`
+    cross-academy). Validado: `7/7` testes passando
+    (`AssistantSuggestionTest`, `AssistantSuggestionApprovalIntegrationTest`,
+    `LoggingPrivacyArchitectureTest`, `AcademyScopingArchitectureTest` —
+    `BUILD SUCCESS`).)*
+-   [x] IA-06 (P2) Registrar sugestões e decisões. *(Concluído em
+    2026-12-26 — fechando **`IA 6/6`** e **`136/136` (`100%`)** do
+    backlog! Criada migration Flyway
+    `V28__create_assistant_suggestion_events_schema.sql` com trilha
+    append-only `assistant_suggestion_events` (`CREATED`, `APPROVED`,
+    `REJECTED`, `note` não-branca e `occurred_at` UTC),
+    `AssistantSuggestionEventType`, `AssistantSuggestionEvent`
+    (`toString()` sem `note`), `AssistantSuggestionEventRepository`,
+    `AssistantSuggestionEventResponse`, gravação transacional em
+    `AssistantSuggestionWorkflowService`,
+    `AssistantSuggestionQueryService` (paginação limitada a `size <= 100`
+    e `404` anti-enumeração) e `AssistantSuggestionHistoryController`
+    (`GET /api/v1/assistant/suggestions`,
+    `GET /api/v1/students/{studentId}/assistant/suggestions/history`,
+    `GET /api/v1/assistant/suggestions/{suggestionId}/events` e
+    `GET /api/v1/students/{studentId}/assistant/events`, exclusivos
+    `@RequireAcademyProfessional`). Validado: `13/13` testes passando
+    (`AssistantPolicyTest`, `AssistantSuggestionApprovalIntegrationTest`,
+    `AssistantSuggestionAuditIntegrationTest`,
+    `AssistantSuggestionsServiceTest`, `AssistantSuggestionTest`,
+    `AssistantTrendsCalculatorTest`, `LoggingPrivacyArchitectureTest` e
+    `AcademyScopingArchitectureTest` — `BUILD SUCCESS`).)*
 
 ## 13. SaaS e multi-academia (SAAS)
 
